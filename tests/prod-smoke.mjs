@@ -28,6 +28,11 @@ async function open(viewport, mobile) {
   await page.goto(BASE, { waitUntil: 'networkidle' });
   await page.waitForSelector('#hud:not([hidden])', { timeout: 15000 });
   await page.waitForTimeout(3300);
+  // 새 날 아침 시트가 떠 있으면 닫고 HUD를 확인합니다.
+  if (await page.evaluate(() => !document.querySelector('#modal').hidden)) {
+    await page.tap('#modal .modal-close').catch(() => {});
+    await page.waitForTimeout(500);
+  }
   return { ctx, page };
 }
 

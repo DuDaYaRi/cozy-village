@@ -123,7 +123,6 @@ try {
         return [...document.styleSheets].some((s) => [...s.cssRules].some((r) => r.cssText.includes('-webkit-touch-callout')));
       } catch { return false; }
     })(),
-    calloutInSource: false,
     viewport: document.querySelector('meta[name=viewport]').content,
     apple: document.querySelector('meta[name=apple-mobile-web-app-capable]')?.content,
     icon: document.querySelector('link[rel=apple-touch-icon]')?.getAttribute('href'),

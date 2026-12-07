@@ -87,6 +87,10 @@ check('달걀 수확', r.ok && (r.state.inventory['p-egg'] || 0) >= 1, r.message
 const hen3 = r.state.farmScenes[created.playerId].animals[0];
 check('수확하면 달걀이 사라진다', !hen3.egg, '');
 
+// ── 달걀 선물
+r = await act('gift', { villager: 'dari', item: 'p-egg' });
+check('달걀을 주민에게 선물할 수 있다', r.ok && r.gift.gain >= 10, r.message || `gain ${r.gift && r.gift.gain}`);
+
 // ── 소품 구입·배치·옮기기·회수
 r = await act('buy', { item: 'o-lamp' });
 r = await act('prop', { item: 'o-lamp', x: 760, y: 760 });

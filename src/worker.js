@@ -445,7 +445,7 @@ async function doAction(env, me, body) {
   } else if (type === 'gift') {
     const villager = VILLAGERS[p.villager];
     if (!villager) return fail('unknown_villager', '그런 주민은 없어요.');
-    const item = (COLLECT[p.item] || CROPS[p.item]) ? p.item : null;
+    const item = (COLLECT[p.item] || CROPS[p.item] || FARM_ITEMS[p.item]) ? p.item : null;
     if (!item) return fail('unknown_item', '선물할 수 있는 게 아니에요.');
     const dayInfo = await ensureDay(env, v);
     const glog = await env.DB.prepare('SELECT n FROM gift_log WHERE player = ? AND villager = ? AND day = ?')

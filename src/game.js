@@ -153,7 +153,7 @@ export const VILLAGERS = {
     name: '달이',
     role: '정원지기',
     x: 590, y: 800,
-    likes: ['i-flower', 'i-mushroom', 'c-sunflower', 'i-herb'],
+    likes: ['i-flower', 'i-mushroom', 'c-sunflower', 'i-herb', 'p-egg'],
     dislikes: ['i-shell'],
     rewards: {
       2: { coins: 120, text: '꽃을 좀 팔았는데, 혼자 쓰기 아까워서요. 받아 주세요.' },
@@ -166,7 +166,7 @@ export const VILLAGERS = {
     name: '모모',
     role: '찻집 주인',
     x: 1120, y: 600,
-    likes: ['i-berry', 'i-shell', 'c-strawberry', 'i-seaglass'],
+    likes: ['i-berry', 'i-shell', 'c-strawberry', 'i-seaglass', 'p-golden-egg'],
     dislikes: ['i-mushroom'],
     rewards: {
       2: { coins: 120, text: '…티백 값이에요. 딱히 고마워서 주는 건 아니고요.' },
@@ -179,7 +179,7 @@ export const VILLAGERS = {
     name: '보리',
     role: '목수',
     x: 1300, y: 800,
-    likes: ['i-mushroom', 'i-berry', 'c-potato', 'c-corn', 'i-acorn'],
+    likes: ['i-mushroom', 'i-berry', 'c-potato', 'c-corn', 'i-acorn', 'p-egg'],
     dislikes: ['i-butterfly'],
     rewards: {
       2: { coins: 150, text: '목재값으로 받은 건데, 나눠 쓰자고. ㅎㅎ' },

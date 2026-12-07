@@ -3369,7 +3369,7 @@ function closeDialogue() {
 }
 
 function openGift(key) {
-  const items = Object.entries(S.inventory).filter(([k, q]) => (COLLECT[k] || CROPS[k]) && q > 0);
+  const items = Object.entries(S.inventory).filter(([k, q]) => (COLLECT[k] || CROPS[k] || FARM_ITEMS[k]) && q > 0);
   if (!items.length) {
     toast('선물할 게 없어요. 마을에서 꽃이나 열매를 줍거나 텃밭을 거둬 보세요.');
     return;
@@ -3382,7 +3382,7 @@ function openGift(key) {
       ${items.map(([k, q]) => `
         <div class="bag-item">
           <img src="/assets/${k}.png" alt="">
-          <b>${(COLLECT[k] || CROPS[k]).name}</b>
+          <b>${(COLLECT[k] || CROPS[k] || FARM_ITEMS[k]).name}</b>
           <small>${q}개</small>
           <div class="row"><button class="sell" data-gift="${k}">선물하기</button></div>
         </div>`).join('')}

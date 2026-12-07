@@ -2,11 +2,27 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content" />
 <meta name="theme-color" content="#f7ecdd" />
+<meta name="color-scheme" content="light" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="포근한 마을" />
+<meta name="application-name" content="포근한 마을" />
+<meta name="format-detection" content="telephone=no" />
 <title>포근한 마을</title>
-<link rel="stylesheet" href="/styles.css" />
+<link rel="manifest" href="/manifest.webmanifest" />
+<link rel="apple-touch-icon" href="/icon-180.png" />
 <link rel="icon" href="/assets/i-flower.png" />
+<link rel="stylesheet" href="/styles.css" />
+<script>
+  // 첫 페인트 전에 모바일/데스크톱 레이아웃을 정해 깜빡임을 막습니다.
+  document.documentElement.classList.toggle(
+    'is-mobile',
+    matchMedia('(pointer: coarse)').matches || window.innerWidth < 820
+  );
+</script>
 </head>
 <body>
 <div id="app">
@@ -30,11 +46,11 @@
       <form id="entry-form" autocomplete="off">
         <label class="field" id="code-field" hidden>
           <span>초대 코드</span>
-          <input id="code-input" maxlength="5" placeholder="예: ABCDE" autocapitalize="characters" />
+          <input id="code-input" maxlength="5" placeholder="예: ABCDE" autocapitalize="characters" autocomplete="off" spellcheck="false" />
         </label>
         <label class="field">
           <span>마을에서 부를 이름</span>
-          <input id="name-input" maxlength="12" placeholder="예: 유준" required />
+          <input id="name-input" maxlength="12" placeholder="예: 유준" required autocomplete="off" />
         </label>
 
         <div class="field">
@@ -74,9 +90,9 @@
       </div>
       <div class="top-actions">
         <button class="pill coins" id="coins-btn" title="가방 열기"><i>🌼</i><b id="coins">0</b><span>벨</span></button>
-        <button class="icon-btn" id="shop-btn" title="가구 상점">🛒</button>
-        <button class="icon-btn" id="bag-btn" title="가방">🎒</button>
-        <button class="icon-btn" id="help-btn" title="도움말">❓</button>
+        <button class="icon-btn" id="shop-btn" title="가구 상점" aria-label="가구 상점">🛒</button>
+        <button class="icon-btn" id="bag-btn" title="가방" aria-label="가방">🎒</button>
+        <button class="icon-btn" id="help-btn" title="도움말" aria-label="도움말">❓</button>
       </div>
     </div>
 
@@ -88,10 +104,13 @@
       <button class="round" id="exit-house" hidden>🚪<em>나가기</em></button>
     </div>
 
-    <div class="chatbar">
-      <button class="emoji-toggle" id="emoji-toggle" title="표정">😊</button>
-      <input id="chat-input" maxlength="60" placeholder="하고 싶은 말 (Enter)" />
+    <!-- 채팅: 데스크톱은 상시, 모바일은 💬 버튼으로 접었다 폅니다 -->
+    <button class="chat-fab" id="chat-fab" aria-label="채팅 열기"><span>💬</span></button>
+    <div class="chatbar" id="chatbar">
+      <button class="emoji-toggle" id="emoji-toggle" title="표정" aria-label="표정">😊</button>
+      <input id="chat-input" maxlength="60" placeholder="하고 싶은 말 (Enter)" enterkeyhint="send" autocomplete="off" />
       <button id="chat-send" class="send" title="보내기">보내기</button>
+      <button id="chat-close" class="chat-close" title="닫기" aria-label="채팅 닫기">✕</button>
     </div>
     <div class="emoji-row" id="emoji-row" hidden>
       <button data-emoji="😊">😊</button><button data-emoji="💛">💛</button>
@@ -102,7 +121,7 @@
 
     <div class="mobile-pad" id="mobile-pad" hidden>
       <div class="joystick" id="joystick"><div class="stick" id="stick"></div></div>
-      <button class="action-btn" id="action-btn">A</button>
+      <button class="action-btn" id="action-btn" aria-label="동작"><i>A</i></button>
     </div>
 
     <!-- 꾸미기 모드 -->
@@ -113,10 +132,12 @@
         <button id="decor-done" class="mini primary">완료</button>
       </div>
       <div class="tray" id="decor-tray"></div>
-      <div class="decor-actions" id="decor-actions" hidden>
-        <button id="rotate-btn" class="mini">↻ 돌리기 (R)</button>
-        <button id="remove-btn" class="mini">치우기</button>
-      </div>
+    </div>
+    <!-- 선택한 가구 조작: 모바일에선 크게, 화면 위쪽에 뜹니다 -->
+    <div class="decor-fabs" id="decor-actions" hidden>
+      <button id="rotate-btn" class="dfab"><span>🔄</span><em>회전</em></button>
+      <button id="remove-btn" class="dfab"><span>📦</span><em>회수</em></button>
+      <button id="deselect-btn" class="dfab"><span>✖️</span><em>해제</em></button>
     </div>
 
     <!-- 주민 대화 -->

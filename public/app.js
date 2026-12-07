@@ -180,12 +180,21 @@ const G = {
   lastSentPos: null,
   lineIdx: {},
   ready: false,
+  // 모바일 전용 상태
+  chatOpen: false,
+  tapTarget: null,
+  tapInteract: false,
+  tapMarker: null,
+  tapStuck: 0,
+  actKey: '',
 };
 
 const $ = (sel) => document.querySelector(sel);
 const canvas = $('#game');
 const ctx = canvas.getContext('2d');
 let VW = window.innerWidth, VH = window.innerHeight, DPR = Math.min(2, window.devicePixelRatio || 1);
+const MQ_COARSE = matchMedia('(pointer: coarse)');
+let IS_MOBILE = false;
 
 // ─────────────────────────────────────────────────────────────
 // 3. 이미지
@@ -428,6 +437,10 @@ function makePatterns() {
   wallPat = mk('tile-wall', 256);
 }
 
+function detectMobile() {
+  return MQ_COARSE.matches || window.innerWidth < 820;
+}
+
 function resize() {
   VW = window.innerWidth;
   VH = window.innerHeight;
@@ -436,15 +449,72 @@ function resize() {
   canvas.height = Math.round(VH * DPR);
   canvas.style.width = VW + 'px';
   canvas.style.height = VH + 'px';
-  G.baseZoom = Math.max(0.55, Math.min(1.3, VW / 1280));
+
+  IS_MOBILE = detectMobile();
+  document.documentElement.classList.toggle('is-mobile', IS_MOBILE);
+  document.body.classList.toggle('touch', IS_MOBILE);
+  KEYHINT = IS_MOBILE ? 'A' : 'E';
+  // 모바일은 세로 화면에서도 광장과 집이 답답하지 않게 조금 더 넓게 봅니다.
+  G.baseZoom = IS_MOBILE
+    ? Math.max(0.44, Math.min(0.75, VW / 850))
+    : Math.max(0.55, Math.min(1.3, VW / 1280));
   G.zoom = G.baseZoom;
-  const touch = matchMedia('(pointer: coarse)').matches || VW < 820;
-  KEYHINT = touch ? 'A' : 'E';
-  document.body.classList.toggle('touch', touch);
-  $('#mobile-pad').hidden = !touch;
-  $('#chat-input').placeholder = touch ? '하고 싶은 말' : '하고 싶은 말 (Enter)';
+  $('#chat-input').placeholder = IS_MOBILE ? '하고 싶은 말' : '하고 싶은 말 (Enter)';
+  if (!IS_MOBILE && G.chatOpen) { G.chatOpen = false; $('#emoji-row').hidden = true; }
+  updateKeyboardInset();
+  syncTouchUI();
 }
 window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', () => setTimeout(resize, 220));
+MQ_COARSE.addEventListener?.('change', resize);
+
+function updateKeyboardInset() {
+  const vv = window.visualViewport;
+  if (!vv) return;
+  const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+  document.documentElement.style.setProperty('--kb', (IS_MOBILE ? Math.min(kb, 460) : 0) + 'px');
+}
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', updateKeyboardInset);
+  window.visualViewport.addEventListener('scroll', updateKeyboardInset);
+}
+
+// 모바일/데스크톱에 맞춰 HUD를 정리합니다.
+function syncTouchUI() {
+  if (!IS_MOBILE) G.chatOpen = false;
+  const root = document.documentElement;
+  const modalOpen = !!$('#modal') && !$('#modal').hidden;
+  root.classList.toggle('chat-open', !!G.chatOpen);
+  root.classList.toggle('decor-open', G.mode === 'decor');
+  root.classList.toggle('dialogue-open', !!G.dialogue);
+  root.classList.toggle('modal-open', modalOpen);
+  root.classList.toggle('short-screen', VH < 620);
+  const showPad = IS_MOBILE && G.mode === 'play' && !G.chatOpen && !G.dialogue && !modalOpen;
+  $('#mobile-pad').hidden = !showPad;
+  $('#chat-fab').hidden = !IS_MOBILE || G.chatOpen || !!G.dialogue || G.mode === 'decor' || modalOpen;
+  syncActionBtn();
+}
+
+// 모바일 채팅 접기/펴기
+function setChatOpen(open, opts = {}) {
+  if (!IS_MOBILE) return;
+  G.chatOpen = !!open;
+  if (G.chatOpen) {
+    G.tapTarget = null;
+    G.tapMarker = null;
+    requestAnimationFrame(() => window.scrollTo(0, 0));
+    if (opts.focus !== false) {
+      setTimeout(() => {
+        try { $('#chat-input').focus({ preventScroll: true }); } catch { $('#chat-input').focus(); }
+      }, 30);
+    }
+  } else {
+    $('#emoji-row').hidden = true;
+    $('#chat-input').blur();
+    window.scrollTo(0, 0);
+  }
+  syncTouchUI();
+}
 
 function setCamera() {
   if (G.scene === 'village') {
@@ -461,8 +531,10 @@ function setCamera() {
     const decor = G.mode === 'decor';
     const wallH = 110;
     const totalH = rh + wallH + 52;
-    const availH = VH - 72 - (decor ? 206 : 96);
-    const z = Math.min((VW - 56) / (w + 96), availH / totalH);
+    const availH = VH - 72 - (decor ? (IS_MOBILE ? 196 : 206) : 96);
+    const z = IS_MOBILE
+      ? Math.min((VW - 24) / (w + 40), availH / totalH)
+      : Math.min((VW - 56) / (w + 96), availH / totalH);
     G.zoom = Math.max(0.7, Math.min(2.0, z));
     G.cam.x = w / 2;
     G.cam.y = (rh - wallH) / 2 + (decor ? 62 / G.zoom : 0);
@@ -513,8 +585,11 @@ function drawImageAnchor(name, x, y, w, h, rot = 0, alpha = 1) {
 
 // ── 마을 ──
 function drawVillage(now, dt) {
+  // 화면보다 월드가 좁아도 여백이 생기지 않도록 잔디를 화면 전체에 깝니다.
+  const gvx = G.cam.x - VW / 2 / G.zoom - 120;
+  const gvy = G.cam.y - VH / 2 / G.zoom - 120;
   ctx.fillStyle = grassPat || '#cfe3b8';
-  ctx.fillRect(0, 0, WORLD.w, WORLD.h);
+  ctx.fillRect(gvx, gvy, VW / G.zoom + 240, VH / G.zoom + 240);
 
   // 길
   ctx.save();
@@ -644,6 +719,27 @@ function drawVillage(now, dt) {
   for (const it of items) it.draw();
 
   drawAmbient(now);
+  drawTapMarker(now);
+}
+
+function drawTapMarker(now) {
+  const m = G.tapMarker;
+  if (!m) return;
+  const t = (now - m.at) / 700;
+  if (t >= 1) { G.tapMarker = null; return; }
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, 0.75 * (1 - t));
+  ctx.strokeStyle = '#fffaf0';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.ellipse(m.x, m.y, 16 - t * 6, 7 - t * 3, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(200,150,110,.9)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.ellipse(m.x, m.y, 10 - t * 4, 4.5 - t * 2, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
 }
 
 function drawHouse(h, pos, now) {
@@ -1003,16 +1099,14 @@ function drawFurniture(f, meta, ghost) {
   ctx.translate(f.x, f.y);
   ctx.rotate((rot * Math.PI) / 180);
   ctx.drawImage(im, -dw / 2, -dh, dw, dh);
-  ctx.restore();
   if (G.mode === 'decor' && G.selFurn === f.id) {
-    ctx.save();
     ctx.strokeStyle = '#e08f6d';
     ctx.lineWidth = 2.5;
     ctx.setLineDash([6, 4]);
-    roundRect(ctx, f.x - bw / 2 - 4, f.y - bh - 4, bw + 8, bh + 8, 8);
+    roundRect(ctx, -dw / 2 - 5, -dh - 5, dw + 10, dh + 10, 8);
     ctx.stroke();
-    ctx.restore();
   }
+  ctx.restore();
 }
 
 function render(now, dt) {
@@ -1026,6 +1120,8 @@ function render(now, dt) {
 }
 
 function drawInteractHint() {
+  // 모바일은 A 버튼이 같은 정보를 보여 주므로 캔버스 위 글자는 생략합니다.
+  if (IS_MOBILE) return;
   const t = G.interact;
   if (!t) return;
   ctx.save();
@@ -1086,13 +1182,38 @@ function blockedRoom(x, y, house) {
 }
 
 function updateMovement(dt) {
-  if (!S || G.dialogue || $('#modal').hidden === false) { G.moving = false; return; }
+  if (!S || G.dialogue || G.chatOpen || $('#modal').hidden === false) {
+    G.moving = false;
+    G.tapTarget = null;
+    return;
+  }
   let dx = 0, dy = 0;
   if (G.keys.has('left')) dx -= 1;
   if (G.keys.has('right')) dx += 1;
   if (G.keys.has('up')) dy -= 1;
   if (G.keys.has('down')) dy += 1;
   if (G.joy.active) { dx += G.joy.x; dy += G.joy.y; }
+
+  // 탭 이동: 조이스틱이나 키보드를 잡으면 즉시 양보합니다.
+  if (G.tapTarget && !G.joy.active && !G.keys.size) {
+    const tx = G.tapTarget.x - G.pos.x;
+    const ty = G.tapTarget.y - G.pos.y;
+    const d = Math.hypot(tx, ty);
+    if (d <= 8) {
+      const wanted = G.tapInteract;
+      G.tapTarget = null;
+      G.tapInteract = false;
+      G.tapMarker = null;
+      G.tapStuck = 0;
+      dx = dy = 0;
+      if (wanted) setTimeout(() => { if (S && !G.dialogue && $('#modal').hidden) interact(); }, 40);
+      G.moving = false;
+      return;
+    }
+    dx = tx / d;
+    dy = ty / d;
+  }
+
   const len = Math.hypot(dx, dy);
   G.moving = len > 0.08;
   if (!G.moving) {
@@ -1104,11 +1225,19 @@ function updateMovement(dt) {
   const speed = (G.scene === 'village' ? 205 : 175) * dt;
   const house = sceneHouse();
   const check = (x, y) => (G.scene === 'village' ? blockedVillage(x, y) : blockedRoom(x, y, house));
+  const ox = G.pos.x, oy = G.pos.y;
   const nx = G.pos.x + dx * speed;
   const ny = G.pos.y + dy * speed;
   if (!check(nx, G.pos.y)) G.pos.x = nx;
   if (!check(G.pos.x, ny)) G.pos.y = ny;
   if (_debugNoClip) { G.pos.x = nx; G.pos.y = ny; }
+
+  if (G.tapTarget) {
+    if (Math.hypot(G.pos.x - ox, G.pos.y - oy) < 0.3) {
+      G.tapStuck += dt;
+      if (G.tapStuck > 0.4) { G.tapTarget = null; G.tapInteract = false; G.tapMarker = null; G.tapStuck = 0; }
+    } else G.tapStuck = 0;
+  }
 
   if (Math.abs(dx) > Math.abs(dy)) G.dir = dx > 0 ? 'right' : 'left';
   else G.dir = dy > 0 ? 'down' : 'up';
@@ -1120,16 +1249,25 @@ let _debugNoClip = false;
 // ─────────────────────────────────────────────────────────────
 // 8. 상호작용
 // ─────────────────────────────────────────────────────────────
+const SPOT_ICON = { 'i-flower': '🌸', 'i-berry': '🍓', 'i-shell': '🐚', 'i-mushroom': '🍄', 'i-butterfly': '🦋' };
+const ACT_ICON = { villager: '💬', shop: '🛒', door: '🚪', exit: '🚪' };
+
 function computeInteract() {
   G.interact = null;
   G.nearVillager = null;
-  if (!S) return;
+  if (!S) { syncActionBtn(); return; }
+  const hint = IS_MOBILE ? '' : ` (${KEYHINT})`;
   if (G.scene === 'village') {
     for (const [key, pos] of Object.entries(VILLAGER_POS)) {
       const d = Math.hypot(G.pos.x - pos.x, G.pos.y - pos.y);
       if (d < 78) {
         G.nearVillager = key;
-        G.interact = { kind: 'villager', key, x: pos.x, y: pos.y - 40, label: `${VILLAGERS[key].name}와 이야기 (${KEYHINT})` };
+        G.interact = {
+          kind: 'villager', key, x: pos.x, y: pos.y - 40,
+          label: `${VILLAGERS[key].name}와 이야기${hint}`,
+          act: { icon: ACT_ICON.villager, label: VILLAGERS[key].name },
+        };
+        syncActionBtn();
         return;
       }
     }
@@ -1138,12 +1276,21 @@ function computeInteract() {
       if (Date.now() - last < 30000) continue;
       const d = Math.hypot(G.pos.x - sp.x, G.pos.y - sp.y);
       if (d < 62) {
-        G.interact = { kind: 'spot', id: sp.id, item: sp.item, x: sp.x, y: sp.y - 14, label: `${COLLECT_NAMES[sp.item]} 줍기 (${KEYHINT})` };
+        G.interact = {
+          kind: 'spot', id: sp.id, item: sp.item, x: sp.x, y: sp.y - 14,
+          label: `${COLLECT_NAMES[sp.item]} 줍기${hint}`,
+          act: { icon: SPOT_ICON[sp.item] || '🌸', label: '줍기' },
+        };
+        syncActionBtn();
         return;
       }
     }
     if (Math.hypot(G.pos.x - 900, G.pos.y - 440) < 90) {
-      G.interact = { kind: 'shop', x: 900, y: 430, label: `가구 상점 열기 (${KEYHINT})` };
+      G.interact = {
+        kind: 'shop', x: 900, y: 430, label: `가구 상점 열기${hint}`,
+        act: { icon: ACT_ICON.shop, label: '상점' },
+      };
+      syncActionBtn();
       return;
     }
     for (const h of S.houses) {
@@ -1151,7 +1298,12 @@ function computeInteract() {
       if (Math.hypot(G.pos.x - p.x, G.pos.y - (p.y + 54)) < 78) {
         const owner = S.players.find((pl) => pl.id === h.owner);
         const mine = h.id === S.me.houseId;
-        G.interact = { kind: 'door', house: h, x: p.x, y: p.y + 58, label: mine ? `우리 집 들어가기 (${KEYHINT})` : `${owner ? owner.name : '친구'}의 집 들어가기 (${KEYHINT})` };
+        G.interact = {
+          kind: 'door', house: h, x: p.x, y: p.y + 58,
+          label: (mine ? '우리 집 들어가기' : `${owner ? owner.name : '친구'}의 집 들어가기`) + hint,
+          act: { icon: ACT_ICON.door, label: '들어가기' },
+        };
+        syncActionBtn();
         return;
       }
     }
@@ -1159,8 +1311,31 @@ function computeInteract() {
     const h = sceneHouse();
     const { w, h: rh } = roomSize(h.tier);
     if (Math.hypot(G.pos.x - w / 2, G.pos.y - rh) < 70) {
-      G.interact = { kind: 'exit', x: w / 2, y: rh - 10, label: `밖으로 나가기 (${KEYHINT})` };
+      G.interact = {
+        kind: 'exit', x: w / 2, y: rh - 10, label: `밖으로 나가기${hint}`,
+        act: { icon: ACT_ICON.exit, label: '나가기' },
+      };
     }
+  }
+  syncActionBtn();
+}
+
+// A 버튼에 지금 할 수 있는 동작을 짧게 보여 줍니다.
+function syncActionBtn() {
+  const btn = $('#action-btn');
+  if (!btn) return;
+  const act = G.interact && G.interact.act;
+  const key = act ? `${act.icon}|${act.label}` : '';
+  if (key === G.actKey) return;
+  G.actKey = key;
+  if (act) {
+    btn.classList.remove('idle');
+    btn.innerHTML = `<i>${act.icon}</i><em>${act.label}</em>`;
+    btn.setAttribute('aria-label', `${act.label} (동작 버튼)`);
+  } else {
+    btn.classList.add('idle');
+    btn.innerHTML = '<i>A</i>';
+    btn.setAttribute('aria-label', '지금은 할 수 있는 동작이 없어요');
   }
 }
 
@@ -1191,6 +1366,8 @@ function enterHouse(h) {
   if (!h.tier) h.tier = 1;
   G.scene = 'house:' + h.id;
   G.houseId = h.id;
+  G.tapTarget = null;
+  G.tapMarker = null;
   const { w, h: rh } = roomSize(h.tier);
   G.pos = { x: w / 2, y: rh - 34 };
   G.dialogue = null;
@@ -1201,6 +1378,7 @@ function enterHouse(h) {
   $('#decor-btn').hidden = !mine;
   $('#expand-btn').hidden = !mine || h.tier >= 2;
   $('#exit-house').hidden = false;
+  syncTouchUI();
   sendPos(true);
 }
 
@@ -1211,12 +1389,15 @@ function leaveHouse() {
   G.houseId = null;
   G.pos = { x: p.x, y: p.y + 100 };
   G.mode = 'play';
+  G.tapTarget = null;
+  G.tapMarker = null;
   exitDecorUI();
   $('#scene-chip').hidden = true;
   $('#decor-btn').hidden = true;
   $('#expand-btn').hidden = true;
   $('#exit-house').hidden = true;
   $('#decorbar').hidden = true;
+  syncTouchUI();
   sendPos(true);
 }
 
@@ -1264,11 +1445,13 @@ function showDialogue(key, text, hearts, extraChoices = []) {
   close.textContent = '그럼 이만';
   close.onclick = closeDialogue;
   choices.appendChild(close);
+  syncTouchUI();
 }
 
 function closeDialogue() {
   G.dialogue = null;
   $('#dialogue').hidden = true;
+  syncTouchUI();
 }
 
 function openGift(key) {
@@ -1330,10 +1513,14 @@ function enterDecor() {
   G.selFurn = null;
   G.drag = null;
   G.ghost = null;
+  G.tapTarget = null;
+  G.tapMarker = null;
+  if (G.chatOpen) setChatOpen(false);
   $('#decorbar').hidden = false;
   $('#decor-btn').classList.add('on');
-  $('#decor-actions').hidden = true;
   renderTray();
+  syncDecorActions();
+  syncTouchUI();
   toast('방을 눌러 가구를 놓아 보세요');
 }
 
@@ -1344,8 +1531,30 @@ function exitDecorUI() {
   G.drag = null;
   G.ghost = null;
   $('#decorbar').hidden = true;
-  $('#decor-actions').hidden = true;
+  syncDecorActions();
   $('#decor-btn').classList.remove('on');
+  syncTouchUI();
+}
+
+// 선택된 가구(또는 놓을 가구)에 따라 큰 조작 버튼을 보여 줍니다.
+function syncDecorActions() {
+  const el = $('#decor-actions');
+  if (!el) return;
+  const show = G.mode === 'decor' && !!(G.selFurn || G.selItem);
+  el.hidden = !show;
+  if (!show) return;
+  $('#rotate-btn').hidden = false;
+  $('#remove-btn').hidden = !G.selFurn;
+  $('#deselect-btn').hidden = false;
+}
+
+function deselectDecor() {
+  G.selItem = null;
+  G.selFurn = null;
+  G.drag = null;
+  G.ghost = null;
+  syncDecorActions();
+  renderTray();
 }
 
 function renderTray() {
@@ -1360,10 +1569,10 @@ function renderTray() {
     el.onclick = () => {
       G.selItem = k;
       G.selFurn = null;
+      G.drag = null;
+      G.ghost = null;
       G.placeRot = 0;
-      $('#decor-actions').hidden = false;
-      $('#rotate-btn').hidden = false;
-      $('#remove-btn').hidden = true;
+      syncDecorActions();
       renderTray();
     };
     tray.appendChild(el);
@@ -1381,7 +1590,10 @@ function roomPoint(clientX, clientY) {
   const { w, h: rh } = roomSize(h.tier);
   const wx = (clientX - VW / 2) / G.zoom + G.cam.x;
   const wy = (clientY - VH / 2) / G.zoom + G.cam.y;
-  return { x: Math.max(24, Math.min(w - 24, wx)), y: Math.max(24, Math.min(rh - 8, wy)) };
+  // 반 칸(24px) 단위 그리드 스냅 — 손가락으로 끌어도 가지런히 놓입니다.
+  const sx = Math.round(wx / 24) * 24;
+  const sy = Math.round(wy / 24) * 24;
+  return { x: Math.max(24, Math.min(w - 24, sx)), y: Math.max(24, Math.min(rh - 8, sy)) };
 }
 
 function furnitureAt(x, y) {
@@ -1408,7 +1620,7 @@ async function placeAt(pt) {
   toast(`${FURNITURE[G.selItem].name}, 잘 놓았어요`);
   if ((S.inventory[G.selItem] || 0) <= 0) G.selItem = null;
   G.ghost = null;
-  $('#decor-actions').hidden = true;
+  syncDecorActions();
   renderTray();
 }
 
@@ -1422,7 +1634,7 @@ async function removeFurniture(f) {
   const res = await action('remove', { id: f.id });
   if (!res.ok) { toast(res.message || '치울 수 없어요'); return; }
   G.selFurn = null;
-  $('#decor-actions').hidden = true;
+  syncDecorActions();
   notifyState();
   renderTray();
   toast('가방에 넣었어요');
@@ -1455,9 +1667,11 @@ function toast(msg, ms = 2600) {
 function openModal(html) {
   $('#modal-body').innerHTML = html;
   $('#modal').hidden = false;
+  G.tapTarget = null;
   $('#modal-body').querySelectorAll('[data-close]').forEach((b) => (b.onclick = closeModal));
+  syncTouchUI();
 }
-function closeModal() { $('#modal').hidden = true; }
+function closeModal() { $('#modal').hidden = true; syncTouchUI(); }
 
 function renderHUD() {
   if (!S) return;
@@ -1653,10 +1867,10 @@ function openHelp() {
     <button class="modal-close" data-close>✕</button>
     <h2>이렇게 놀아요</h2>
     <ul class="help-list">
-      <li><b>움직이기</b> — 키보드 WASD / 방향키, 모바일은 왼쪽 조이스틱</li>
-      <li><b>말 걸기·줍기·들어가기</b> — E 또는 Space, 모바일은 A 버튼</li>
-      <li><b>대화</b> — 아래 입력창에 쓰고 Enter. 친구 말풍선이 머리 위에 뜹니다</li>
-      <li><b>집 꾸미기</b> — 우리 집에 들어가 🛋️ 꾸미기를 누르고, 가구를 골라 방을 누르면 놓여요. 놓인 가구를 끌어 옮기고, 골라서 돌리거나 치울 수 있어요</li>
+      <li><b>움직이기</b> — 키보드 WASD / 방향키, 모바일은 왼쪽 조이스틱이나 <b>가고 싶은 땅을 톡</b> 누르면 걸어가요</li>
+      <li><b>말 걸기·줍기·들어가기</b> — E 또는 Space, 모바일은 오른쪽 동그란 버튼(지금 할 수 있는 동작이 아이콘으로 보여요)</li>
+      <li><b>대화</b> — 아래 입력창에 쓰고 Enter. 모바일은 💬 버튼을 눌러 입력창을 열고, 보내면 다시 접혀요. 친구 말풍선은 머리 위에 뜹니다</li>
+      <li><b>집 꾸미기</b> — 우리 집에 들어가 🛋️ 꾸미기를 누르고, 가구를 골라 방을 누르면 놓여요. 놓인 가구를 끌어 옮기고, 골라서 돌리거나 회수할 수 있어요</li>
       <li><b>증축</b> — 🏠 증축을 누르면 600벨로 방이 9×9, 다락과 2층 외관으로 바뀌어요</li>
       <li><b>채집과 상점</b> — 마을의 꽃·열매·조개·버섯·나비를 주워 상점에서 팔거나 주민에게 선물하세요</li>
       <li><b>주민</b> — 달이·모모·보리에게 선물을 건네면 하트가 오르고, 하트에 따라 대사와 답례가 달라져요</li>
@@ -1672,11 +1886,15 @@ const KEYMAP = {
 };
 window.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') {
-    if (e.key === 'Escape') e.target.blur();
+    if (e.key === 'Escape') { e.target.blur(); if (IS_MOBILE) setChatOpen(false); }
     return;
   }
   const k = KEYMAP[e.key];
-  if (k) { G.keys.add(k); e.preventDefault(); }
+  if (k) {
+    G.keys.add(k);
+    G.tapTarget = null; G.tapMarker = null; G.tapStuck = 0;
+    e.preventDefault();
+  }
   if (e.key === 'e' || e.key === 'E' || e.key === ' ') {
     e.preventDefault();
     if (G.mode === 'decor') return;
@@ -1686,6 +1904,7 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     if (!$('#modal').hidden) closeModal();
     else if (G.dialogue) closeDialogue();
+    else if (G.chatOpen) setChatOpen(false);
     else if (G.mode === 'decor') exitDecorUI();
   }
 });
@@ -1695,21 +1914,39 @@ window.addEventListener('keyup', (e) => {
 });
 window.addEventListener('blur', () => G.keys.clear());
 
-$('#chat-send').onclick = () => {
-  const v = $('#chat-input').value;
-  if (!v.trim()) return;
-  sendChat(v.trim());
-  $('#chat-input').value = '';
-};
+$('#chat-send').onclick = submitChat;
 $('#chat-input').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
     e.preventDefault();
-    $('#chat-send').click();
+    submitChat();
   }
 });
+function submitChat() {
+  const input = $('#chat-input');
+  const v = input.value;
+  if (!v.trim()) { if (IS_MOBILE) input.focus(); return; }
+  sendChat(v.trim());
+  input.value = '';
+  if (IS_MOBILE) setChatOpen(false);
+  else input.focus();
+}
+$('#chat-fab').onclick = () => setChatOpen(true);
+$('#chat-close').onclick = () => setChatOpen(false);
+// 버튼을 눌러도 입력 포커스가 풀리지 않게 (아이폰에서 키보드가 먼저 내려가는 것 방지)
+for (const sel of ['#chat-send', '#chat-close', '#emoji-toggle']) {
+  const el = $(sel);
+  if (el) el.addEventListener('pointerdown', (e) => e.preventDefault());
+}
 $('#emoji-toggle').onclick = () => { $('#emoji-row').hidden = !$('#emoji-row').hidden; };
 $('#emoji-row').querySelectorAll('button').forEach((b) => {
-  b.onclick = () => { sendEmoji(b.dataset.emoji); $('#emoji-row').hidden = true; };
+  b.onclick = () => {
+    sendEmoji(b.dataset.emoji);
+    $('#emoji-row').hidden = true;
+    // 모바일에선 표정을 보낸 뒤에도 이어서 입력할 수 있게 입력창으로 돌아갑니다.
+    if (IS_MOBILE && G.chatOpen) {
+      setTimeout(() => { try { $('#chat-input').focus({ preventScroll: true }); } catch {} }, 0);
+    }
+  };
 });
 $('#code-chip').onclick = openInvite;
 $('#shop-btn').onclick = openShop;
@@ -1723,12 +1960,86 @@ $('#decor-done').onclick = exitDecorUI;
 $('#rotate-btn').onclick = rotateSelected;
 $('#remove-btn').onclick = () => {
   const f = S.furniture.find((x) => x.id === G.selFurn);
-  if (f) removeFurniture(f);
+  if (f) removeFurniture(f); else syncDecorActions();
 };
+$('#deselect-btn').onclick = deselectDecor;
 $('#action-btn').onclick = interact;
 
-// 캔버스 포인터 (이동 대신 꾸미기 조작)
+$('#modal').addEventListener('pointerdown', (e) => {
+  if (e.target === $('#modal')) closeModal();
+});
+
+// ── 캔버스 포인터: 꾸미기 조작 + 모바일 탭 이동 ──
+let canvasDown = null;
+
+function screenToWorld(clientX, clientY) {
+  return {
+    x: (clientX - VW / 2) / G.zoom + G.cam.x,
+    y: (clientY - VH / 2) / G.zoom + G.cam.y,
+  };
+}
+
+// 탭한 곳(또는 탭한 대상 곁)까지 걸어갈 목적지를 고릅니다.
+function pickWalkTarget(x, y) {
+  if (G.scene === 'village') {
+    for (const [key, pos] of Object.entries(VILLAGER_POS)) {
+      if (Math.hypot(x - pos.x, y - pos.y) < 64) {
+        return { x: pos.x, y: Math.min(WORLD.h - 60, pos.y + 46), interact: true };
+      }
+    }
+    for (const sp of SPOTS) {
+      const last = (S.collected && S.collected[sp.id]) || 0;
+      if (Date.now() - last < 30000) continue;
+      if (Math.hypot(x - sp.x, y - sp.y) < 44) return { x: sp.x, y: sp.y + 10, interact: true };
+    }
+    if (x > 780 && x < 1020 && y > 285 && y < 480) return { x: 900, y: 452, interact: true };
+    for (const h of S.houses) {
+      const p = housePos(h);
+      if (x > p.x - 175 && x < p.x + 175 && y > p.y - 150 && y < p.y + 82) {
+        return { x: p.x, y: p.y + 58, interact: true };
+      }
+    }
+    return { x, y };
+  }
+  const h = sceneHouse();
+  if (!h) return { x, y };
+  const { w, h: rh } = roomSize(h.tier);
+  if (Math.hypot(x - w / 2, y - rh) < 90) return { x: w / 2, y: rh - 38, interact: true };
+  return { x: Math.max(26, Math.min(w - 26, x)), y: Math.max(46, Math.min(rh - 8, y)) };
+}
+
+function handleTapMove(clientX, clientY) {
+  if (!S || G.dialogue || !$('#modal').hidden || G.mode !== 'play') return;
+  if (G.chatOpen) { setChatOpen(false); return; }
+  const w = screenToWorld(clientX, clientY);
+  const target = pickWalkTarget(w.x, w.y);
+  G.tapTarget = { x: target.x, y: target.y };
+  G.tapInteract = !!target.interact;
+  G.tapMarker = { x: target.x, y: target.y, at: performance.now() };
+  G.tapStuck = 0;
+}
+
+canvas.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  // 데스크톱: 꾸미기 중 가구를 우클릭하면 90도 돌립니다.
+  if (!IS_MOBILE && G.mode === 'decor' && G.scene !== 'village') {
+    const h = sceneHouse();
+    if (!h || h.id !== S.me.houseId) return;
+    const pt = roomPoint(e.clientX, e.clientY);
+    const f = furnitureAt(pt.x, pt.y);
+    if (f) {
+      G.selFurn = f.id;
+      G.selItem = null;
+      syncDecorActions();
+      renderTray();
+      moveFurniture(f, { x: f.x, y: f.y }, (f.rot + 90) % 360);
+    }
+  }
+});
+
 canvas.addEventListener('pointerdown', (e) => {
+  canvasDown = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() };
+  if (e.button > 0) return; // 우클릭은 회전 메뉴가 맡습니다.
   if (G.mode !== 'decor' || G.scene === 'village') return;
   const h = sceneHouse();
   if (!h || h.id !== S.me.houseId) return;
@@ -1737,25 +2048,25 @@ canvas.addEventListener('pointerdown', (e) => {
   if (f) {
     G.selFurn = f.id;
     G.selItem = null;
-    G.drag = { id: f.id, dx: pt.x - f.x, dy: pt.y - f.y, moved: false };
+    G.drag = { id: f.id, dx: pt.x - f.x, dy: pt.y - f.y, moved: false, sx: e.clientX, sy: e.clientY };
     G.ghost = { item: f.item, x: f.x, y: f.y, rot: f.rot };
-    $('#decor-actions').hidden = false;
-    $('#rotate-btn').hidden = false;
-    $('#remove-btn').hidden = false;
+    syncDecorActions();
     renderTray();
-    canvas.setPointerCapture(e.pointerId);
+    try { canvas.setPointerCapture(e.pointerId); } catch {}
   } else if (G.selItem) {
     placeAt(pt);
   } else {
     G.selFurn = null;
-    $('#decor-actions').hidden = true;
+    G.ghost = null;
+    syncDecorActions();
+    renderTray();
   }
 });
 canvas.addEventListener('pointermove', (e) => {
   if (G.mode !== 'decor') return;
   const pt = roomPoint(e.clientX, e.clientY);
-  if (G.drag) {
-    G.drag.moved = true;
+  if (G.drag && G.ghost) {
+    if (Math.hypot(e.clientX - (G.drag.sx ?? e.clientX), e.clientY - (G.drag.sy ?? e.clientY)) > 4) G.drag.moved = true;
     G.ghost.x = pt.x;
     G.ghost.y = pt.y;
   } else if (G.selItem && G.scene !== 'village') {
@@ -1763,17 +2074,30 @@ canvas.addEventListener('pointermove', (e) => {
   }
 });
 canvas.addEventListener('pointerup', async (e) => {
-  if (G.mode !== 'decor') return;
-  if (G.drag) {
-    const f = S.furniture.find((x) => x.id === G.drag.id);
-    const ghost = G.ghost;
-    G.drag = null;
-    G.ghost = null;
-    if (f && ghost) await moveFurniture(f, { x: ghost.x, y: ghost.y }, f.rot);
+  const down = canvasDown;
+  canvasDown = null;
+  if (G.mode === 'decor') {
+    if (G.drag) {
+      const drag = G.drag;
+      const f = S.furniture.find((x) => x.id === drag.id);
+      const ghost = G.ghost;
+      G.drag = null;
+      G.ghost = null;
+      if (f && ghost && drag.moved) await moveFurniture(f, { x: ghost.x, y: ghost.y }, f.rot);
+    }
+    return;
   }
+  if (!IS_MOBILE || !down || down.id !== e.pointerId) return;
+  const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+  if (moved > 14 || performance.now() - down.t > 900) return;
+  handleTapMove(e.clientX, e.clientY);
+});
+canvas.addEventListener('pointercancel', () => {
+  canvasDown = null;
+  if (G.drag) { G.drag = null; G.ghost = null; }
 });
 canvas.addEventListener('pointerleave', () => {
-  if (G.mode === 'decor' && !G.drag) G.ghost = G.selItem ? null : G.ghost;
+  if (G.mode === 'decor' && !G.drag) G.ghost = null;
 });
 
 // 조이스틱
@@ -1783,6 +2107,7 @@ canvas.addEventListener('pointerleave', () => {
   let id = null, cx = 0, cy = 0;
   const start = (e) => {
     id = e.pointerId;
+    G.tapTarget = null; G.tapMarker = null; G.tapStuck = 0;
     const r = el.getBoundingClientRect();
     cx = r.left + r.width / 2;
     cy = r.top + r.height / 2;
@@ -1887,6 +2212,7 @@ async function startGame() {
   G.scene = 'village';
   connectWS();
   renderHUD();
+  syncTouchUI();
   toast('포근한 마을에 오신 걸 환영해요');
 }
 
@@ -1916,7 +2242,14 @@ async function boot() {
     }
   }
   requestAnimationFrame(loop);
-  window.__cozy = { G, get state() { return S; }, sendChat, sendEmoji, action, enterHouse, leaveHouse, interact, openShop, openBag, toggleDecor, __noClip(v) { _debugNoClip = v; } };
+  window.__cozy = {
+    G,
+    get state() { return S; },
+    get mobile() { return IS_MOBILE; },
+    sendChat, sendEmoji, action, enterHouse, leaveHouse, interact, openShop, openBag, toggleDecor,
+    setChatOpen, syncTouchUI,
+    __noClip(v) { _debugNoClip = v; },
+  };
 }
 
 let last = performance.now();

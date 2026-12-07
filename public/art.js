@@ -1,4 +1,4 @@
-// 포근한 마을 v6 — 도트 그래픽 생성기
+// 포근한 마을 v7 — 도트 그래픽 생성기
 // 모든 그림을 코드로 그려서 캔버스에 굽습니다. (imageSmoothingEnabled = false 로 확대)
 
 export const T = 16;

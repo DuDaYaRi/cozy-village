@@ -2569,8 +2569,21 @@ function openShop() {
 }
 
 function descOf(k) {
-  if (FURNITURE[k]) return FURNITURE[k].desc || '';
-  return '';
+  const d = {
+    'f-bed': '패치워크 이불이 포근한 나무 침대',
+    'f-sofa': '두 사람이 나란히 앉기 좋은 소파',
+    'f-table': '꽃 한 송이 올려두면 딱 좋은 식탁',
+    'f-shelf': '책과 화분이 가지런한 나무 책장',
+    'f-plant': '잎이 싱그러운 고사리 화분',
+    'f-rug': '복숭아빛 꽃 테두리 러그',
+    'f-lamp': '불을 켜면 방이 노랗게 물드는 조명',
+    'f-guitar': '보리가 만든 나무 기타',
+    'f-teatable': '케이크와 홍차가 준비된 낮은 상',
+    'f-clock': '꽃무늬가 새겨진 둥근 시계',
+    'f-chair': '앉으면 삐걱, 정겨운 소리가 나는 의자',
+    'f-dresser': '작은 소품을 넣어두기 좋은 서랍장',
+  };
+  return d[k] || '';
 }
 
 function openBag() {
@@ -2637,7 +2650,7 @@ function openCodex() {
           return `<div class="codex-item${has ? '' : ' locked'}">
             <div class="thumb">${has ? `<img src="/assets/${k}.png" alt="">` : '<span>?</span>'}</div>
             <b>${has ? meta.name : '아직 못 봤어요'}</b>
-            <small>${has ? (meta.desc || '') : '다른 시간대나 바깥 구역에서 만날 수 있어요.'}</small>
+            <small>${has ? (meta.desc || descOf(k) || '') : '다른 시간대나 바깥 구역에서 만날 수 있어요.'}</small>
           </div>`;
         }).join('')}</div>
       </section>`;

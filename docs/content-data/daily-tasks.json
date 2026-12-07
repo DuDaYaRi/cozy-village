@@ -1,0 +1,293 @@
+{
+  "_meta": {
+    "file": "daily-tasks.json",
+    "version": 1,
+    "updated": "2026-12-07",
+    "target": "포근한 마을 2단계 — 일일·주간 과제 게시판",
+    "designNote": "하루 16분에 3개면 여유. 2개만 해도 손해 없음. 실패·만료 페널티 없이 최대 1개만 다음 날로 이월한다. 과제는 '오늘 뭘 하지'를 없애는 장치이지, 숙제가 아니다.",
+    "copyright": "과제 이름과 문구는 《포근한 마을》용으로 새로 쓴 것이다."
+  },
+  "rules": {
+    "dailyCount": 3,
+    "weeklyCoopCount": 1,
+    "weeklyCount": 1,
+    "carryOverMax": 1,
+    "carryOverDays": 1,
+    "penalty": false,
+    "expiry": "다음 날 아침에 미완료 과제는 사라진다. 단, 1개는 이월.",
+    "rerollAt": "dayEnd",
+    "avoidRepeatDays": 2,
+    "rewardOnComplete": "즉시",
+    "boardLocation": "광장 가판대 옆 게시판",
+    "coopBoardLocation": "광장 게시판 오른쪽",
+    "streak": {
+      "enabled": true,
+      "resetOnMiss": false,
+      "milestones": [
+        { "days": 7, "reward": { "item": "f-cushion", "coins": 0 } },
+        { "days": 14, "reward": { "coins": 150 } },
+        { "days": 28, "reward": { "item": "f-lantern", "coins": 0 } }
+      ],
+      "note": "끊겨도 처음부터 다시 세지 않는다. 누적 일수로 센다."
+    }
+  },
+  "dailyPool": [
+    {
+      "id": "task-collect-flowers",
+      "type": "collect",
+      "title": "꽃 다섯 송이",
+      "desc": "마을에서 꽃을 5개 모아 와요. 달이가 화단에 쓸 거래요.",
+      "target": { "kind": "collect", "tag": "flower", "count": 5 },
+      "minutes": 4,
+      "reward": { "coins": 30, "hearts": { "dari": 2 } }
+    },
+    {
+      "id": "task-catch-fish",
+      "type": "fish",
+      "title": "연못 한 바퀴",
+      "desc": "물고기를 3마리 잡아요. 못 잡아도 연못은 예뻐요.",
+      "target": { "kind": "fish", "count": 3 },
+      "minutes": 6,
+      "reward": { "coins": 40 }
+    },
+    {
+      "id": "task-water-crops",
+      "type": "farm",
+      "title": "텃밭 물 주기",
+      "desc": "공동 텃밭에 물을 줘요. 안 줘도 죽지는 않지만, 주면 하루 빨라요.",
+      "target": { "kind": "water", "count": 4 },
+      "minutes": 2,
+      "reward": { "coins": 20 }
+    },
+    {
+      "id": "task-talk-residents",
+      "type": "social",
+      "title": "안부 묻기",
+      "desc": "주민 3명과 이야기해요. 오늘 누가 어디에 있는지 둘러보세요.",
+      "target": { "kind": "talk", "count": 3 },
+      "minutes": 4,
+      "reward": { "coins": 25 }
+    },
+    {
+      "id": "task-give-gift",
+      "type": "social",
+      "title": "작은 선물",
+      "desc": "주민 한 명에게 선물을 줘요. 좋아하는 걸 주면 더 기뻐해요.",
+      "target": { "kind": "gift", "count": 1 },
+      "minutes": 2,
+      "reward": { "coins": 20 }
+    },
+    {
+      "id": "task-sell-items",
+      "type": "shop",
+      "title": "가판대에 내놓기",
+      "desc": "채집물이나 물고기를 5개 팔아요.",
+      "target": { "kind": "sell", "count": 5 },
+      "minutes": 3,
+      "reward": { "coins": 30 }
+    },
+    {
+      "id": "task-buy-furniture",
+      "type": "shop",
+      "title": "오늘의 가구",
+      "desc": "가판대에서 가구를 하나 사요. 오늘 뭐가 왔는지 보세요.",
+      "target": { "kind": "buy", "category": "furniture", "count": 1 },
+      "minutes": 2,
+      "reward": { "coins": 25 }
+    },
+    {
+      "id": "task-cook-dish",
+      "type": "cooking",
+      "title": "한 접시",
+      "desc": "요리를 하나 만들어요. 모모의 찻집이나 집 주방에서.",
+      "target": { "kind": "cook", "count": 1 },
+      "minutes": 3,
+      "reward": { "coins": 35 }
+    },
+    {
+      "id": "task-deliver-letter",
+      "type": "mail",
+      "title": "편지 한 통",
+      "desc": "우체국에서 편지를 보내요. 주민에게도, 친구에게도 좋아요.",
+      "target": { "kind": "mail", "count": 1 },
+      "minutes": 2,
+      "reward": { "coins": 20 }
+    },
+    {
+      "id": "task-find-lost",
+      "type": "social",
+      "title": "잃어버린 물건",
+      "desc": "마을 어딘가에 떨어진 물건을 주인에게 돌려줘요.",
+      "target": { "kind": "lostItem", "count": 1 },
+      "minutes": 5,
+      "reward": { "coins": 40, "hearts": { "randomResident": 3 } }
+    },
+    {
+      "id": "task-night-fish",
+      "type": "fish",
+      "title": "밤의 연못",
+      "desc": "밤에 물고기를 1마리 잡아요. 밤에만 나오는 물고기가 있어요.",
+      "target": { "kind": "fish", "band": "night", "count": 1 },
+      "minutes": 5,
+      "reward": { "coins": 45 }
+    },
+    {
+      "id": "task-pick-mushrooms",
+      "type": "collect",
+      "title": "버섯 세 송이",
+      "desc": "버섯을 3개 모아요. 보리가 수프를 끓인대요.",
+      "target": { "kind": "collect", "id": "i-mushroom", "count": 3 },
+      "minutes": 4,
+      "reward": { "coins": 30, "hearts": { "bori": 2 } }
+    },
+    {
+      "id": "task-catch-butterfly",
+      "type": "collect",
+      "title": "나비 한 마리",
+      "desc": "나비를 잡아요. 잡았다가 놓아줘도 돼요.",
+      "target": { "kind": "collect", "id": "i-butterfly", "count": 1 },
+      "minutes": 3,
+      "reward": { "coins": 25 }
+    },
+    {
+      "id": "task-visit-friend",
+      "type": "coop",
+      "title": "옆집 구경",
+      "desc": "친구 집에 놀러 가요. 문 앞에서 인사만 해도 돼요.",
+      "target": { "kind": "visitFriendHouse", "count": 1 },
+      "minutes": 2,
+      "reward": { "coins": 25 }
+    },
+    {
+      "id": "task-place-furniture",
+      "type": "decor",
+      "title": "집 한 곳 바꾸기",
+      "desc": "가구를 하나 놓거나 옮겨요. 작은 변화도 좋아요.",
+      "target": { "kind": "placeFurniture", "count": 1 },
+      "minutes": 3,
+      "reward": { "coins": 20 }
+    },
+    {
+      "id": "task-walk-bridge",
+      "type": "explore",
+      "title": "다리 위 산책",
+      "desc": "연못 다리 위를 걸어 봐요. 물소리가 제일 잘 들리는 자리예요.",
+      "target": { "kind": "reach", "x": 900, "y": 1218, "count": 1 },
+      "minutes": 2,
+      "reward": { "coins": 15 }
+    },
+    {
+      "id": "task-water-neighbor",
+      "type": "coop",
+      "title": "옆 텃밭 돌보기",
+      "desc": "친구가 심은 작물에 물을 줘요. 말없이 해 두면 더 좋아요.",
+      "target": { "kind": "waterOther", "count": 2 },
+      "minutes": 3,
+      "reward": { "coins": 30 }
+    },
+    {
+      "id": "task-leave-note",
+      "type": "coop",
+      "title": "쪽지 한 장",
+      "desc": "친구 집 방명록에 짧은 쪽지를 남겨요. 한 줄이면 충분해요.",
+      "target": { "kind": "guestbook", "count": 1 },
+      "minutes": 1,
+      "reward": { "coins": 20 }
+    }
+  ],
+  "weekly": [
+    {
+      "id": "week-ship-30",
+      "title": "이번 주 장바구니",
+      "desc": "이번 주에 물건을 30개 팔아요.",
+      "target": { "kind": "sell", "count": 30 },
+      "reward": { "coins": 150, "item": "f-basket" }
+    },
+    {
+      "id": "week-fish-15",
+      "title": "연못의 주인",
+      "desc": "이번 주에 물고기를 15마리 잡아요.",
+      "target": { "kind": "fish", "count": 15 },
+      "reward": { "coins": 150 }
+    },
+    {
+      "id": "week-gift-5",
+      "title": "다섯 번의 선물",
+      "desc": "이번 주에 주민에게 선물을 5번 해요.",
+      "target": { "kind": "gift", "count": 5 },
+      "reward": { "coins": 120, "item": "d-mooncake" }
+    },
+    {
+      "id": "week-collection-3",
+      "title": "도감 세 칸",
+      "desc": "이번 주에 도감을 3칸 채워요.",
+      "target": { "kind": "collection", "count": 3 },
+      "reward": { "coins": 130 }
+    },
+    {
+      "id": "week-festival-1",
+      "title": "축제 한 번",
+      "desc": "이번 주 축제에 참가해요.",
+      "target": { "kind": "festival", "count": 1 },
+      "reward": { "coins": 100, "item": "f-lantern" }
+    },
+    {
+      "id": "week-daily-10",
+      "title": "열 번의 하루",
+      "desc": "이번 주에 일일 과제를 10개 완료해요.",
+      "target": { "kind": "dailyComplete", "count": 10 },
+      "reward": { "coins": 180 }
+    }
+  ],
+  "coopPool": [
+    {
+      "id": "coop-fish-together",
+      "title": "같이 낚시",
+      "desc": "두 사람이 같은 날 물고기를 3마리씩 잡아요.",
+      "target": { "kind": "fish", "perPlayer": 3, "count": 3 },
+      "reward": { "coins": 80, "item": "d-grilledfish" },
+      "note": "한 명이 먼저 다 잡아도 다른 한 명이 하면 완료. 진행도는 공유."
+    },
+    {
+      "id": "coop-same-gift",
+      "title": "같은 주민에게",
+      "desc": "두 사람이 같은 날 같은 주민에게 선물해요.",
+      "target": { "kind": "giftSameResident", "count": 1 },
+      "reward": { "coins": 70, "hearts": { "target": 3 } }
+    },
+    {
+      "id": "coop-sleep-early",
+      "title": "일찍 자는 날",
+      "desc": "두 사람 모두 24:00 전에 잠자리에 들어요.",
+      "target": { "kind": "sleepBefore", "minute": 1440, "count": 1 },
+      "reward": { "coins": 60, "item": "i-herb", "text": "다음 날 아침이 조금 더 상쾌해요." }
+    },
+    {
+      "id": "coop-cook-together",
+      "title": "한 접시씩",
+      "desc": "두 사람이 같은 날 요리를 하나씩 만들어요.",
+      "target": { "kind": "cook", "perPlayer": 1, "count": 1 },
+      "reward": { "coins": 70, "item": "d-fruitpunch" }
+    },
+    {
+      "id": "coop-visit-each-other",
+      "title": "서로의 집",
+      "desc": "두 사람이 서로의 집을 한 번씩 방문해요.",
+      "target": { "kind": "mutualVisit", "count": 1 },
+      "reward": { "coins": 60 }
+    },
+    {
+      "id": "coop-garden",
+      "title": "같은 텃밭",
+      "desc": "공동 텃밭에 둘 다 씨앗을 하나씩 심어요.",
+      "target": { "kind": "plantBoth", "count": 2 },
+      "reward": { "coins": 70, "item": "c-turnip" }
+    }
+  ],
+  "exampleDay": {
+    "date": "봄 4일 수요일",
+    "tasks": ["task-collect-flowers", "task-talk-residents", "task-place-furniture"],
+    "coop": "coop-fish-together",
+    "note": "하루 16분 기준: 꽃 4분 + 안부 4분 + 가구 3분 = 11분. 남은 5분은 산책이나 낚시. 다 못 해도 다음 날 1개만 이월."
+  }
+}

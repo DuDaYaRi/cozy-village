@@ -1,0 +1,181 @@
+{
+  "_meta": {
+    "file": "items.json",
+    "version": 1,
+    "updated": "2026-12-07",
+    "target": "포근한 마을 2단계 — 채집·물고기·작물·요리·가구·상점",
+    "currency": "벨",
+    "balanceNote": "현재 경제 기준: 시작 350벨, 증축 600벨, 채집 10~25벨, 가구 60~300벨, 주민 답례 120~300벨. 새 아이템은 이 범위를 크게 벗어나지 않게 잡았다. 하루 16분에 채집·판매 100~200벨, 1~2주에 증축 1회가 목표.",
+    "copyright": "모든 이름과 설명은 《포근한 마을》용으로 새로 쓴 것이다."
+  },
+  "categories": {
+    "collect": { "label": "채집", "icon": "🍃" },
+    "fish": { "label": "물고기", "icon": "🐟" },
+    "crop": { "label": "작물", "icon": "🌱" },
+    "dish": { "label": "요리", "icon": "🍲" },
+    "furniture": { "label": "가구", "icon": "🪑" }
+  },
+  "collect": {
+    "i-flower": { "name": "들꽃", "sell": 12, "tags": ["flower"], "seasons": ["spring", "summer", "fall"], "bands": ["dawn", "morning", "day"], "spot": "meadow", "desc": "길가에 아무렇게나 피어난 작은 꽃. 꺾어도 금방 다시 핀다." },
+    "i-berry": { "name": "들딸기", "sell": 10, "tags": ["berry"], "seasons": ["summer"], "bands": ["morning", "day"], "spot": "bush", "desc": "덤불 밑에 몰래 숨은 빨간 열매. 손끝이 새빨개진다." },
+    "i-shell": { "name": "조개껍데기", "sell": 15, "tags": ["shell"], "seasons": ["spring", "summer", "fall", "winter"], "bands": ["dawn", "day", "evening"], "spot": "shore", "desc": "연못가에 밀려온 소라. 귀에 대면 물소리가 난다." },
+    "i-mushroom": { "name": "버섯", "sell": 18, "tags": ["mushroom"], "seasons": ["fall"], "bands": ["dawn", "evening", "night"], "spot": "forest", "desc": "나무 그늘에 동그랗게 앉은 갈색 버섯. 냄새가 좋다." },
+    "i-butterfly": { "name": "나비", "sell": 25, "tags": ["bug"], "seasons": ["spring", "summer"], "bands": ["day"], "spot": "air", "desc": "꽃밭을 어정쩡하게 오가는 노란 나비. 잡았다 놓아주면 더 예쁘다." },
+    "i-petal": { "name": "벚꽃잎", "sell": 8, "tags": ["flower", "petal"], "seasons": ["spring"], "bands": ["day"], "spot": "air", "desc": "바람에 흩날리는 분홍 잎. 손바닥에 받으면 금방 시든다." },
+    "i-herb": { "name": "봄나물", "sell": 14, "tags": ["herb"], "seasons": ["spring"], "bands": ["dawn", "morning"], "spot": "meadow", "desc": "이슬을 머금은 연한 초록 잎. 차로 우려도 좋다." },
+    "i-firefly": { "name": "반딧불", "sell": 30, "tags": ["bug", "light"], "seasons": ["summer"], "bands": ["night"], "spot": "air", "desc": "밤 풀숲에서 천천히 깜빡이는 작은 빛. 오래 보면 눈이 편안해진다." },
+    "i-seaglass": { "name": "물유리", "sell": 22, "tags": ["shell", "glass"], "seasons": ["summer"], "bands": ["day", "evening"], "spot": "shore", "desc": "물에 오래 닳아 둥글어진 유리 조각. 햇빛에 비추면 초록빛이 돈다." },
+    "i-acorn": { "name": "도토리", "sell": 12, "tags": ["nut"], "seasons": ["fall"], "bands": ["morning", "day"], "spot": "forest", "desc": "모자를 쓴 작은 도토리. 주머니에 넣으면 달그락거린다." },
+    "i-maple": { "name": "단풍잎", "sell": 16, "tags": ["leaf"], "seasons": ["fall"], "bands": ["day", "evening"], "spot": "forest", "desc": "손바닥만 한 붉은 잎. 책 사이에 끼워 두면 오래 남는다." },
+    "i-pinecone": { "name": "솔방울", "sell": 10, "tags": ["nut"], "seasons": ["winter"], "bands": ["day"], "spot": "forest", "desc": "눈 밑에서도 꿋꿋한 솔방울. 난로에 넣으면 향이 좋다." },
+    "i-snowflake": { "name": "눈송이", "sell": 26, "tags": ["ice"], "seasons": ["winter"], "bands": ["night", "lateNight"], "spot": "air", "desc": "장갑 위에서만 잠깐 모양을 보여 주는 눈. 금방 녹는다." },
+    "i-ice": { "name": "얼음 조각", "sell": 20, "tags": ["ice"], "seasons": ["winter"], "bands": ["dawn", "morning"], "spot": "shore", "desc": "연못 가장자리에 붙은 투명한 얼음. 손에 쥐면 시리다." },
+    "i-star": { "name": "별조각", "sell": 40, "tags": ["star", "rare"], "seasons": ["spring", "summer", "fall", "winter"], "bands": ["lateNight"], "spot": "sky", "desc": "유성우가 지나간 밤, 풀밭에 떨어진 작은 빛. 아직 미지근하다." },
+    "i-reed": { "name": "갈대", "sell": 11, "tags": ["reed"], "seasons": ["fall", "winter"], "bands": ["evening"], "spot": "shore", "desc": "바람이 지나갈 때마다 소리를 내는 마른 줄기." },
+    "i-moss": { "name": "이끼", "sell": 9, "tags": ["moss"], "seasons": ["spring", "summer", "fall", "winter"], "bands": ["dawn"], "spot": "rock", "desc": "돌 위에 폭신하게 앉은 초록 이끼. 만지면 물기가 묻는다." },
+    "i-crab": { "name": "작은 게", "sell": 28, "tags": ["crab", "shell"], "seasons": ["summer"], "bands": ["evening", "night"], "spot": "shore", "desc": "돌 밑에서 옆으로 걸어 나오는 작은 게. 잡으면 눈을 굴린다." }
+  },
+  "fish": {
+    "fish-minnow": { "name": "피라미", "sell": 18, "seasons": ["spring", "summer", "fall", "winter"], "bands": ["dawn", "day"], "weather": ["clear", "sunny", "cloudy"], "difficulty": 1, "desc": "물가에서 가장 먼저 만나는 작은 물고기." },
+    "fish-carp": { "name": "잉어", "sell": 45, "seasons": ["spring", "summer", "fall", "winter"], "bands": ["morning", "day"], "weather": ["clear", "sunny", "cloudy", "rain"], "difficulty": 2, "desc": "느릿느릿하지만 힘이 좋다. 연못의 주인." },
+    "fish-catfish": { "name": "메기", "sell": 70, "seasons": ["spring", "summer", "fall"], "bands": ["night"], "weather": ["rain"], "difficulty": 3, "desc": "비 오는 밤에만 수면 가까이 올라온다. 수염이 길다." },
+    "fish-trout": { "name": "송어", "sell": 60, "seasons": ["spring"], "bands": ["dawn", "morning"], "weather": ["clear", "sunny"], "difficulty": 3, "desc": "맑은 아침 물속에서 은빛으로 뒤집힌다." },
+    "fish-eel": { "name": "뱀장어", "sell": 85, "seasons": ["summer"], "bands": ["night"], "weather": ["clear", "rain"], "difficulty": 4, "desc": "밤에만 나오는 길쭉한 물고기. 잡으면 미끄럽다." },
+    "fish-koi": { "name": "비단잉어", "sell": 160, "seasons": ["spring", "summer", "fall", "winter"], "bands": ["day"], "weather": ["clear"], "difficulty": 4, "rarity": "rare", "desc": "연못에 한 마리뿐이라는 소문이 도는 붉은 잉어." },
+    "fish-mooncarp": { "name": "달붕어", "sell": 120, "seasons": ["spring", "summer", "fall", "winter"], "bands": ["night", "lateNight"], "weather": ["clear"], "difficulty": 3, "rarity": "rare", "desc": "달빛이 물에 닿을 때만 비늘이 하얗게 빛난다." },
+    "fish-sturgeon": { "name": "철갑상어", "sell": 140, "seasons": ["winter"], "bands": ["dawn", "day"], "weather": ["snow", "cloudy"], "difficulty": 5, "rarity": "rare", "desc": "겨울 연못 깊은 곳에 사는 오래된 물고기." },
+    "fish-sweetfish": { "name": "은어", "sell": 55, "seasons": ["summer"], "bands": ["morning", "day"], "weather": ["clear", "sunny"], "difficulty": 2, "desc": "여름 물에서 살짝 오이 냄새가 나는 물고기." },
+    "fish-snowfish": { "name": "눈송어", "sell": 130, "seasons": ["winter"], "bands": ["night"], "weather": ["snow"], "difficulty": 4, "rarity": "rare", "desc": "눈 내리는 밤에만 보이는 새하얀 물고기." },
+    "fish-boot": { "name": "낡은 장화", "sell": 1, "tags": ["junk"], "seasons": ["spring", "summer", "fall", "winter"], "bands": ["dawn", "morning", "day", "evening", "night"], "weather": ["clear", "sunny", "cloudy", "rain", "snow"], "difficulty": 0, "desc": "누가 잃어버린 장화. 한 짝뿐이다." },
+    "fish-can": { "name": "빈 통조림", "sell": 1, "tags": ["junk"], "seasons": ["spring", "summer", "fall", "winter"], "bands": ["dawn", "morning", "day", "evening", "night"], "weather": ["clear", "sunny", "cloudy", "rain", "snow"], "difficulty": 0, "desc": "물에 오래 떠 있던 통조림. 라벨이 지워졌다." }
+  },
+  "crops": {
+    "c-turnip": { "name": "순무", "seedPrice": 20, "sell": 38, "growDays": 3, "regrowDays": 0, "seasons": ["spring"], "desc": "동그랗고 단단한 봄 순무. 잎까지 국에 넣는다." },
+    "c-strawberry": { "name": "딸기", "seedPrice": 40, "sell": 28, "growDays": 5, "regrowDays": 2, "seasons": ["spring"], "desc": "한 번 심으면 계속 열리는 작은 딸기. 모모가 좋아한다." },
+    "c-tomato": { "name": "토마토", "seedPrice": 35, "sell": 32, "growDays": 6, "regrowDays": 2, "seasons": ["summer"], "desc": "햇볕을 많이 먹은 빨간 토마토. 새콤하다." },
+    "c-corn": { "name": "옥수수", "seedPrice": 45, "sell": 40, "growDays": 7, "regrowDays": 3, "seasons": ["summer", "fall"], "desc": "키가 큰 줄기에 매달린 노란 알갱이." },
+    "c-pumpkin": { "name": "호박", "seedPrice": 55, "sell": 95, "growDays": 8, "regrowDays": 0, "seasons": ["fall"], "desc": "가을 텃밭의 왕. 하나만 심어도 풍성해 보인다." },
+    "c-sweetpotato": { "name": "고구마", "seedPrice": 30, "sell": 45, "growDays": 5, "regrowDays": 0, "seasons": ["fall"], "desc": "땅속에서 묵묵히 자란 고구마. 구우면 달다." },
+    "c-wintergreens": { "name": "겨울초", "seedPrice": 25, "sell": 35, "growDays": 4, "regrowDays": 0, "seasons": ["winter"], "desc": "서리를 맞아도 파랗게 남는 잎채소." },
+    "c-snowpea": { "name": "눈완두", "seedPrice": 35, "sell": 30, "growDays": 6, "regrowDays": 3, "seasons": ["winter"], "desc": "눈 밑에서도 꼬투리를 매다는 완두. 달콤하다." }
+  },
+  "cooking": {
+    "d-herbtea": { "name": "봄나물차", "ingredients": ["i-herb", "i-flower"], "sell": 45, "effect": "마시면 오늘 첫 대화의 호감도 +1", "desc": "연한 초록빛 차. 향이 오래 남는다." },
+    "d-berryjam": { "name": "딸기잼", "ingredients": ["c-strawberry", "c-strawberry"], "sell": 80, "effect": "선물하면 좋아함 판정에 +2", "desc": "작은 유리병에 담긴 새빨간 잼. 빵이 없어도 맛있다." },
+    "d-mushroomsoup": { "name": "버섯수프", "ingredients": ["i-mushroom", "i-mushroom", "i-herb"], "sell": 70, "effect": "비 오는 날 마시면 기분이 좋아진다", "desc": "진한 갈색 수프. 보리가 가장 좋아하는 메뉴." },
+    "d-grilledfish": { "name": "숯불구이", "ingredients": ["tag:fish", "i-maple"], "sell": 90, "effect": "다음 낚시에서 입질이 조금 빨라진다", "desc": "소금만 뿌려 구운 물고기. 껍질이 바삭하다." },
+    "d-pumpkinpie": { "name": "호박파이", "ingredients": ["c-pumpkin", "i-berry"], "sell": 150, "effect": "축제 출품 점수 +1", "desc": "가을 축제에 빠지지 않는 노란 파이." },
+    "d-cornbread": { "name": "옥수수빵", "ingredients": ["c-corn", "i-berry"], "sell": 100, "effect": "도토에게 선물하면 좋아함 +3", "desc": "겉은 바삭하고 속은 촉촉한 노란 빵." },
+    "d-snowtea": { "name": "눈차", "ingredients": ["i-snowflake", "i-herb"], "sell": 60, "effect": "밤에 마시면 다음 날 아침 기분이 좋다", "desc": "눈송이를 띄운 차. 마시면 입안이 시원하다." },
+    "d-mooncake": { "name": "달떡", "ingredients": ["c-sweetpotato", "i-acorn"], "sell": 120, "effect": "선물하면 호감도 +2 추가", "desc": "둥글게 빚은 떡. 달 모양을 닮았다." },
+    "d-shellsoup": { "name": "조개탕", "ingredients": ["i-shell", "i-shell", "i-herb"], "sell": 65, "effect": "추운 날 마시면 몸이 따뜻해진다", "desc": "맑은 국물에 조개를 띄운 간단한 탕." },
+    "d-fruitpunch": { "name": "과일화채", "ingredients": ["c-strawberry", "i-berry", "i-petal"], "sell": 110, "effect": "둘이 나눠 마시면 공동 과제 진행 +1", "desc": "꽃잎을 띄운 분홍빛 화채. 축제날에 어울린다." }
+  },
+  "furniture": {
+    "f-bed": { "name": "포근한 침대", "price": 220, "w": 76, "h": 96, "solid": true, "category": "bedroom", "desc": "패치워크 이불이 포근한 나무 침대" },
+    "f-sofa": { "name": "연둣빛 소파", "price": 260, "w": 96, "h": 48, "solid": true, "category": "living", "desc": "두 사람이 나란히 앉기 좋은 소파" },
+    "f-table": { "name": "둥근 원목 테이블", "price": 180, "w": 68, "h": 68, "solid": true, "category": "living", "desc": "꽃 한 송이 올려두면 딱 좋은 식탁" },
+    "f-shelf": { "name": "책장", "price": 240, "w": 58, "h": 30, "solid": true, "category": "living", "desc": "책과 화분이 가지런한 나무 책장" },
+    "f-plant": { "name": "화분", "price": 60, "w": 40, "h": 40, "solid": true, "category": "decor", "desc": "잎이 싱그러운 고사리 화분" },
+    "f-rug": { "name": "둥근 러그", "price": 90, "w": 104, "h": 70, "solid": false, "category": "decor", "desc": "복숭아빛 꽃 테두리 러그" },
+    "f-lamp": { "name": "스탠드 조명", "price": 120, "w": 34, "h": 34, "solid": true, "category": "living", "desc": "불을 켜면 방이 노랗게 물드는 조명" },
+    "f-guitar": { "name": "어쿠스틱 기타", "price": 300, "w": 34, "h": 46, "solid": true, "category": "decor", "desc": "보리가 만든 나무 기타" },
+    "f-teatable": { "name": "다과 테이블", "price": 160, "w": 62, "h": 42, "solid": true, "category": "kitchen", "desc": "케이크와 홍차가 준비된 낮은 상" },
+    "f-clock": { "name": "벽시계", "price": 110, "w": 38, "h": 12, "solid": false, "category": "wall", "desc": "꽃무늬가 새겨진 둥근 시계" },
+    "f-chair": { "name": "원목 의자", "price": 70, "w": 34, "h": 34, "solid": true, "category": "living", "desc": "앉으면 삐걱, 정겨운 소리가 나는 의자" },
+    "f-dresser": { "name": "서랍장", "price": 200, "w": 58, "h": 36, "solid": true, "category": "bedroom", "desc": "작은 소품을 넣어두기 좋은 서랍장" },
+    "f-bookshelf-small": { "name": "작은 책장", "price": 190, "w": 50, "h": 30, "solid": true, "category": "living", "desc": "벽 한쪽에 놓기 좋은 낮은 책장" },
+    "f-cushion": { "name": "방석", "price": 40, "w": 36, "h": 28, "solid": false, "category": "living", "desc": "바닥에 놓으면 앉고 싶어지는 둥근 방석" },
+    "f-floorlamp": { "name": "바닥 조명", "price": 140, "w": 30, "h": 30, "solid": true, "category": "living", "desc": "키가 큰 조명. 저녁에 켜면 방이 따뜻해진다" },
+    "f-sideboard": { "name": "찬장", "price": 230, "w": 62, "h": 34, "solid": true, "category": "kitchen", "desc": "찻잔과 접시를 가지런히 넣는 나무 찬장" },
+    "f-teapot": { "name": "찻주전자 세트", "price": 80, "w": 30, "h": 24, "solid": true, "category": "kitchen", "desc": "작은 주전자와 찻잔 두 개가 한 세트" },
+    "f-cuckooclock": { "name": "뻐꾸기 시계", "price": 150, "w": 30, "h": 14, "solid": false, "category": "wall", "desc": "정각마다 작은 새가 나와 종을 친다" },
+    "f-flowerpot": { "name": "큰 화분", "price": 75, "w": 44, "h": 44, "solid": true, "category": "decor", "desc": "키 큰 잎이 창가를 차지하는 화분" },
+    "f-birdcage": { "name": "새장", "price": 130, "w": 32, "h": 40, "solid": true, "category": "decor", "desc": "문을 열어 두면 가끔 참새가 들어와 앉는다" },
+    "f-wallpicture": { "name": "액자", "price": 95, "w": 46, "h": 30, "solid": false, "category": "wall", "desc": "마을 풍경을 그린 작은 액자" },
+    "f-windchime": { "name": "풍경", "price": 65, "w": 30, "h": 26, "solid": false, "category": "wall", "desc": "바람이 지나면 딸랑, 소리가 나는 종" },
+    "f-woodstove": { "name": "나무 난로", "price": 320, "w": 54, "h": 48, "solid": true, "category": "living", "desc": "장작을 넣으면 방 전체가 따뜻해진다" },
+    "f-bathtub": { "name": "나무 욕조", "price": 380, "w": 78, "h": 54, "solid": true, "category": "bath", "desc": "따뜻한 물을 받아 둘 수 있는 통나무 욕조" },
+    "f-screen": { "name": "병풍", "price": 170, "w": 70, "h": 28, "solid": true, "category": "decor", "desc": "방 한쪽을 살짝 가려 주는 그림 병풍" },
+    "f-stool": { "name": "나무 등걸 의자", "price": 55, "w": 30, "h": 30, "solid": true, "category": "living", "desc": "그루터기를 그대로 다듬어 만든 의자" },
+    "f-basket": { "name": "바구니", "price": 45, "w": 32, "h": 28, "solid": false, "category": "decor", "desc": "채집한 것을 잠시 담아 두는 짚 바구니" },
+    "f-lantern": { "name": "종이등", "price": 85, "w": 28, "h": 34, "solid": true, "category": "decor", "desc": "은은한 빛이 새어 나오는 종이 등불" },
+    "f-piano": { "name": "작은 피아노", "price": 420, "w": 72, "h": 44, "solid": true, "category": "living", "desc": "몇 개의 건반만 소리가 나도 충분히 좋은 피아노" },
+    "f-desk": { "name": "책상", "price": 210, "w": 66, "h": 40, "solid": true, "category": "living", "desc": "노트를 펼쳐 두기 좋은 나무 책상" },
+    "f-bedding": { "name": "이불 세트", "price": 120, "w": 74, "h": 60, "solid": false, "category": "bedroom", "desc": "바닥에 깔아 두는 두툼한 이불" },
+    "f-rug-flower": { "name": "꽃잎 러그", "price": 100, "w": 100, "h": 68, "solid": false, "category": "decor", "desc": "꽃잎을 이어 붙인 듯한 둥근 러그" }
+  },
+  "progression": {
+    "houseTiers": [
+      { "tier": 1, "cols": 6, "rows": 6, "cost": 0, "unlocks": [] },
+      { "tier": 2, "cols": 9, "rows": 9, "loftRows": 3, "cost": 600, "unlocks": ["loft", "kitchen"] },
+      { "tier": 3, "cols": 9, "rows": 9, "loftRows": 3, "extraRoom": true, "yard": true, "cost": 1400, "unlocks": ["guestRoom", "yard", "guestbook"] },
+      { "tier": 4, "cols": 12, "rows": 9, "loftRows": 3, "secondFloor": true, "cost": 2600, "unlocks": ["secondFloor", "bigWindow"] }
+    ],
+    "incomeReference": {
+      "collectPerDay": "80~150벨",
+      "fishPerDay": "60~120벨",
+      "dailyTaskPerDay": "60~120벨",
+      "note": "하루 16분 기준. 큰 가구(300~420벨)는 2~3일, 집 3단계는 1~2주."
+    }
+  },
+  "shop": {
+    "stall": {
+      "dailySlots": 4,
+      "furnitureSlots": 2,
+      "goodsSlots": 2,
+      "hotItem": { "enabled": true, "multiplier": 2, "count": 1 },
+      "stockPerFurniture": 1,
+      "stockPerGoods": 5,
+      "refresh": "dayEnd",
+      "priceBands": {
+        "low": { "min": 40, "max": 90, "label": "소품" },
+        "mid": { "min": 100, "max": 200, "label": "가구" },
+        "high": { "min": 210, "max": 450, "label": "큰 가구" }
+      },
+      "weeklyTheme": [
+        { "weekday": "월", "theme": "정리하는 날", "categories": ["living", "wall"] },
+        { "weekday": "화", "theme": "차 마시는 날", "categories": ["kitchen"] },
+        { "weekday": "수", "theme": "꽃과 잎", "categories": ["decor"] },
+        { "weekday": "목", "theme": "쉬는 방", "categories": ["bedroom", "bath"] },
+        { "weekday": "금", "theme": "손님 오는 날", "categories": ["living", "kitchen"] },
+        { "weekday": "토", "theme": "마을 장날", "categories": ["decor", "wall", "living"] },
+        { "weekday": "일", "theme": "조용한 날", "categories": ["bedroom", "decor"] }
+      ]
+    },
+    "travelingMerchant": {
+      "id": "sopung",
+      "name": "떠돌이 상인 소풍",
+      "arrivesEveryDays": 7,
+      "openMinutes": 600,
+      "closeMinutes": 1080,
+      "stockCount": 3,
+      "outOfSeason": true,
+      "priceMultiplier": 1.3,
+      "note": "제철이 아닌 씨앗·채집물 1~2종을 비싸게 판다. 계절을 기다리지 않고 한 가지만 먼저 얻는 선택지."
+    },
+    "seeds": {
+      "packSize": 3,
+      "sellRate": 1.0,
+      "note": "씨앗은 3개 묶음. 한 번 심고 다음 날부터 성장."
+    },
+    "dropbox": {
+      "sellRate": 0.8,
+      "openAllDay": true,
+      "note": "영업시간 밖에도 팔 수 있다. 대신 20% 적게 받는다."
+    }
+  },
+  "collection": {
+    "groups": [
+      { "id": "collect", "label": "채집 노트", "count": 18, "rewardEvery": 3 },
+      { "id": "fish", "label": "연못 노트", "count": 12, "rewardEvery": 3 },
+      { "id": "crop", "label": "텃밭 노트", "count": 8, "rewardEvery": 2 },
+      { "id": "cooking", "label": "찻집 노트", "count": 10, "rewardEvery": 2 },
+      { "id": "furniture", "label": "집 노트", "count": 32, "rewardEvery": 4 }
+    ],
+    "seasonCompletionReward": {
+      "enabled": true,
+      "reward": { "coins": 150, "item": "f-lantern", "text": "이번 계절 것을 다 모았어요. 작은 등불을 드릴게요." }
+    }
+  }
+}

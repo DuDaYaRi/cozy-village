@@ -1,0 +1,281 @@
+{
+  "_meta": {
+    "file": "calendar.json",
+    "version": 1,
+    "updated": "2026-12-07",
+    "target": "포근한 마을 2단계 — 28일 계절, 날씨, 연간 축제",
+    "yearNote": "1계절 28일 = 4주. 1년 112일. 16분/일 기준 한 계절 약 7시간 28분, 1년 약 29시간 52분.",
+    "copyright": "축제 이름과 내용은 《포근한 마을》용으로 새로 쓴 것이다."
+  },
+  "year": {
+    "seasons": ["spring", "summer", "fall", "winter"],
+    "seasonNames": { "spring": "봄", "summer": "여름", "fall": "가을", "winter": "겨울" },
+    "daysPerSeason": 28,
+    "daysPerYear": 112,
+    "weekdays": ["월", "화", "수", "목", "금", "토", "일"],
+    "start": { "season": "spring", "day": 1, "weekday": "월" },
+    "seasonStartMinutes": 360,
+    "note": "시작은 봄 1일 월요일. 28일은 정확히 4주라 요일이 계절마다 같게 반복된다."
+  },
+  "weather": {
+    "types": {
+      "clear": { "label": "맑음", "light": "#fff6d8", "alpha": 0.02, "note": "구름이 거의 없다. 유성우는 맑은 밤에만." },
+      "sunny": { "label": "햇살", "light": "#ffe9b8", "alpha": 0.05, "note": "구름이 조금. 낚시·채집에 무난." },
+      "cloudy": { "label": "흐림", "light": "#cfd6de", "alpha": 0.12, "note": "해가 가려진다. 물고기가 잘 물지 않는다." },
+      "rain": { "label": "비", "light": "#9fb0c4", "alpha": 0.22, "note": "작물 물주기를 대신한다. 메기·뱀장어가 나온다." },
+      "storm": { "label": "소나기", "light": "#7f8fa6", "alpha": 0.3, "note": "짧고 굵게 온다. 비와 같은 효과, 낚시 성공률 -10%." },
+      "snow": { "label": "눈", "light": "#e8eef5", "alpha": 0.24, "note": "겨울 전용. 철갑상어·눈송어가 나온다." },
+      "fog": { "label": "안개", "light": "#d9dee6", "alpha": 0.28, "note": "새벽·저녁에 낀다. 희귀 채집 확률 +10%." }
+    },
+    "seasonTables": {
+      "spring": [
+        { "type": "clear", "weight": 32 },
+        { "type": "sunny", "weight": 24 },
+        { "type": "cloudy", "weight": 16 },
+        { "type": "rain", "weight": 18 },
+        { "type": "storm", "weight": 5 },
+        { "type": "fog", "weight": 5 }
+      ],
+      "summer": [
+        { "type": "clear", "weight": 40 },
+        { "type": "sunny", "weight": 30 },
+        { "type": "cloudy", "weight": 10 },
+        { "type": "rain", "weight": 12 },
+        { "type": "storm", "weight": 6 },
+        { "type": "fog", "weight": 2 }
+      ],
+      "fall": [
+        { "type": "clear", "weight": 28 },
+        { "type": "sunny", "weight": 22 },
+        { "type": "cloudy", "weight": 20 },
+        { "type": "rain", "weight": 20 },
+        { "type": "storm", "weight": 4 },
+        { "type": "fog", "weight": 6 }
+      ],
+      "winter": [
+        { "type": "clear", "weight": 25 },
+        { "type": "sunny", "weight": 20 },
+        { "type": "cloudy", "weight": 20 },
+        { "type": "snow", "weight": 25 },
+        { "type": "storm", "weight": 5 },
+        { "type": "fog", "weight": 5 }
+      ]
+    },
+    "meteorShower": {
+      "band": "lateNight",
+      "chanceBySeason": { "spring": 0.05, "summer": 0.09, "fall": 0.06, "winter": 0.04 },
+      "requires": "clear",
+      "drop": "i-star",
+      "maxWishesPerNight": 5,
+      "note": "맑은 밤에만. 두 사람이 같이 소원을 빌면 별조각 1개 추가."
+    },
+    "forecast": {
+      "shownAt": "evening",
+      "accuracy": 0.85,
+      "note": "축제일에는 날씨가 축제에 맞게 고정된다."
+    }
+  },
+  "seasonalContent": {
+    "spring": { "collect": ["i-flower", "i-petal", "i-herb"], "fish": ["fish-trout", "fish-koi", "fish-mooncarp"], "crops": ["c-turnip", "c-strawberry"], "visual": "벚꽃·연둣빛 잔디" },
+    "summer": { "collect": ["i-berry", "i-firefly", "i-seaglass", "i-crab", "i-butterfly"], "fish": ["fish-eel", "fish-sweetfish", "fish-catfish", "fish-koi"], "crops": ["c-tomato", "c-corn"], "visual": "짙은 초록·반짝이는 연못" },
+    "fall": { "collect": ["i-mushroom", "i-acorn", "i-maple", "i-reed"], "fish": ["fish-carp", "fish-catfish", "fish-mooncarp"], "crops": ["c-pumpkin", "c-sweetpotato", "c-corn"], "visual": "단풍·낙엽 길" },
+    "winter": { "collect": ["i-pinecone", "i-snowflake", "i-ice", "i-reed"], "fish": ["fish-sturgeon", "fish-snowfish", "fish-mooncarp", "fish-koi"], "crops": ["c-wintergreens", "c-snowpea"], "visual": "눈 덮인 지붕·얼음 연못" }
+  },
+  "events": [
+    {
+      "id": "ev-seed-market",
+      "name": "새봄 씨앗 장터",
+      "type": "festival",
+      "season": "spring",
+      "startDay": 5,
+      "endDay": 5,
+      "startMinutes": 540,
+      "endMinutes": 1080,
+      "place": "광장",
+      "summary": "달이가 모은 씨앗을 나눠 주고, 광장에 공동 텃밭을 연다.",
+      "activities": ["씨앗 3종 무료 나눔", "공동 텃밭 4×2 개방", "첫 수확은 참가자 몫"],
+      "coop": { "bonus": "두 사람이 같은 날 씨앗을 심으면 다음 날 새싹 연출", "reward": { "coins": 60, "item": "i-herb" } },
+      "reward": { "coins": 40, "item": "c-turnip" },
+      "rainPolicy": "우천 시 광장 가판대 아래에서 진행"
+    },
+    {
+      "id": "ev-petal-wind",
+      "name": "꽃잎 바람",
+      "type": "season",
+      "season": "spring",
+      "startDay": 14,
+      "endDay": 16,
+      "startMinutes": 360,
+      "endMinutes": 1559,
+      "place": "마을 전체",
+      "summary": "사흘 동안 벚꽃잎이 마을에 흩날린다. 모아서 화환을 만든다.",
+      "activities": ["벚꽃잎 채집량 2배", "화환 제작(벚꽃잎 10개)", "화환을 집 문에 걸면 다음 날 주민이 칭찬"],
+      "coop": { "bonus": "두 사람이 화환을 하나씩 만들면 광장에 함께 건다", "reward": { "coins": 80 } },
+      "reward": { "item": "f-windchime" },
+      "rainPolicy": "비가 와도 계속. 꽃잎은 줄어든다"
+    },
+    {
+      "id": "ev-water-day",
+      "name": "물놀이날",
+      "type": "festival",
+      "season": "summer",
+      "startDay": 7,
+      "endDay": 7,
+      "startMinutes": 720,
+      "endMinutes": 1080,
+      "place": "연못",
+      "summary": "연못에 물놀이 시설이 생기고, 해오가 물놀이를 가르친다.",
+      "activities": ["물장구 미니게임", "작은 게 잡기", "해오의 낚시 특강"],
+      "coop": { "bonus": "둘이 물장구를 맞추면 해오가 특별 상품", "reward": { "item": "i-seaglass", "coins": 50 } },
+      "reward": { "item": "d-fruitpunch" },
+      "rainPolicy": "비가 오면 다음 날로 연기"
+    },
+    {
+      "id": "ev-star-night",
+      "name": "별 보는 밤",
+      "type": "festival",
+      "season": "summer",
+      "startDay": 21,
+      "endDay": 21,
+      "startMinutes": 1200,
+      "endMinutes": 1440,
+      "place": "마을 북쪽 언덕",
+      "summary": "마을 사람들이 언덕에 모여 유성우를 본다. 소원을 빌면 별조각이 떨어진다.",
+      "activities": ["유성우 고정 발생", "소원 빌기(1인 5회)", "도토가 올해의 기록을 읽음"],
+      "coop": { "bonus": "둘이 같은 시각에 소원을 빌면 다음 날 별조각 1개 추가", "reward": { "item": "i-star" } },
+      "reward": { "item": "i-star" },
+      "rainPolicy": "흐리면 다음 날로 연기. 날씨는 축제일 맑음 고정"
+    },
+    {
+      "id": "ev-harvest-market",
+      "name": "수확 나눔 장터",
+      "type": "festival",
+      "season": "fall",
+      "startDay": 9,
+      "endDay": 9,
+      "startMinutes": 600,
+      "endMinutes": 1080,
+      "place": "광장",
+      "summary": "각자 작물 3개를 출품하고, 합산 점수로 마을 상품을 받는다.",
+      "activities": ["작물 3개 출품", "보리·모모·달이 심사", "1~3등 상품", "광장에 이름과 기록 게시"],
+      "coop": { "bonus": "두 사람 점수를 합산. 60점 이상이면 공동 상품", "reward": { "coins": 200, "item": "f-woodstove" } },
+      "reward": { "coins": 120, "item": "f-basket" },
+      "rainPolicy": "가판대 아래에서 진행. 심사는 실내"
+    },
+    {
+      "id": "ev-lantern-walk",
+      "name": "등불길 산책",
+      "type": "festival",
+      "season": "fall",
+      "startDay": 24,
+      "endDay": 24,
+      "startMinutes": 1080,
+      "endMinutes": 1320,
+      "place": "마을 길·연못",
+      "summary": "마을 길에 종이등이 걸리고, 서로에게 짧은 편지를 써서 등에 매단다.",
+      "activities": ["종이등 만들기", "친구에게 편지 쓰기(무료)", "연못에 등 띄우기"],
+      "coop": { "bonus": "서로에게 쓴 편지를 교환하면 다음 날 둘 다 우편으로 답장", "reward": { "item": "i-star", "coins": 80 } },
+      "reward": { "item": "f-lantern" },
+      "rainPolicy": "비가 오면 등 대신 실내 촛불로"
+    },
+    {
+      "id": "ev-snowman",
+      "name": "눈사람 대회",
+      "type": "festival",
+      "season": "winter",
+      "startDay": 6,
+      "endDay": 6,
+      "startMinutes": 600,
+      "endMinutes": 1020,
+      "place": "광장",
+      "summary": "눈을 모아 눈사람을 만든다. 주민들이 투표한다.",
+      "activities": ["눈사람 만들기(3단계 크기)", "꾸미기(돌·당근·목도리)", "주민 투표"],
+      "coop": { "bonus": "둘이 눈사람을 하나씩 만들면 마을 입구에 나란히 세운다", "reward": { "coins": 100, "item": "i-ice" } },
+      "reward": { "item": "f-cushion" },
+      "rainPolicy": "눈이 안 오면 다음 눈 오는 날로"
+    },
+    {
+      "id": "ev-warm-table",
+      "name": "따뜻한 저녁 식탁",
+      "type": "festival",
+      "season": "winter",
+      "startDay": 24,
+      "endDay": 24,
+      "startMinutes": 1020,
+      "endMinutes": 1320,
+      "place": "모모의 찻집",
+      "summary": "마을 사람들이 찻집에 모여 각자 한 접시를 내놓는다. 서로에게 선물을 건넨다.",
+      "activities": ["요리 1접시 내놓기", "친구에게 선물 1개", "주민 셋이 방문"],
+      "coop": { "bonus": "둘이 같이 만든 요리를 내면 주민 호감도 +4", "reward": { "coins": 120, "item": "d-mooncake" } },
+      "reward": { "item": "d-mooncake" },
+      "rainPolicy": "실내라 날씨 영향 없음"
+    },
+    {
+      "id": "ev-year-end",
+      "name": "해넘이",
+      "type": "festival",
+      "season": "winter",
+      "startDay": 28,
+      "endDay": 28,
+      "startMinutes": 1320,
+      "endMinutes": 1560,
+      "place": "광장",
+      "summary": "한 해를 정리하고 새해를 맞는다. 올해의 기록을 함께 읽고 불꽃을 본다.",
+      "activities": ["올해의 기록 요약", "함께 불꽃 보기", "새해 소원 적기"],
+      "coop": { "bonus": "두 사람의 소원을 광장 게시판에 나란히 붙인다", "reward": { "coins": 150, "item": "i-star" } },
+      "reward": { "coins": 100, "item": "f-lantern" },
+      "rainPolicy": "불꽃은 날씨와 무관하게 연출"
+    },
+    {
+      "id": "ev-market-day",
+      "name": "마을 장날",
+      "type": "recurring",
+      "season": "all",
+      "everyNDays": 7,
+      "days": [7, 14, 21, 28],
+      "startMinutes": 600,
+      "endMinutes": 1080,
+      "place": "광장",
+      "summary": "떠돌이 상인 소풍이 찾아온다. 제철이 아닌 물건도 조금 있다.",
+      "activities": ["소풍의 수레(3종)", "제철 밖 씨앗 1~2종", "가격 1.3배"],
+      "coop": { "bonus": "둘이 같은 물건을 사면 소풍이 하나 더 얹어 준다", "reward": { "item": "i-herb" } },
+      "reward": null,
+      "rainPolicy": "가판대 아래에서"
+    },
+    {
+      "id": "ev-birthday",
+      "name": "주민 생일",
+      "type": "birthday",
+      "season": "all",
+      "everyNDays": null,
+      "days": [],
+      "startMinutes": 540,
+      "endMinutes": 1200,
+      "place": "주민 집·광장",
+      "summary": "생일인 주민에게 선물을 주고, 초대장을 받으면 파티에 간다.",
+      "activities": ["생일 선물(주간 한도 무시)", "생일 편지 다음 날 도착", "파티 음식 1접시"],
+      "coop": { "bonus": "둘 다 선물하면 주민이 둘 다 기억한다", "reward": { "coins": 0, "item": "d-mooncake" } },
+      "reward": null,
+      "rainPolicy": "실내 파티"
+    }
+  ],
+  "birthdays": [
+    { "resident": "dari", "name": "달이", "season": "spring", "day": 8 },
+    { "resident": "momo", "name": "모모", "season": "summer", "day": 12 },
+    { "resident": "bori", "name": "보리", "season": "fall", "day": 3 },
+    { "resident": "goseum", "name": "고슴", "season": "winter", "day": 21 },
+    { "resident": "haeoh", "name": "해오", "season": "summer", "day": 25 },
+    { "resident": "doto", "name": "도토", "season": "fall", "day": 17 }
+  ],
+  "weeklyRhythms": [
+    { "weekday": "월", "label": "한 주의 시작", "detail": "주간 공동 과제가 새로 나온다." },
+    { "weekday": "수", "label": "찻집의 조용한 날", "detail": "모모가 새 차를 연구한다. 찻집 메뉴 1종 할인." },
+    { "weekday": "금", "label": "목공소 마감", "detail": "보리가 이번 주 의뢰를 정리한다. 가구 1종 10% 할인." },
+    { "weekday": "토", "label": "장날 전날", "detail": "소풍의 수레가 광장에 도착한다." },
+    { "weekday": "일", "label": "우편의 날", "detail": "주민 답장과 생일 초대가 몰려온다. 선물 주간 한도 초기화." }
+  ],
+  "yearEnd": {
+    "summaryIncludes": ["가장 많이 만난 주민", "가장 많이 잡은 물고기", "가장 많이 채운 도감 칸", "둘이 함께한 날 수"],
+    "newYearReward": { "coins": 200, "item": "f-lantern", "text": "새해에도 잘 부탁해요. 이 등불은 광장에 걸어 둘게요." }
+  }
+}

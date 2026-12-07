@@ -4,7 +4,7 @@
 // ─────────────────────────────────────────────────────────────
 // 0. 기본 상수
 // ─────────────────────────────────────────────────────────────
-const WORLD = { w: 1800, h: 1300 };
+const WORLD = { w: 2500, h: 1880 };
 const TILE = 48;
 const LOFT_ROWS = 3;
 const SEAT = { blue: '#7fa8d9', peach: '#e8a08a', green: '#8bb08a', lilac: '#b19cd0' };
@@ -13,6 +13,17 @@ const HOUSE_POS = [
   { x: 1380, y: 500 },
 ];
 const VILLAGER_POS = { dari: { x: 590, y: 800 }, momo: { x: 1120, y: 600 }, bori: { x: 1400, y: 760 } };
+const CLOCK = { dayStart: 360, dayEnd: 1560, msPerMinute: 800, sleepFrom: 1200 };
+const BANDS = [
+  { id: 'dawn', name: '새벽', start: 360, end: 540, overlay: '#8fa7d9', alpha: 0.10, multiply: '#dbe2f4' },
+  { id: 'morning', name: '아침', start: 540, end: 720, overlay: '#ffe9b8', alpha: 0.05, multiply: '#fff5e2' },
+  { id: 'day', name: '낮', start: 720, end: 1020, overlay: '#fff6d8', alpha: 0.02, multiply: '#fffdf3' },
+  { id: 'evening', name: '저녁', start: 1020, end: 1200, overlay: '#f2a86b', alpha: 0.10, multiply: '#ffd2ac' },
+  { id: 'night', name: '밤', start: 1200, end: 1440, overlay: '#39456f', alpha: 0.10, multiply: '#8b97c2' },
+  { id: 'lateNight', name: '늦은 밤', start: 1440, end: 1560, overlay: '#1c274d', alpha: 0.10, multiply: '#6b76a4' },
+];
+const FARM = { cols: 3, rows: 2, tile: 46, plots: [{ slot: 0, x: 250, y: 730 }, { slot: 1, x: 1462, y: 730 }] };
+const SLEEP_SPOT = { x: 214, y: 96 };
 const SPOTS = [
   { id: 's1', item: 'i-flower', x: 480, y: 720 },
   { id: 's2', item: 'i-flower', x: 660, y: 900 },
@@ -28,8 +39,30 @@ const SPOTS = [
   { id: 's12', item: 'i-butterfly', x: 1250, y: 280 },
 ];
 let KEYHINT = 'E';
-const COLLECT_NAMES = { 'i-flower': '들꽃', 'i-berry': '들딸기', 'i-shell': '조개껍데기', 'i-mushroom': '버섯', 'i-butterfly': '나비' };
-const COLLECT_SELL = { 'i-flower': 12, 'i-berry': 10, 'i-shell': 15, 'i-mushroom': 18, 'i-butterfly': 25 };
+const COLLECT = {
+  'i-flower': { name: '들꽃', sell: 12, bands: ['dawn', 'morning', 'day'], desc: '길가에 아무렇게나 피어난 작은 꽃. 꺾어도 금방 다시 핀다.' },
+  'i-berry': { name: '들딸기', sell: 10, bands: ['morning', 'day'], desc: '덤불 밑에 몰래 숨은 빨간 열매. 손끝이 새빨개진다.' },
+  'i-shell': { name: '조개껍데기', sell: 15, bands: ['dawn', 'day', 'evening'], desc: '물가에 밀려온 소라. 귀에 대면 물소리가 난다.' },
+  'i-mushroom': { name: '버섯', sell: 18, bands: ['dawn', 'evening', 'night'], desc: '나무 그늘에 동그랗게 앉은 갈색 버섯. 냄새가 좋다.' },
+  'i-butterfly': { name: '나비', sell: 25, bands: ['day'], desc: '꽃밭을 어정쩡하게 오가는 노란 나비. 잡았다 놓아주면 더 예쁘다.' },
+  'i-firefly': { name: '반딧불', sell: 30, bands: ['night', 'lateNight'], desc: '밤 풀숲에서 천천히 깜빡이는 작은 빛. 오래 보면 눈이 편안해진다.' },
+  'i-seaglass': { name: '물유리', sell: 22, bands: ['day', 'evening'], desc: '물에 오래 닳아 둥글어진 유리 조각. 햇빛에 비추면 초록빛이 돈다.' },
+  'i-herb': { name: '봄나물', sell: 14, bands: ['dawn', 'morning'], desc: '이슬을 머금은 연한 초록 잎. 차로 우려도 좋다.' },
+  'i-acorn': { name: '도토리', sell: 12, bands: ['morning', 'day'], desc: '모자를 쓴 작은 도토리. 주머니에 넣으면 달그락거린다.' },
+  'i-maple': { name: '단풍잎', sell: 16, bands: ['day', 'evening'], desc: '손바닥만 한 붉은 잎. 책 사이에 끼워 두면 오래 남는다.' },
+  'i-star': { name: '별조각', sell: 40, bands: ['lateNight'], desc: '유성우가 지나간 밤, 풀밭에 떨어진 작은 빛. 아직 미지근하다.' },
+};
+const CROPS = {
+  'c-turnip': { name: '순무', seed: 20, sell: 38, growDays: 3, desc: '동그랗고 단단한 봄 순무. 잎까지 국에 넣는다.' },
+  'c-strawberry': { name: '딸기', seed: 40, sell: 28, growDays: 4, desc: '한 번 심으면 계속 열리는 작은 딸기. 모모가 좋아한다.' },
+  'c-potato': { name: '감자', seed: 30, sell: 45, growDays: 4, desc: '땅속에서 묵묵히 자란 감자. 구우면 달다.' },
+  'c-sunflower': { name: '해바라기', seed: 35, sell: 42, growDays: 5, desc: '고개를 들어 하루 종일 해를 따라가는 꽃.' },
+  'c-pumpkin': { name: '호박', seed: 55, sell: 95, growDays: 5, desc: '가을 텃밭의 왕. 하나만 심어도 풍성해 보인다.' },
+  'c-corn': { name: '옥수수', seed: 45, sell: 40, growDays: 4, desc: '키가 큰 줄기에 매달린 노란 알갱이.' },
+};
+const SEED_ITEMS = Object.fromEntries(Object.entries(CROPS).map(([id, c]) => ['seed-' + id, { name: c.name + ' 씨앗', crop: id, price: c.seed, desc: c.desc }]));
+const COLLECT_NAMES = Object.fromEntries(Object.entries(COLLECT).map(([k, v]) => [k, v.name]));
+const COLLECT_SELL = Object.fromEntries(Object.entries(COLLECT).map(([k, v]) => [k, v.sell]));
 const FURNITURE = {
   'f-bed': { name: '포근한 침대', price: 220, w: 76, h: 96, solid: true },
   'f-sofa': { name: '연둣빛 소파', price: 260, w: 96, h: 48, solid: true },
@@ -187,7 +220,47 @@ const G = {
   tapMarker: null,
   tapStuck: 0,
   actKey: '',
+  dream: false,
+  day: 1,
+  season: '봄',
 };
+
+// 마을 공용 시계 — 서버(DO)가 기준이고, 받은 시각부터 클라이언트가 이어서 셉니다.
+const CLK = { day: 1, minuteAt: CLOCK.dayStart, at: 0, offset: 0, running: false, synced: false };
+function applyClock(c) {
+  if (!c) return;
+  CLK.day = c.day || CLK.day;
+  CLK.minuteAt = typeof c.minuteAt === 'number' ? c.minuteAt : CLK.minuteAt;
+  CLK.at = c.at || Date.now();
+  CLK.offset = (c.now || Date.now()) - Date.now();
+  CLK.running = !!c.running;
+  CLK.synced = true;
+  if (S) { S.day = CLK.day; }
+}
+function clockMinute() {
+  let m = CLK.minuteAt;
+  if (CLK.running) m += (Date.now() + CLK.offset - CLK.at) / CLOCK.msPerMinute;
+  return m;
+}
+function bandAt(minute) {
+  const abs = Math.min(CLOCK.dayEnd, Math.max(CLOCK.dayStart, minute));
+  const b = BANDS.find((x) => abs >= x.start && abs < x.end);
+  return b || BANDS[BANDS.length - 1];
+}
+function currentBand() { return bandAt(clockMinute()); }
+function minuteOfDay(minute) { const m = Math.floor(minute) % 1440; return m < 360 ? m + 1440 : m; }
+function clockText() {
+  const m = minuteOfDay(clockMinute());
+  const h = Math.floor(m / 60) % 24;
+  const mi = Math.floor(m % 60);
+  const ampm = h < 12 ? '오전' : '오후';
+  const hh = h % 12 === 0 ? 12 : h % 12;
+  return `${ampm} ${String(hh).padStart(2, '0')}:${String(mi).padStart(2, '0')}`;
+}
+function seasonOfDay(day) {
+  const idx = Math.floor(((Math.max(1, day) - 1) % 112) / 28);
+  return ['봄', '여름', '가을', '겨울'][idx];
+}
 
 const $ = (sel) => document.querySelector(sel);
 const canvas = $('#game');
@@ -206,6 +279,9 @@ const ASSET_LIST = [
   'boy-front', 'boy-back', 'boy-side', 'girl-front', 'girl-back', 'girl-side',
   'dari', 'momo', 'bori', 'p-dari', 'p-momo', 'p-bori',
   'i-flower', 'i-berry', 'i-shell', 'i-mushroom', 'i-butterfly',
+  'i-firefly', 'i-seaglass', 'i-herb', 'i-acorn', 'i-maple', 'i-star',
+  'c-strawberry', 'c-turnip', 'c-potato', 'c-sunflower', 'c-pumpkin', 'c-corn',
+  'sprout', 'young-plant', 'bed-cosy', 'prop-mushrooms', 'prop-rock', 'prop-reed',
   ...Object.keys(FURNITURE),
   'tile-grass', 'tile-path', 'tile-water', 'tile-wood', 'tile-wall',
 ];
@@ -292,6 +368,7 @@ function connectWS() {
       }
       setFriendChips();
     } else if (m.t === 'welcome') {
+      applyClock(m.clock);
       for (const p of m.peers || []) {
         if (p.id === S.me.id) continue;
         G.remotes.set(p.id, {
@@ -324,6 +401,12 @@ function connectWS() {
       if (r) r.emoji = { k: m.k, until: performance.now() + 2200, at: performance.now() };
     } else if (m.t === 'state') {
       refreshStateSoon();
+    } else if (m.t === 'clock') {
+      applyClock(m.clock);
+    } else if (m.t === 'day') {
+      onNewDay(m.day, m.season, m.reason);
+    } else if (m.t === 'slept') {
+      if (m.mode === 'dream') setDream(true);
     }
   };
   ws.onclose = () => {
@@ -369,11 +452,84 @@ function refreshStateSoon() {
   }, 220);
 }
 
+function requestClock() {
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'clock' }));
+}
+
+// 하루가 넘어갔을 때 (잠자기 · 새벽 2시)
+function onNewDay(day, season, reason) {
+  const changed = Number(day) > Number(G.day || 1);
+  if (day) { G.day = day; CLK.day = day; }
+  if (season) G.season = season;
+  if (!changed) return;
+  const wasDream = G.dream;
+  setDream(false);
+  requestClock();
+  refreshStateSoon();
+  setTimeout(async () => {
+    if (sleepResolve) { const r = sleepResolve; sleepResolve = null; r({ ok: true, mode: 'morning', day }); }
+    showMorning(day, wasDream ? 'dream' : reason);
+  }, 260);
+}
+
+function setDream(on) {
+  G.dream = !!on;
+  document.documentElement.classList.toggle('dreaming', G.dream);
+  const chip = $('#dream-chip');
+  if (chip) chip.hidden = !G.dream;
+}
+
+let sleepResolve = null;
+async function sleepNow() {
+  if (!S) return { ok: false };
+  const h = myHouse();
+  if (!h || G.scene !== 'house:' + h.id) return { ok: false, message: '우리 집 침대에서만 잘 수 있어요.' };
+  const res = await fetch('/api/sleep', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ v: session.v, p: session.p, t: session.t }),
+  }).then((r) => r.json()).catch(() => ({ ok: false }));
+  if (!res.ok) { toast(res.message || '지금은 잘 수 없어요'); return res; }
+  if (res.state) applyState(res.state);
+  applyClock({ day: res.day, minuteAt: res.mode === 'morning' ? CLOCK.dayStart : clockMinute(), at: Date.now(), now: Date.now(), running: true });
+  if (res.mode === 'dream') {
+    setDream(true);
+    toast('꿈결 산책 중이에요. 친구가 잠들면 아침이 와요.');
+  } else {
+    showMorning(res.day, 'sleep');
+  }
+  return res;
+}
+
+function showMorning(day, reason) {
+  const crops = (S && S.crops ? S.crops : []);
+  const ready = crops.filter((c) => c.player === (S.me && S.me.id) && c.ready).length;
+  const grew = crops.filter((c) => c.player === (S.me && S.me.id) && !c.ready).length;
+  const line = reason === 'dream'
+    ? '둘이 함께 하루를 마쳤어요. 아침 광장에 작은 선물 상자가 놓였어요.'
+    : '작물이 하루만큼 자랐고, 채집 자리와 가판대에 새것이 들어왔어요.';
+  const html = `
+    <button class="modal-close" data-close>✕</button>
+    <h2>${day}일차 아침</h2>
+    <p class="sub">${seasonOfDay(day)} · ${line}</p>
+    <div class="kv"><span>지금 시각</span><b>오전 6:00</b></div>
+    <div class="kv"><span>자란 작물</span><b>${grew + ready}칸${ready ? ` · 거둘 수 있어요 ${ready}칸` : ''}</b></div>
+    <div class="kv"><span>도감</span><b>${(S && S.discovered ? S.discovered.length : 0)}가지 발견</b></div>
+    <div style="display:flex;gap:8px;margin-top:16px">
+      <button class="mini primary" data-close>좋은 아침!</button>
+    </div>`;
+  openModal(html);
+}
+
 // ─────────────────────────────────────────────────────────────
 // 5. 상태 적용
 // ─────────────────────────────────────────────────────────────
 function applyState(st) {
   S = st;
+  if (st.day) {
+    G.day = st.day;
+    G.season = st.season || seasonOfDay(st.day);
+    if (!CLK.synced || st.day > CLK.day) CLK.day = st.day;
+  }
   if (G.ready) {
     for (const p of S.players) {
       if (p.id === S.me.id) continue;
@@ -584,12 +740,143 @@ function drawImageAnchor(name, x, y, w, h, rot = 0, alpha = 1) {
 }
 
 // ── 마을 ──
+function zoneAt(x, y) {
+  if (y > 1300) return '남쪽 물가';
+  if (x > 1800) return '동쪽 꽃언덕';
+  if (x < 400) return '서쪽 숲길';
+  return '';
+}
+
+function plotRect(slot, idx) {
+  const base = FARM.plots[slot] || FARM.plots[0];
+  const col = idx % FARM.cols, row = Math.floor(idx / FARM.cols);
+  return { x: base.x + col * FARM.tile, y: base.y + row * FARM.tile, w: FARM.tile - 4, h: FARM.tile - 4 };
+}
+function slotOfPlayer(id) {
+  const h = S && S.houses.find((x) => x.owner === id);
+  return h ? h.slot : 0;
+}
+function cropAt(player, plot) {
+  return S && S.crops ? S.crops.find((c) => c.player === player && c.plot === plot) : null;
+}
+function myCrops() {
+  return S && S.crops ? S.crops.filter((c) => c.player === S.me.id) : [];
+}
+
 function drawVillage(now, dt) {
   // 화면보다 월드가 좁아도 여백이 생기지 않도록 잔디를 화면 전체에 깝니다.
   const gvx = G.cam.x - VW / 2 / G.zoom - 120;
   const gvy = G.cam.y - VH / 2 / G.zoom - 120;
   ctx.fillStyle = grassPat || '#cfe3b8';
   ctx.fillRect(gvx, gvy, VW / G.zoom + 240, VH / G.zoom + 240);
+
+  // ── 바깥 구역 땅 ──
+  ctx.save();
+  // 서쪽 숲길: 짙은 이끼빛 땅
+  ctx.fillStyle = 'rgba(84,118,70,.36)';
+  ctx.beginPath();
+  ctx.moveTo(0, 100);
+  ctx.quadraticCurveTo(420, 240, 520, 620);
+  ctx.quadraticCurveTo(560, 900, 430, 1130);
+  ctx.quadraticCurveTo(370, 1250, 300, 1300);
+  ctx.lineTo(0, 1300);
+  ctx.closePath();
+  ctx.fill();
+  for (let i = 0; i < 46; i++) {
+    const x = 20 + ((i * 97) % 420);
+    const y = 160 + ((i * 173) % 1100);
+    ctx.fillStyle = i % 3 ? 'rgba(108,146,88,.22)' : 'rgba(76,108,64,.2)';
+    ctx.beginPath(); ctx.ellipse(x, y, 26 + (i % 5) * 8, 14 + (i % 4) * 5, i, 0, Math.PI * 2); ctx.fill();
+  }
+  // 동쪽 꽃언덕: 겹겹이 부드러운 둔덕
+  ctx.fillStyle = 'rgba(172,202,138,.34)';
+  ctx.beginPath(); ctx.ellipse(2160, 800, 380, 350, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(198,220,162,.26)';
+  ctx.beginPath(); ctx.ellipse(2150, 770, 280, 250, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(224,236,196,.22)';
+  ctx.beginPath(); ctx.ellipse(2135, 750, 170, 150, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+
+  // 남쪽 물가: 모래사장 (물결치는 가장자리)
+  ctx.save();
+  ctx.fillStyle = '#f0dcae';
+  ctx.beginPath();
+  ctx.moveTo(0, 1312);
+  for (let x = 0; x <= WORLD.w; x += 110) ctx.lineTo(x, 1312 + Math.sin(x / 150) * 9);
+  ctx.lineTo(WORLD.w, 1414);
+  for (let x = WORLD.w; x >= 0; x -= 120) ctx.lineTo(x, 1408 + Math.sin(x / 170) * 10);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(0, 1698);
+  for (let x = 0; x <= WORLD.w; x += 120) ctx.lineTo(x, 1698 + Math.sin(x / 160 + 1) * 9);
+  ctx.lineTo(WORLD.w, WORLD.h);
+  ctx.lineTo(0, WORLD.h);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = 'rgba(210,186,142,.45)';
+  ctx.fillRect(0, 1392, WORLD.w, 18);
+  ctx.fillRect(0, 1702, WORLD.w, 14);
+  // 모래알·조약돌·조개 결
+  for (let i = 0; i < 120; i++) {
+    const x = (i * 271) % WORLD.w;
+    const y = i % 2 ? 1322 + (i * 37) % 72 : 1718 + (i * 41) % 140;
+    ctx.fillStyle = i % 7 === 0 ? 'rgba(250,236,220,.85)' : i % 4 ? 'rgba(196,170,126,.26)' : 'rgba(255,252,240,.5)';
+    ctx.beginPath(); ctx.ellipse(x, y, 2 + (i % 3), 1.4, i, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+
+  // 개울물 (남쪽 강)
+  ctx.save();
+  const rg = ctx.createLinearGradient(0, 1420, 0, 1698);
+  rg.addColorStop(0, '#cfe9e4');
+  rg.addColorStop(.5, '#b6dcdf');
+  rg.addColorStop(1, '#a8d3d6');
+  ctx.fillStyle = rg;
+  ctx.beginPath();
+  ctx.moveTo(0, 1420);
+  for (let x = 0; x <= WORLD.w; x += 120) ctx.lineTo(x, 1420 + Math.sin(x / 190) * 8);
+  ctx.lineTo(WORLD.w, 1692);
+  for (let x = WORLD.w; x >= 0; x -= 120) ctx.lineTo(x, 1692 + Math.sin(x / 160 + 2) * 7);
+  ctx.closePath();
+  ctx.fill();
+  // 얕은 물가
+  ctx.strokeStyle = 'rgba(233,248,240,.75)';
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  for (let x = 0; x <= WORLD.w; x += 80) ctx.lineTo(x, 1424 + Math.sin(x / 190) * 8);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(120,150,110,.35)';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  for (let x = 0; x <= WORLD.w; x += 80) ctx.lineTo(x, 1412 + Math.sin(x / 190) * 8);
+  ctx.stroke();
+  // 잔물결
+  ctx.strokeStyle = 'rgba(255,255,255,.4)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 22; i++) {
+    const x = (i * 233 + now / 90) % WORLD.w;
+    const y = 1450 + (i % 7) * 34;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.quadraticCurveTo(x + 14, y - 3, x + 30, y);
+    ctx.stroke();
+  }
+  // 밤에는 달빛이 물위에 잔잔하게 내려앉아요
+  const bb = currentBand().id;
+  if (bb === 'night' || bb === 'lateNight') {
+    ctx.strokeStyle = 'rgba(240,246,255,.5)';
+    ctx.lineWidth = 1.6;
+    for (let i = 0; i < 26; i++) {
+      const x = (i * 311 + now / 40) % WORLD.w;
+      const y = 1470 + (i % 9) * 26;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + 8 + (i % 5) * 3, y);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
 
   // 길
   ctx.save();
@@ -602,6 +889,25 @@ function drawVillage(now, dt) {
   ctx.fill();
   ctx.fillRect(392, 470, 56, 200);
   ctx.fillRect(1352, 470, 56, 200);
+  roundRect(ctx, 1330, 620, 800, 76, 20);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(2040, 660);
+  ctx.quadraticCurveTo(2090, 760, 2120, 900);
+  ctx.lineTo(2180, 900);
+  ctx.quadraticCurveTo(2140, 760, 2110, 660);
+  ctx.closePath();
+  ctx.fill();
+  // 서쪽 숲길 오솔길
+  ctx.beginPath();
+  ctx.moveTo(430, 642);
+  ctx.quadraticCurveTo(300, 640, 220, 690);
+  ctx.quadraticCurveTo(150, 760, 150, 900);
+  ctx.lineTo(190, 900);
+  ctx.quadraticCurveTo(190, 780, 250, 715);
+  ctx.quadraticCurveTo(320, 690, 430, 695);
+  ctx.closePath();
+  ctx.fill();
   ctx.restore();
 
   // 길 테두리
@@ -626,11 +932,74 @@ function drawVillage(now, dt) {
   ctx.fill();
   ctx.restore();
 
+  // 꽃언덕의 꽃밭
+  ctx.save();
+  const flowerDots = ['#f3b8c4', '#f7e6a0', '#f6f2e6', '#d7b7e0'];
+  const cluster = (cx, cy, s) => {
+    for (let k = 0; k < 5; k++) {
+      const a = (k * Math.PI * 2) / 5 - Math.PI / 2;
+      ctx.fillStyle = flowerDots[(k + Math.round(cx)) % flowerDots.length];
+      ctx.globalAlpha = 0.92;
+      ctx.beginPath();
+      ctx.ellipse(cx + Math.cos(a) * 6 * s, cy + Math.sin(a) * 6 * s, 4.6 * s, 3.2 * s, a, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#f2c35e';
+    ctx.beginPath(); ctx.arc(cx, cy, 2.6 * s, 0, Math.PI * 2); ctx.fill();
+  };
+  const beds = [[1970, 600, 130, 62], [2265, 690, 150, 70], [2050, 1000, 150, 76], [2360, 930, 120, 58], [2140, 860, 120, 60]];
+  for (const [bx, by, bw2, bh2] of beds) {
+    ctx.globalAlpha = 0.45;
+    ctx.fillStyle = '#9cc47d';
+    ctx.beginPath(); ctx.ellipse(bx, by, bw2, bh2, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 0.4;
+    ctx.fillStyle = '#f6e7c4';
+    ctx.beginPath(); ctx.ellipse(bx, by, bw2 * 0.72, bh2 * 0.7, 0, 0, Math.PI * 2); ctx.fill();
+    for (let k = 0; k < 24; k++) {
+      const a = k * 2.399;
+      const rr = 0.25 + ((k * 37) % 100) / 130;
+      cluster(bx + Math.cos(a) * bw2 * rr * 0.8, by + Math.sin(a) * bh2 * rr * 0.8, 0.85 + (k % 3) * 0.15);
+    }
+  }
+  for (let i = 0; i < 20; i++) {
+    const a = (i * 2.399 + 0.4) % (Math.PI * 2);
+    const r = 120 + ((i * 53) % 260);
+    const cx = 2160 + Math.cos(a) * r * 1.02;
+    const cy = 790 + Math.sin(a) * r * 0.8;
+    cluster(cx, cy, 0.85 + (i % 3) * 0.18);
+    if (i % 5 === 0) {
+      ctx.globalAlpha = 0.2;
+      ctx.fillStyle = '#7fae6c';
+      ctx.beginPath();
+      ctx.ellipse(cx + 8, cy + 8, 20, 9, a, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+
+  // 숲길 양치·풀숲 결
+  ctx.save();
+  ctx.strokeStyle = 'rgba(86,124,72,.55)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 26; i++) {
+    const x = 40 + ((i * 61) % 300);
+    const y = 240 + ((i * 127) % 1000);
+    for (let k = -2; k <= 2; k++) {
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x + k * 5, y - 12, x + k * 10, y - 20 - Math.abs(k) * 2);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+
+  contextGlow(now);
+
   // 개울가 꽃가루 느낌의 잔디 결
   ctx.save();
   ctx.globalAlpha = 0.06;
   ctx.fillStyle = '#fff';
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 60; i++) {
     const x = (i * 137) % WORLD.w;
     const y = (i * 271) % WORLD.h;
     ctx.beginPath(); ctx.arc(x, y, 26, 0, Math.PI * 2); ctx.fill();
@@ -641,6 +1010,8 @@ function drawVillage(now, dt) {
   // 다리 (물 위에 깔리도록 가장 먼저 그립니다)
   items.push({ y: -100, draw: () => {
     drawImageAnchor('bridge', 900, 1218, 180, 340);
+    shadowEllipse(ctx, 2050, 1560, 120, 24, 0.16);
+    drawImageAnchor('bridge', 2050, 1772, 200, 336);
   } });
 
   // 집
@@ -649,7 +1020,7 @@ function drawVillage(now, dt) {
     items.push({ y: pos.y, draw: () => drawHouse(h, pos, now) });
   }
 
-  // 나무·덤불·울타리
+  // 나무·덤불·울타리 (마을)
   const trees = [
     ['cherry-tree', 180, 300, 300], ['cherry-tree', 560, 180, 280], ['cherry-tree', 1240, 200, 280],
     ['cherry-tree', 1650, 320, 300], ['cherry-tree', 150, 760, 280], ['cherry-tree', 1680, 780, 290],
@@ -657,6 +1028,14 @@ function drawVillage(now, dt) {
     ['green-tree', 760, 300, 210], ['green-tree', 1040, 320, 200], ['green-tree', 480, 880, 190],
     ['green-tree', 1260, 900, 200], ['green-tree', 900, 170, 230], ['green-tree', 1720, 560, 200],
     ['green-tree', 80, 600, 200], ['green-tree', 1150, 1200, 210], ['green-tree', 640, 1190, 190],
+    // 숲길·꽃언덕·물가 나무
+    ['green-tree', 330, 250, 220], ['green-tree', 60, 1080, 210], ['green-tree', 300, 1240, 200],
+    ['cherry-tree', 2320, 420, 260], ['cherry-tree', 2380, 1080, 280], ['green-tree', 1900, 1180, 220],
+    ['green-tree', 1550, 1680, 180], ['green-tree', 500, 1760, 180], ['cherry-tree', 2300, 1660, 250],
+    ['green-tree', 110, 430, 225], ['green-tree', 300, 540, 205], ['cherry-tree', 60, 1100, 235],
+    ['green-tree', 300, 1180, 200], ['green-tree', 230, 980, 190],
+    ['green-tree', 430, 260, 215], ['green-tree', 500, 430, 200], ['green-tree', 470, 900, 195],
+    ['cherry-tree', 520, 1120, 240], ['green-tree', 420, 1230, 200],
   ];
   for (const [name, x, y, w] of trees) {
     items.push({ y, draw: () => {
@@ -664,7 +1043,7 @@ function drawVillage(now, dt) {
       drawImageAnchor(name, x, y, w);
     } });
   }
-  for (const [x, y] of [[600, 660], [1200, 680], [720, 1120], [1080, 1120], [340, 880], [1460, 980]]) {
+  for (const [x, y] of [[600, 660], [1200, 680], [720, 1120], [1080, 1120], [340, 880], [1460, 980], [1960, 700], [2350, 950], [700, 1700]]) {
     items.push({ y, draw: () => {
       shadowEllipse(ctx, x, y - 2, 30, 10);
       drawImageAnchor('g-bush', x, y, 90);
@@ -674,19 +1053,93 @@ function drawVillage(now, dt) {
     items.push({ y, draw: () => drawImageAnchor('g-fence', x, y, 96) });
   }
 
+  // 바깥 구역 소품
+  for (const [name, x, y, w] of [
+    ['prop-mushrooms', 140, 380, 96], ['prop-mushrooms', 260, 980, 84], ['prop-rock', 90, 860, 92],
+    ['prop-rock', 330, 500, 76], ['prop-reed', 430, 1372, 96], ['prop-reed', 1180, 1368, 90],
+    ['prop-reed', 1720, 1374, 88], ['prop-reed', 860, 1786, 92], ['prop-rock', 2250, 1520, 110],
+    ['prop-rock', 1200, 1770, 92], ['prop-mushrooms', 2180, 1030, 82], ['prop-mushrooms', 210, 1160, 84],
+    ['prop-mushrooms', 200, 1000, 78], ['prop-rock', 340, 420, 70],
+  ]) {
+    items.push({ y, draw: () => {
+      shadowEllipse(ctx, x, y - 2, w * 0.3, w * 0.1);
+      drawImageAnchor(name, x, y, w);
+    } });
+  }
+
   // 상점 가판대
   items.push({ y: 400, draw: () => {
     shadowEllipse(ctx, 900, 400, 110, 26);
     drawImageAnchor('stall', 900, 402, 240);
   } });
 
-  // 채집 자리
-  for (const sp of SPOTS) {
-    const last = (S.collected && S.collected[sp.id]) || 0;
-    if (Date.now() - last < 30000) continue;
+  // 밤이면 길을 비추는 가로등
+  for (const [x, y] of [[450, 620], [1350, 620], [900, 900], [2050, 700], [150, 940], [1150, 1350]]) {
+    items.push({ y: y + 4, draw: () => {
+      shadowEllipse(ctx, x, y, 14, 5, 0.14);
+      ctx.save();
+      ctx.fillStyle = '#7c6247';
+      ctx.fillRect(x - 3, y - 72, 6, 72);
+      ctx.fillStyle = '#f7e3ad';
+      roundRect(ctx, x - 11, y - 92, 22, 24, 7);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(120,92,62,.5)';
+      ctx.lineWidth = 2;
+      roundRect(ctx, x - 11, y - 92, 22, 24, 7);
+      ctx.stroke();
+      ctx.restore();
+    } });
+  }
+
+  // 텃밭
+  for (const h of S.houses) {
+    const base = FARM.plots[h.slot] || FARM.plots[0];
+    const bw = FARM.cols * FARM.tile, bh = FARM.rows * FARM.tile;
+    ctx.save();
+    ctx.fillStyle = '#6b4e34';
+    roundRect(ctx, base.x - 9, base.y - 9, bw + 18, bh + 18, 15);
+    ctx.fill();
+    ctx.fillStyle = '#7c5b3c';
+    roundRect(ctx, base.x - 5, base.y - 5, bw + 10, bh + 10, 11);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,240,214,.42)';
+    ctx.lineWidth = 2;
+    roundRect(ctx, base.x - 5, base.y - 5, bw + 10, bh + 10, 11);
+    ctx.stroke();
+    // 밭 모서리 기둥
+    for (const [cx, cy] of [[base.x - 9, base.y - 9], [base.x + bw + 9, base.y - 9], [base.x - 9, base.y + bh + 9], [base.x + bw + 9, base.y + bh + 9]]) {
+      ctx.fillStyle = '#a57a4e';
+      ctx.beginPath(); ctx.arc(cx, cy, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,240,214,.4)';
+      ctx.beginPath(); ctx.arc(cx - 1.5, cy - 1.5, 2.4, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+    for (let i = 0; i < FARM.cols * FARM.rows; i++) {
+      const r = plotRect(h.slot, i);
+      const crop = cropAt(h.owner, i);
+      items.push({ y: r.y + r.h, draw: () => drawPlot(r, crop, h.owner === S.me.id, now) });
+    }
+  }
+
+  // 채집 자리 (오늘 난 것 중, 지금 시간대에 나는 것)
+  const band = currentBand().id;
+  const spawns = (S.spawns && S.spawns.length ? S.spawns : SPOTS);
+  for (const sp of spawns) {
+    if (S.collected && S.collected[sp.id]) continue;
+    if (sp.bands && !sp.bands.includes(band)) continue;
     const bob = Math.sin(now / 420 + sp.x) * 3;
     items.push({ y: sp.y + 2, draw: () => {
       shadowEllipse(ctx, sp.x, sp.y, 13, 5, .12);
+      if (sp.item === 'i-firefly') {
+        ctx.save();
+        ctx.globalAlpha = 0.5 + Math.sin(now / 300 + sp.x) * 0.25;
+        const g = ctx.createRadialGradient(sp.x, sp.y - 16, 1, sp.x, sp.y - 16, 22);
+        g.addColorStop(0, 'rgba(220,255,150,.9)');
+        g.addColorStop(1, 'rgba(190,255,120,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(sp.x, sp.y - 16, 22, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
       drawImageAnchor(sp.item, sp.x, sp.y - 4 + bob, 34);
     } });
   }
@@ -711,7 +1164,6 @@ function drawVillage(now, dt) {
   // 친구
   for (const r of G.remotes.values()) {
     if (r.scene !== G.scene || !r.online) continue;
-    const p = r.name ? null : null;
     items.push({ y: r.y, draw: () => drawPlayer(r.x, r.y, r.character || 'boy', r.dir, r.moving, r.name, r.color, true, r) });
   }
 
@@ -720,6 +1172,71 @@ function drawVillage(now, dt) {
 
   drawAmbient(now);
   drawTapMarker(now);
+}
+
+function drawPlot(r, crop, mine, now) {
+  const wet = crop && crop.watered;
+  ctx.save();
+  ctx.fillStyle = wet ? '#422f20' : '#5b4430';
+  roundRect(ctx, r.x + 2, r.y + 2, r.w, r.h, 7);
+  ctx.fill();
+  // 이랑 결
+  ctx.strokeStyle = wet ? 'rgba(30,20,12,.28)' : 'rgba(40,28,18,.22)';
+  ctx.lineWidth = 1.2;
+  for (let i = 1; i < 3; i++) {
+    const y = r.y + 6 + (i * (r.h - 12)) / 3;
+    ctx.beginPath();
+    ctx.moveTo(r.x + 7, y);
+    ctx.quadraticCurveTo(r.x + r.w / 2, y + 1.5, r.x + r.w - 7, y);
+    ctx.stroke();
+  }
+  ctx.fillStyle = wet ? 'rgba(28,20,14,.4)' : 'rgba(94,70,46,.55)';
+  for (let i = 0; i < 6; i++) {
+    const x = r.x + 7 + ((i * 13) % (r.w - 14));
+    const y = r.y + 9 + ((i * 17) % (r.h - 18));
+    ctx.beginPath(); ctx.ellipse(x, y, 2.6, 1.4, 0.3, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.strokeStyle = mine ? 'rgba(255,246,224,.55)' : 'rgba(255,246,224,.3)';
+  ctx.lineWidth = 1.5;
+  roundRect(ctx, r.x + 2, r.y + 2, r.w, r.h, 7);
+  ctx.stroke();
+  if (crop) {
+    const meta = CROPS[crop.item] || { growDays: 1 };
+    const pct = Math.min(1, crop.growth / Math.max(1, meta.growDays));
+    let name = 'sprout';
+    let size = 16;
+    if (crop.ready) { name = crop.item; size = 27; }
+    else if (pct >= 0.55) { name = 'young-plant'; size = 23; }
+    const bob = crop.ready ? Math.sin(now / 380 + r.x) * 1.6 : 0;
+    shadowEllipse(ctx, r.x + r.w / 2, r.y + r.h - 5, size * 0.3, size * 0.1, 0.14);
+    drawImageAnchor(name, r.x + r.w / 2, r.y + r.h - 4 + bob, size, size * 0.92);
+    if (crop.ready) {
+      ctx.save();
+      ctx.globalAlpha = 0.55 + Math.sin(now / 260) * 0.25;
+      ctx.fillStyle = '#fff6c8';
+      ctx.beginPath();
+      ctx.arc(r.x + r.w - 7, r.y + 8, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+}
+
+function contextGlow(now) {
+  // 밤의 아주 작은 반딧불 (숲길·물가)
+  const band = currentBand().id;
+  if (band !== 'night' && band !== 'lateNight') return;
+  ctx.save();
+  for (let i = 0; i < 14; i++) {
+    const t = now / 1000;
+    const x = 60 + ((i * 173 + t * 8) % 350);
+    const y = 300 + ((i * 211 + Math.sin(t + i) * 18) % 900);
+    ctx.globalAlpha = 0.35 + Math.sin(t * 2 + i) * 0.3;
+    ctx.fillStyle = '#e9ffa8';
+    ctx.beginPath(); ctx.arc(x, y, 2.2, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
 }
 
 function drawTapMarker(now) {
@@ -808,10 +1325,12 @@ function drawPlayer(x, y, character, dir, moving, name, color, isRemote, remote)
   const im = IMG[imName];
   const h = 64;
   const bob = moving ? Math.sin(performance.now() / 95) * 1.6 : 0;
-  shadowEllipse(ctx, x, y, 20, 7, 0.2);
+  const shadow = 0.2;
+  shadowEllipse(ctx, x, y, 20, 7, shadow);
   if (im) {
     const w = (im.width / im.height) * h;
     ctx.save();
+    if (G.dream && !isRemote) ctx.globalAlpha = 0.45;
     ctx.translate(x, y - h + bob);
     if (moving) ctx.rotate(Math.sin(performance.now() / 95) * 0.03);
     if (dir === 'left') ctx.scale(-1, 1);
@@ -1060,6 +1579,22 @@ function drawInterior(now) {
 
   // 가구 + 사람들
   const items = [];
+  items.push({ y: SLEEP_SPOT.y + 4, draw: () => {
+    shadowEllipse(ctx, SLEEP_SPOT.x, SLEEP_SPOT.y, 44, 12, 0.2);
+    drawImageAnchor('bed-cosy', SLEEP_SPOT.x, SLEEP_SPOT.y + 4, 92);
+    const near = G.interact && G.interact.kind === 'sleep';
+    if (near) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(255,251,244,.94)';
+      roundRect(ctx, SLEEP_SPOT.x - 44, SLEEP_SPOT.y - 92, 88, 22, 11);
+      ctx.fill();
+      ctx.fillStyle = '#6d5742';
+      ctx.font = '700 11px Pretendard, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('내 잠자리', SLEEP_SPOT.x, SLEEP_SPOT.y - 77);
+      ctx.restore();
+    }
+  } });
   const list = S.furniture.filter((f) => f.house === h.id);
   for (const f of list) {
     const meta = FURNITURE[f.item];
@@ -1116,7 +1651,63 @@ function render(now, dt) {
   ctx.setTransform(DPR * G.zoom, 0, 0, DPR * G.zoom, DPR * (VW / 2 - G.cam.x * G.zoom), DPR * (VH / 2 - G.cam.y * G.zoom));
   if (G.scene === 'village') drawVillage(now, dt);
   else drawInterior(now);
+  drawTimeOverlay();
   drawInteractHint();
+}
+
+// 시간대 색조와 밤의 등불
+function drawTimeOverlay() {
+  const m = clockMinute();
+  const b = bandAt(m);
+  const z = G.zoom;
+  const vx = G.cam.x - VW / 2 / z - 80;
+  const vy = G.cam.y - VH / 2 / z - 80;
+  const vw = VW / z + 160;
+  const vh = VH / z + 160;
+  const indoor = G.scene !== 'village';
+  const alpha = indoor ? b.alpha * 0.5 : b.alpha;
+  // 곱하기 합성으로 은은하게 색을 깔면 그림자와 윤곽이 살아 있어요.
+  ctx.save();
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.fillStyle = b.multiply;
+  ctx.fillRect(vx, vy, vw, vh);
+  ctx.restore();
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = b.overlay;
+  ctx.fillRect(vx, vy, vw, vh);
+  ctx.restore();
+
+  const lit = b.id === 'evening' || b.id === 'night' || b.id === 'lateNight' || b.id === 'dawn';
+  if (!lit) return;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const glow = (x, y, r, a = 0.5, color = 'rgba(255,214,140,') => {
+    const g = ctx.createRadialGradient(x, y, 2, x, y, r);
+    g.addColorStop(0, color + a + ')');
+    g.addColorStop(1, color + '0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  if (indoor) {
+    const h = sceneHouse();
+    const { w, h: rh } = roomSize(h ? h.tier : 1);
+    glow(w * 0.3, rh * 0.5, Math.max(w, rh) * 0.55, 0.32);
+    glow(SLEEP_SPOT.x, SLEEP_SPOT.y - 20, 60, 0.22);
+  } else {
+    for (const h of S.houses) {
+      const pos = housePos(h);
+      glow(pos.x - 56, pos.y - 96, 52, 0.55);
+      glow(pos.x + 58, pos.y - 96, 52, 0.45);
+    }
+    for (const [x, y] of [[450, 620], [1350, 620], [900, 900], [2050, 700], [150, 940], [1150, 1350]]) {
+      glow(x, y - 80, 62, 0.55);
+    }
+    glow(900, 380, 80, 0.3);
+  }
+  ctx.restore();
 }
 
 function drawInteractHint() {
@@ -1144,7 +1735,11 @@ function drawInteractHint() {
 const trees = [
   [180, 300], [560, 180], [1240, 200], [1650, 320], [150, 760], [1680, 780], [280, 1130], [1540, 1140],
   [760, 300], [1040, 320], [480, 880], [1260, 900], [900, 170], [1720, 560], [80, 600], [1150, 1200], [640, 1190],
+  [330, 250], [60, 1080], [300, 1240], [2320, 420], [2380, 1080], [1900, 1180], [1550, 1680], [500, 1760], [2300, 1660],
+  [110, 430], [300, 540], [60, 1100], [300, 1180], [230, 980],
+  [430, 260], [500, 430], [470, 900], [520, 1120], [420, 1230],
 ];
+const rocks = [[90, 860], [330, 500], [2250, 1520], [1200, 1770]];
 
 function inPond(x, y) {
   const dx = (x - 900) / 300, dy = (y - 1040) / 140;
@@ -1160,10 +1755,15 @@ function blockedVillage(x, y) {
   for (const [tx, ty] of trees) {
     if ((x - tx) ** 2 + (y - ty) ** 2 < 24 * 24) return true;
   }
+  for (const [tx, ty] of rocks) {
+    if ((x - tx) ** 2 + (y - ty) ** 2 < 22 * 22) return true;
+  }
   for (const pos of Object.values(VILLAGER_POS)) {
     if ((x - pos.x) ** 2 + (y - pos.y) ** 2 < 26 * 26) return true;
   }
   if (inPond(x, y) && Math.abs(x - 900) > 58) return true;
+  // 남쪽 강 (다리 위만 건널 수 있어요)
+  if (y > 1420 && y < 1694 && !(x > 1940 && x < 2160)) return true;
   return false;
 }
 
@@ -1249,7 +1849,10 @@ let _debugNoClip = false;
 // ─────────────────────────────────────────────────────────────
 // 8. 상호작용
 // ─────────────────────────────────────────────────────────────
-const SPOT_ICON = { 'i-flower': '🌸', 'i-berry': '🍓', 'i-shell': '🐚', 'i-mushroom': '🍄', 'i-butterfly': '🦋' };
+const SPOT_ICON = {
+  'i-flower': '🌸', 'i-berry': '🍓', 'i-shell': '🐚', 'i-mushroom': '🍄', 'i-butterfly': '🦋',
+  'i-firefly': '✨', 'i-seaglass': '🫧', 'i-herb': '🌿', 'i-acorn': '🌰', 'i-maple': '🍁', 'i-star': '⭐',
+};
 const ACT_ICON = { villager: '💬', shop: '🛒', door: '🚪', exit: '🚪' };
 
 function computeInteract() {
@@ -1271,15 +1874,45 @@ function computeInteract() {
         return;
       }
     }
-    for (const sp of SPOTS) {
-      const last = (S.collected && S.collected[sp.id]) || 0;
-      if (Date.now() - last < 30000) continue;
+    const band = currentBand().id;
+    const spawns = (S.spawns && S.spawns.length ? S.spawns : SPOTS);
+    for (const sp of spawns) {
+      if (S.collected && S.collected[sp.id]) continue;
+      if (sp.bands && !sp.bands.includes(band)) continue;
       const d = Math.hypot(G.pos.x - sp.x, G.pos.y - sp.y);
       if (d < 62) {
         G.interact = {
           kind: 'spot', id: sp.id, item: sp.item, x: sp.x, y: sp.y - 14,
-          label: `${COLLECT_NAMES[sp.item]} 줍기${hint}`,
+          label: `${COLLECT_NAMES[sp.item] || '채집물'} 줍기${hint}`,
           act: { icon: SPOT_ICON[sp.item] || '🌸', label: '줍기' },
+        };
+        syncActionBtn();
+        return;
+      }
+    }
+    // 텃밭
+    for (const h of S.houses) {
+      for (let i = 0; i < FARM.cols * FARM.rows; i++) {
+        const r = plotRect(h.slot, i);
+        const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+        if (Math.hypot(G.pos.x - cx, G.pos.y - cy) > 40) continue;
+        const crop = cropAt(h.owner, i);
+        const mine = h.owner === S.me.id;
+        let label = '텃밭에 씨앗 심기';
+        let icon = '🌱';
+        let actLabel = '심기';
+        if (crop) {
+          const meta = CROPS[crop.item] || { name: '작물', growDays: 1 };
+          if (crop.ready) { label = `${meta.name} 수확하기`; icon = '🧺'; actLabel = '수확'; }
+          else if (!crop.watered) { label = `${meta.name}에 물 주기`; icon = '💧'; actLabel = '물 주기'; }
+          else { label = `${meta.name} · ${Math.max(0, meta.growDays - crop.growth)}일 남음`; icon = '🌿'; actLabel = '돌보기'; }
+        } else if (!mine) {
+          label = '친구의 텃밭'; icon = '🌱'; actLabel = '텃밭';
+        }
+        G.interact = {
+          kind: 'plot', plot: i, owner: h.owner, crop, mine,
+          x: cx, y: cy - 16, label: label + hint,
+          act: { icon, label: actLabel },
         };
         syncActionBtn();
         return;
@@ -1287,7 +1920,7 @@ function computeInteract() {
     }
     if (Math.hypot(G.pos.x - 900, G.pos.y - 440) < 90) {
       G.interact = {
-        kind: 'shop', x: 900, y: 430, label: `가구 상점 열기${hint}`,
+        kind: 'shop', x: 900, y: 430, label: `가판대 열기${hint}`,
         act: { icon: ACT_ICON.shop, label: '상점' },
       };
       syncActionBtn();
@@ -1310,6 +1943,16 @@ function computeInteract() {
   } else {
     const h = sceneHouse();
     const { w, h: rh } = roomSize(h.tier);
+    if (h.id === S.me.houseId && Math.hypot(G.pos.x - SLEEP_SPOT.x, G.pos.y - SLEEP_SPOT.y) < 84) {
+      const tired = clockMinute() >= CLOCK.sleepFrom;
+      G.interact = {
+        kind: 'sleep', x: SLEEP_SPOT.x, y: SLEEP_SPOT.y - 64,
+        label: (G.dream ? '꿈결 산책 중…' : tired ? '잠자리에 들기' : '아직 해가 남았어요') + hint,
+        act: { icon: '🛏️', label: G.dream ? '꿈결 산책' : '잠자기' },
+      };
+      syncActionBtn();
+      return;
+    }
     if (Math.hypot(G.pos.x - w / 2, G.pos.y - rh) < 70) {
       G.interact = {
         kind: 'exit', x: w / 2, y: rh - 10, label: `밖으로 나가기${hint}`,
@@ -1351,14 +1994,102 @@ function interact() {
   else if (t.kind === 'shop') openShop();
   else if (t.kind === 'door') enterHouse(t.house);
   else if (t.kind === 'exit') leaveHouse();
+  else if (t.kind === 'plot') interactPlot(t);
+  else if (t.kind === 'sleep') trySleep();
 }
 
 async function collectSpot(id) {
   const res = await action('collect', { spot: id });
   if (!res.ok) { toast(res.message || '지금은 주울 수 없어요'); return; }
-  const spot = SPOTS.find((s) => s.id === id);
-  toast(`${COLLECT_NAMES[spot.item]}, 주웠어요`);
+  const name = (res.picked && res.picked.name) || (COLLECT_NAMES[(S.spawns.find((s) => s.id === id) || {}).item]) || '채집물';
+  toast(`${name}, 주웠어요`);
   notifyState();
+}
+
+function interactPlot(t) {
+  const meta = t.crop ? CROPS[t.crop.item] : null;
+  if (!t.crop) {
+    if (!t.mine) { toast('친구의 텃밭이에요. 자기 집 앞 텃밭에 심어 보세요.'); return; }
+    openSeedPicker(t.plot);
+    return;
+  }
+  if (t.crop.ready) {
+    if (!t.mine) { toast('친구가 거둘 작물이에요.'); return; }
+    harvestPlot(t.plot);
+    return;
+  }
+  if (!t.crop.watered) { waterPlot(t.owner, t.plot); return; }
+  toast(`${meta ? meta.name : '작물'}이 자라는 중이에요. ${Math.max(0, (meta ? meta.growDays : 0) - t.crop.growth)}일 남았어요.`);
+}
+
+function openSeedPicker(plot) {
+  const seeds = Object.entries(S.inventory).filter(([k, q]) => SEED_ITEMS[k] && q > 0);
+  const html = `
+    <button class="modal-close" data-close>✕</button>
+    <h2>텃밭에 심기</h2>
+    <p class="sub">가방의 씨앗을 골라 주세요. 물을 주면 하루 더 빨리 자라요.</p>
+    ${seeds.length ? `<div class="grid-bag">${seeds.map(([k, q]) => {
+      const s = SEED_ITEMS[k];
+      const c = CROPS[s.crop];
+      return `<div class="bag-item">
+        <img src="/assets/${s.crop}.png" alt="">
+        <b>${s.name}</b>
+        <small>${q}봉지 · ${c.growDays}일</small>
+        <div class="row"><button class="sell" data-plant="${k}">심기</button></div>
+      </div>`;
+    }).join('')}</div>` : `<p class="empty-note">가진 씨앗이 없어요.<br>가판대에서 씨앗을 사 보세요.</p>`}
+    <div style="display:flex;gap:8px;margin-top:14px">
+      <button class="mini" data-shop>씨앗 사러 가기</button>
+      <button class="mini" data-close style="margin-left:auto">닫기</button>
+    </div>`;
+  openModal(html);
+  $('#modal-body').querySelectorAll('[data-plant]').forEach((b) => {
+    b.onclick = () => plantSeed(plot, b.dataset.plant);
+  });
+  const shop = $('#modal-body').querySelector('[data-shop]');
+  if (shop) shop.onclick = openShop;
+}
+
+async function plantSeed(plot, seed) {
+  const res = await action('plant', { plot, seed });
+  if (!res.ok) { toast(res.message || '심지 못했어요'); return; }
+  closeModal();
+  notifyState();
+  toast(`${SEED_ITEMS[seed].name.replace(' 씨앗', '')}을 심었어요. 물을 주면 더 빨리 자라요`);
+}
+
+async function waterPlot(owner, plot) {
+  const res = await action('water', { plot, player: owner });
+  if (!res.ok) { toast(res.message || '물을 주지 못했어요'); return; }
+  notifyState();
+  toast('물을 듬뿍 줬어요. 내일 더 자랄 거예요');
+}
+
+async function harvestPlot(plot) {
+  const res = await action('harvest', { plot });
+  if (!res.ok) { toast(res.message || '아직 거둘 수 없어요'); return; }
+  notifyState();
+  toast(`${res.harvested.name}을 거뒀어요! 가판대에 팔거나 주민에게 선물해 보세요`);
+}
+
+function trySleep() {
+  if (G.dream) { toast('꿈결 산책 중이에요. 친구가 잠들면 아침이 와요.'); return; }
+  if (clockMinute() < CLOCK.sleepFrom) {
+    toast('아직 해가 남았어요. 밤 8시부터 잠자리에 들 수 있어요');
+    return;
+  }
+  const html = `
+    <button class="modal-close" data-close>✕</button>
+    <h2>잠자리에 들까요?</h2>
+    <p class="sub">오늘을 마치면 작물이 자라고, 채집 자리와 가판대에 새것이 들어와요. 친구가 아직 깨어 있으면 꿈결 산책으로 기다리지 않고 둘러볼 수 있어요.</p>
+    <div class="kv"><span>지금</span><b>${G.day}일차 · ${G.season} · ${clockText()}</b></div>
+    <div style="display:flex;gap:8px;margin-top:16px">
+      <button class="mini primary" data-do-sleep>잘 자요</button>
+      <button class="mini" data-close>아직은요</button>
+    </div>`;
+  openModal(html);
+  const b = $('#modal-body').querySelector('[data-do-sleep]');
+  if (b) b.onclick = async () => { closeModal(); await sleepNow(); };
 }
 
 function enterHouse(h) {
@@ -1455,9 +2186,9 @@ function closeDialogue() {
 }
 
 function openGift(key) {
-  const items = Object.entries(S.inventory).filter(([k, q]) => COLLECT_NAMES[k] && q > 0);
+  const items = Object.entries(S.inventory).filter(([k, q]) => (COLLECT[k] || CROPS[k]) && q > 0);
   if (!items.length) {
-    toast('선물할 게 없어요. 마을에서 꽃이나 열매를 주워 보세요.');
+    toast('선물할 게 없어요. 마을에서 꽃이나 열매를 줍거나 텃밭을 거둬 보세요.');
     return;
   }
   const html = `
@@ -1468,7 +2199,7 @@ function openGift(key) {
       ${items.map(([k, q]) => `
         <div class="bag-item">
           <img src="/assets/${k}.png" alt="">
-          <b>${COLLECT_NAMES[k]}</b>
+          <b>${(COLLECT[k] || CROPS[k]).name}</b>
           <small>${q}개</small>
           <div class="row"><button class="sell" data-gift="${k}">선물하기</button></div>
         </div>`).join('')}
@@ -1686,7 +2417,33 @@ function renderHUD() {
     $('#decor-btn').hidden = true;
     $('#expand-btn').hidden = true;
   }
+  tickHud();
   setFriendChips();
+}
+
+let lastClock = '';
+let lastZone = '';
+function tickHud() {
+  if (!S) return;
+  const day = CLK.day || G.day || 1;
+  const season = G.season || seasonOfDay(day);
+  const text = clockText();
+  const key = `${day}|${season}|${text}`;
+  if (key !== lastClock) {
+    lastClock = key;
+    const dEl = $('#clock-day');
+    if (dEl) {
+      dEl.textContent = `${day}일차`;
+      $('#clock-season').textContent = season;
+      $('#clock-time').textContent = text;
+    }
+  }
+  const zone = G.scene === 'village' ? zoneAt(G.pos.x, G.pos.y) : '';
+  if (zone !== lastZone) {
+    lastZone = zone;
+    const el = $('#zone-chip');
+    if (el) { el.textContent = zone; el.hidden = !zone; }
+  }
 }
 
 function setFriendChips() {
@@ -1707,94 +2464,136 @@ function setFriendChips() {
 function openShop() {
   const html = `
     <button class="modal-close" data-close>✕</button>
-    <h2>마을 상점</h2>
-    <p class="sub">가구를 사서 집을 꾸며 보세요. 주운 것들은 팔아서 벨로 바꿀 수 있어요.</p>
+    <h2>광장 가판대</h2>
+    <p class="sub">가구와 씨앗을 사고, 주운 것과 거둔 작물을 팔 수 있어요. 진열은 날마다 새로 들어와요.</p>
     <div class="tabs small">
-      <button class="tab on" data-shoptab="buy">가구 사기</button>
-      <button class="tab" data-shoptab="sell">채집물 팔기</button>
+      <button class="tab on" data-shoptab="buy">기본 진열</button>
+      <button class="tab" data-shoptab="daily">오늘의 진열</button>
+      <button class="tab" data-shoptab="sell">팔기</button>
     </div>
     <div id="shop-pane"></div>`;
   openModal(html);
   const pane = $('#shop-pane');
+  const buyBtn = (id, price, extra = '', daily = false) =>
+    `<button class="buy" data-buy="${id}" ${daily ? 'data-daily="1"' : ''} ${S.me.coins < price ? 'disabled' : ''}>
+      <span>${price}벨</span><span>사기</span></button>${extra}`;
+
   const drawBuy = () => {
-    pane.innerHTML = `<div class="shop-grid">${Object.entries(FURNITURE).map(([k, v]) => `
+    const seeds = Object.entries(SEED_ITEMS).map(([k, v]) => `
+      <div class="shop-item">
+        <div class="thumb"><img src="/assets/${v.crop}.png" alt=""></div>
+        <b>${v.name}</b><small>${CROPS[v.crop].growDays}일 자람 · ${v.desc}</small>
+        ${buyBtn(k, v.price)}
+      </div>`).join('');
+    const furn = Object.entries(FURNITURE).map(([k, v]) => `
       <div class="shop-item">
         <div class="thumb"><img src="/assets/${k}.png" alt=""></div>
         <b>${v.name}</b><small>${descOf(k)}</small>
-        <button class="buy" data-buy="${k}" ${S.me.coins < v.price ? 'disabled' : ''}>
-          <span>${v.price}벨</span><span>사기</span>
-        </button>
-      </div>`).join('')}</div>`;
-    pane.querySelectorAll('[data-buy]').forEach((b) => {
-      b.onclick = async () => {
-        const res = await action('buy', { item: b.dataset.buy });
-        if (!res.ok) { toast(res.message || '살 수 없어요'); return; }
-        notifyState();
-        toast(`${FURNITURE[b.dataset.buy].name}, 샀어요`);
-        drawBuy();
-        if (G.mode === 'decor') renderTray();
-      };
+        ${buyBtn(k, v.price)}
+      </div>`).join('');
+    pane.innerHTML = `<h3 style="font-size:13px;margin:4px 0 6px">씨앗</h3>
+      <div class="shop-grid">${seeds}</div>
+      <h3 style="font-size:13px;margin:14px 0 6px">가구</h3>
+      <div class="shop-grid">${furn}</div>`;
+    wireBuy(drawBuy);
+  };
+
+  const drawDaily = () => {
+    const slots = (S.shop && S.shop.slots) || [];
+    pane.innerHTML = `<p class="sub">${G.day}일차에 들어온 네 칸이에요. 오늘의 추천은 벨 대신 다른 게 붙어 있어요. 내일 아침에 새로 바뀝니다.</p>
+      <div class="shop-grid">${slots.map((s) => {
+        const isFurn = s.kind === 'furniture';
+        const meta = isFurn ? FURNITURE[s.item] : SEED_ITEMS[s.item];
+        const img = isFurn ? s.item : SEED_ITEMS[s.item].crop;
+        const name = meta ? meta.name : s.item;
+        const desc = isFurn ? descOf(s.item) : `${CROPS[SEED_ITEMS[s.item].crop].growDays}일 자람`;
+        return `<div class="shop-item">
+          ${s.hot ? '<em class="hot">오늘의 추천</em>' : ''}
+          <div class="thumb"><img src="/assets/${img}.png" alt=""></div>
+          <b>${name}</b><small>${desc} · ${s.stock > 0 ? s.stock + '개 남음' : '다 팔렸어요'}</small>
+          ${s.stock > 0 ? buyBtn(s.item, s.price, '', true).replace('data-buy', 'data-daily-buy') : ''}
+        </div>`;
+      }).join('')}</div>`;
+    pane.querySelectorAll('[data-daily-buy]').forEach((b) => {
+      b.onclick = () => doBuy(b, b.dataset.dailyBuy, true, drawDaily);
     });
   };
+
   const drawSell = () => {
-    const items = Object.entries(S.inventory).filter(([k, q]) => COLLECT_NAMES[k] && q > 0);
-    pane.innerHTML = items.length ? `<div class="grid-bag">${items.map(([k, q]) => `
-      <div class="bag-item"><img src="/assets/${k}.png" alt=""><b>${COLLECT_NAMES[k]}</b>
-      <small>${q}개 · 개당 ${COLLECT_SELL[k]}벨</small>
-      <div class="row"><button class="sell" data-sell="${k}">팔기</button></div></div>`).join('')}</div>`
-      : `<p class="empty-note">팔 게 없어요.<br>마을을 돌며 꽃·열매·조개·버섯·나비를 주워 보세요.</p>`;
+    const items = Object.entries(S.inventory)
+      .filter(([k, q]) => (COLLECT[k] || CROPS[k]) && q > 0);
+    pane.innerHTML = items.length ? `<div class="grid-bag">${items.map(([k, q]) => {
+      const meta = COLLECT[k] || CROPS[k];
+      return `<div class="bag-item"><img src="/assets/${k}.png" alt=""><b>${meta.name}</b>
+      <small>${q}개 · 개당 ${meta.sell}벨</small>
+      <div class="row"><button class="sell" data-sell="${k}">팔기</button></div></div>`;
+    }).join('')}</div>`
+      : `<p class="empty-note">팔 게 없어요.<br>마을을 돌며 꽃·열매·조개를 줍거나 텃밭 작물을 거둬 보세요.</p>`;
     pane.querySelectorAll('[data-sell]').forEach((b) => {
       b.onclick = async () => {
         const res = await action('sell', { item: b.dataset.sell });
         if (!res.ok) { toast(res.message || '팔 수 없어요'); return; }
         notifyState();
-        toast(`${COLLECT_NAMES[b.dataset.sell]} 팔았어요 (+${COLLECT_SELL[b.dataset.sell]}벨)`);
+        const meta = COLLECT[b.dataset.sell] || CROPS[b.dataset.sell];
+        toast(`${meta.name} 팔았어요 (+${meta.sell}벨)`);
         drawSell();
       };
     });
   };
+
+  function wireBuy(redraw) {
+    pane.querySelectorAll('[data-buy]').forEach((b) => {
+      b.onclick = () => doBuy(b, b.dataset.buy, false, redraw);
+    });
+  }
+
+  async function doBuy(btn, item, daily, redraw) {
+    const res = await action('buy', { item, daily });
+    if (!res.ok) { toast(res.message || '살 수 없어요'); return; }
+    notifyState();
+    const meta = FURNITURE[item] || SEED_ITEMS[item];
+    toast(`${meta ? meta.name : '물건'} 샀어요`);
+    redraw();
+    if (G.mode === 'decor') renderTray();
+  }
+
   $('#modal-body').querySelectorAll('[data-shoptab]').forEach((tab) => {
     tab.onclick = () => {
       $('#modal-body').querySelectorAll('[data-shoptab]').forEach((t) => t.classList.toggle('on', t === tab));
-      if (tab.dataset.shoptab === 'buy') drawBuy(); else drawSell();
+      if (tab.dataset.shoptab === 'buy') drawBuy();
+      else if (tab.dataset.shoptab === 'daily') drawDaily();
+      else drawSell();
     };
   });
   drawBuy();
 }
 
 function descOf(k) {
-  const d = {
-    'f-bed': '패치워크 이불이 포근한 나무 침대',
-    'f-sofa': '두 사람이 나란히 앉기 좋은 소파',
-    'f-table': '꽃 한 송이 올려두면 딱 좋은 식탁',
-    'f-shelf': '책과 화분이 가지런한 나무 책장',
-    'f-plant': '잎이 싱그러운 고사리 화분',
-    'f-rug': '복숭아빛 꽃 테두리 러그',
-    'f-lamp': '불을 켜면 방이 노랗게 물드는 조명',
-    'f-guitar': '보리가 만든 나무 기타',
-    'f-teatable': '케이크와 홍차가 준비된 낮은 상',
-    'f-clock': '꽃무늬가 새겨진 둥근 시계',
-    'f-chair': '앉으면 삐걱, 정겨운 소리가 나는 의자',
-    'f-dresser': '작은 소품을 넣어두기 좋은 서랍장',
-  };
-  return d[k] || '';
+  if (FURNITURE[k]) return FURNITURE[k].desc || '';
+  return '';
 }
 
 function openBag() {
   const furn = Object.entries(S.inventory).filter(([k, q]) => FURNITURE[k] && q > 0);
-  const cols = Object.entries(S.inventory).filter(([k, q]) => COLLECT_NAMES[k] && q > 0);
+  const seeds = Object.entries(S.inventory).filter(([k, q]) => SEED_ITEMS[k] && q > 0);
+  const cols = Object.entries(S.inventory).filter(([k, q]) => (COLLECT[k] || CROPS[k]) && q > 0);
   const html = `
     <button class="modal-close" data-close>✕</button>
     <h2>가방</h2>
-    <p class="sub">${S.me.name} 님의 가방 · ${S.me.coins}벨</p>
-    ${furn.length ? `<h3 style="font-size:13px;margin:6px 0">가구</h3>
+    <p class="sub">${S.me.name} 님의 가방 · ${S.me.coins}벨 · ${G.day}일차 ${G.season}</p>
+    ${seeds.length ? `<h3 style="font-size:13px;margin:6px 0">씨앗</h3>
+    <div class="grid-bag">${seeds.map(([k, q]) => `
+      <div class="bag-item"><img src="/assets/${SEED_ITEMS[k].crop}.png" alt=""><b>${SEED_ITEMS[k].name}</b><small>${q}봉지</small></div>`).join('')}</div>` : ''}
+    ${furn.length ? `<h3 style="font-size:13px;margin:14px 0 6px">가구</h3>
     <div class="grid-bag">${furn.map(([k, q]) => `
       <div class="bag-item"><img src="/assets/${k}.png" alt=""><b>${FURNITURE[k].name}</b><small>${q}개</small></div>`).join('')}</div>` : ''}
-    ${cols.length ? `<h3 style="font-size:13px;margin:14px 0 6px">채집물</h3>
-    <div class="grid-bag">${cols.map(([k, q]) => `
-      <div class="bag-item"><img src="/assets/${k}.png" alt=""><b>${COLLECT_NAMES[k]}</b><small>${q}개</small>
-      <div class="row"><button class="sell" data-sell="${k}">팔기 (+${COLLECT_SELL[k]})</button></div></div>`).join('')}</div>` : ''}
-    ${!furn.length && !cols.length ? '<p class="empty-note">가방이 비어 있어요.<br>마을에서 꽃을 줍거나 상점에서 가구를 사 보세요.</p>' : ''}
+    ${cols.length ? `<h3 style="font-size:13px;margin:14px 0 6px">채집물 · 작물</h3>
+    <div class="grid-bag">${cols.map(([k, q]) => {
+      const meta = COLLECT[k] || CROPS[k];
+      return `<div class="bag-item"><img src="/assets/${k}.png" alt=""><b>${meta.name}</b><small>${q}개</small>
+      <div class="row"><button class="sell" data-sell="${k}">팔기 (+${meta.sell})</button></div></div>`;
+    }).join('')}</div>` : ''}
+    ${!furn.length && !cols.length && !seeds.length ? '<p class="empty-note">가방이 비어 있어요.<br>마을에서 꽃을 줍거나 텃밭에 씨앗을 심어 보세요.</p>' : ''}
     <div style="display:flex;gap:8px;margin-top:16px">
       <button class="mini" data-shop>상점 열기</button>
       <button class="mini primary" data-close style="margin-left:auto">닫기</button>
@@ -1810,6 +2609,43 @@ function openBag() {
   });
   const shopBtn = $('#modal-body').querySelector('[data-shop]');
   if (shopBtn) shopBtn.onclick = openShop;
+}
+
+// ── 마을 기록 노트(도감) ──
+function openCodex() {
+  const disc = new Set(S.discovered || []);
+  const groups = [
+    { id: 'collect', label: '채집 노트', items: Object.keys(COLLECT), meta: COLLECT },
+    { id: 'crop', label: '텃밭 노트', items: Object.keys(CROPS), meta: CROPS },
+    { id: 'furniture', label: '집 노트', items: Object.keys(FURNITURE), meta: FURNITURE },
+  ];
+  const total = groups.reduce((n, g) => n + g.items.length, 0);
+  const foundAll = groups.reduce((n, g) => n + g.items.filter((k) => disc.has(k)).length, 0);
+  const pct = Math.round((foundAll / total) * 100);
+  const html = `
+    <button class="modal-close" data-close>✕</button>
+    <h2>📖 마을 기록 노트</h2>
+    <p class="sub">${S.me.name} 님이 발견하고 거둔 것들이에요. 빈칸은 다음에 만나면 채워져요.</p>
+    <div class="codex-total"><b>${pct}%</b><span>${foundAll} / ${total}가지</span></div>
+    ${groups.map((g) => {
+      const found = g.items.filter((k) => disc.has(k)).length;
+      return `<section class="codex-group">
+        <h3>${g.label} <em>${found}/${g.items.length}</em></h3>
+        <div class="codex-grid">${g.items.map((k) => {
+          const has = disc.has(k);
+          const meta = g.meta[k];
+          return `<div class="codex-item${has ? '' : ' locked'}">
+            <div class="thumb">${has ? `<img src="/assets/${k}.png" alt="">` : '<span>?</span>'}</div>
+            <b>${has ? meta.name : '아직 못 봤어요'}</b>
+            <small>${has ? (meta.desc || '') : '다른 시간대나 바깥 구역에서 만날 수 있어요.'}</small>
+          </div>`;
+        }).join('')}</div>
+      </section>`;
+    }).join('')}
+    <div style="display:flex;gap:8px;margin-top:16px">
+      <button class="mini" data-close>닫기</button>
+    </div>`;
+  openModal(html);
 }
 
 function openInvite() {
@@ -1869,10 +2705,12 @@ function openHelp() {
     <ul class="help-list">
       <li><b>움직이기</b> — 키보드 WASD / 방향키, 모바일은 왼쪽 조이스틱이나 <b>가고 싶은 땅을 톡</b> 누르면 걸어가요</li>
       <li><b>말 걸기·줍기·들어가기</b> — E 또는 Space, 모바일은 오른쪽 동그란 버튼(지금 할 수 있는 동작이 아이콘으로 보여요)</li>
-      <li><b>대화</b> — 아래 입력창에 쓰고 Enter. 모바일은 💬 버튼을 눌러 입력창을 열고, 보내면 다시 접혀요. 친구 말풍선은 머리 위에 뜹니다</li>
-      <li><b>집 꾸미기</b> — 우리 집에 들어가 🛋️ 꾸미기를 누르고, 가구를 골라 방을 누르면 놓여요. 놓인 가구를 끌어 옮기고, 골라서 돌리거나 회수할 수 있어요</li>
-      <li><b>증축</b> — 🏠 증축을 누르면 600벨로 방이 9×9, 다락과 2층 외관으로 바뀌어요</li>
-      <li><b>채집과 상점</b> — 마을의 꽃·열매·조개·버섯·나비를 주워 상점에서 팔거나 주민에게 선물하세요</li>
+      <li><b>하루가 흐르는 마을</b> — 마을 시계는 06:00에 시작해 새벽 02:00에 끝나요. 아침·낮·저녁·밤에 따라 빛과 채집물이 달라져요</li>
+      <li><b>잠자기</b> — 우리 집 침대에서 밤 8시부터 잠자리에 들 수 있어요. 혼자면 바로 다음 날, 둘이면 둘 다 잠들거나 02:00에 아침이 와요. 먼저 잔 사람은 <b>꿈결 산책</b>으로 마을을 둘러볼 수 있어요</li>
+      <li><b>텃밭</b> — 집 앞 텃밭에 씨앗을 심고 물을 주세요. 하루 지나면 자라고, 다 자라면 거둬서 팔거나 선물할 수 있어요. 물을 안 줘도 죽지 않고 조금 늦게 자라요</li>
+      <li><b>탐험과 채집</b> — 서쪽 숲길·남쪽 물가·동쪽 꽃언덕으로 걸어가면 시간대마다 다른 것을 주울 수 있어요. 밤에는 반딧불, 늦은 밤에는 별조각이 나와요</li>
+      <li><b>가판대와 도감</b> — 가판대는 날마다 네 칸이 새로 들어와요. 📖 마을 기록 노트에서 발견한 채집물·작물·가구를 확인해요</li>
+      <li><b>집 꾸미기</b> — 우리 집에 들어가 🛋️ 꾸미기를 누르고, 가구를 골라 방을 누르면 놓여요. 증축으로 방을 넓힐 수 있어요</li>
       <li><b>주민</b> — 달이·모모·보리에게 선물을 건네면 하트가 오르고, 하트에 따라 대사와 답례가 달라져요</li>
     </ul>`);
 }
@@ -1951,6 +2789,7 @@ $('#emoji-row').querySelectorAll('button').forEach((b) => {
 $('#code-chip').onclick = openInvite;
 $('#shop-btn').onclick = openShop;
 $('#bag-btn').onclick = openBag;
+$('#codex-btn').onclick = openCodex;
 $('#coins-btn').onclick = openBag;
 $('#help-btn').onclick = openHelp;
 $('#decor-btn').onclick = toggleDecor;
@@ -1987,10 +2826,20 @@ function pickWalkTarget(x, y) {
         return { x: pos.x, y: Math.min(WORLD.h - 60, pos.y + 46), interact: true };
       }
     }
-    for (const sp of SPOTS) {
-      const last = (S.collected && S.collected[sp.id]) || 0;
-      if (Date.now() - last < 30000) continue;
+    const band = currentBand().id;
+    const spawns = (S.spawns && S.spawns.length ? S.spawns : SPOTS);
+    for (const sp of spawns) {
+      if (S.collected && S.collected[sp.id]) continue;
+      if (sp.bands && !sp.bands.includes(band)) continue;
       if (Math.hypot(x - sp.x, y - sp.y) < 44) return { x: sp.x, y: sp.y + 10, interact: true };
+    }
+    for (const h of S.houses) {
+      for (let i = 0; i < FARM.cols * FARM.rows; i++) {
+        const r = plotRect(h.slot, i);
+        if (x > r.x - 4 && x < r.x + r.w + 4 && y > r.y - 4 && y < r.y + r.h + 4) {
+          return { x: r.x + r.w / 2, y: r.y + r.h + 26, interact: true };
+        }
+      }
     }
     if (x > 780 && x < 1020 && y > 285 && y < 480) return { x: 900, y: 452, interact: true };
     for (const h of S.houses) {
@@ -2004,6 +2853,9 @@ function pickWalkTarget(x, y) {
   const h = sceneHouse();
   if (!h) return { x, y };
   const { w, h: rh } = roomSize(h.tier);
+  if (h.id === S.me.houseId && Math.hypot(x - SLEEP_SPOT.x, y - SLEEP_SPOT.y) < 80) {
+    return { x: SLEEP_SPOT.x, y: SLEEP_SPOT.y + 46, interact: true };
+  }
   if (Math.hypot(x - w / 2, y - rh) < 90) return { x: w / 2, y: rh - 38, interact: true };
   return { x: Math.max(26, Math.min(w - 26, x)), y: Math.max(46, Math.min(rh - 8, y)) };
 }
@@ -2210,6 +3062,9 @@ async function startGame() {
   const p = h ? housePos(h) : { x: 900, y: 660 };
   G.pos = { x: p.x, y: p.y + 110 };
   G.scene = 'village';
+  G.day = S.day || 1;
+  G.season = S.season || seasonOfDay(G.day);
+  if (!CLK.synced) { CLK.day = G.day; CLK.minuteAt = CLOCK.dayStart; }
   connectWS();
   renderHUD();
   syncTouchUI();
@@ -2246,14 +3101,19 @@ async function boot() {
     G,
     get state() { return S; },
     get mobile() { return IS_MOBILE; },
+    get clock() { return { day: CLK.day, minute: clockMinute(), band: currentBand().id, text: clockText() }; },
     sendChat, sendEmoji, action, enterHouse, leaveHouse, interact, openShop, openBag, toggleDecor,
-    setChatOpen, syncTouchUI,
+    setChatOpen, syncTouchUI, openCodex, sleepNow,
+    refresh: refreshStateSoon,
+    plotRect, plant: plantSeed, water: waterPlot, harvest: harvestPlot,
+    bandAt, clockMinute,
     __noClip(v) { _debugNoClip = v; },
   };
 }
 
 let last = performance.now();
 let pingAt = 0;
+let clockAt = 0;
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
@@ -2262,8 +3122,13 @@ function loop(now) {
       pingAt = now;
       if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'ping' }));
     }
+    if (now - clockAt > 3000) {
+      clockAt = now;
+      requestClock();
+    }
     updateMovement(dt);
     computeInteract();
+    tickHud();
     // 친구 위치 보간
     for (const r of G.remotes.values()) {
       r.x += ((r.tx ?? r.x) - r.x) * Math.min(1, dt * 12);

@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="apple-mobile-web-app-title" content="포근한 마을" />
 <meta name="application-name" content="포근한 마을" />
-<meta name="app-version" content="2.0.0" />
+<meta name="app-version" content="3.0.0" />
 <meta name="format-detection" content="telephone=no" />
 <title>포근한 마을</title>
 <link rel="manifest" href="/manifest.webmanifest" />
@@ -89,15 +89,21 @@
         <b>포근한 마을</b>
         <button id="code-chip" title="초대 코드 복사">·····</button>
       </div>
+      <div class="clock-pill" id="clock-pill" title="마을 공용 시계">
+        <b id="clock-day">1일차</b><span id="clock-season">봄</span><em id="clock-time">오전 06:00</em>
+      </div>
       <div class="top-actions">
         <button class="pill coins" id="coins-btn" title="가방 열기"><i>🌼</i><b id="coins">0</b><span>벨</span></button>
-        <button class="icon-btn" id="shop-btn" title="가구 상점" aria-label="가구 상점">🛒</button>
+        <button class="icon-btn" id="shop-btn" title="가판대" aria-label="가판대">🛒</button>
+        <button class="icon-btn" id="codex-btn" title="마을 기록 노트" aria-label="마을 기록 노트">📖</button>
         <button class="icon-btn" id="bag-btn" title="가방" aria-label="가방">🎒</button>
         <button class="icon-btn" id="help-btn" title="도움말" aria-label="도움말">❓</button>
       </div>
     </div>
 
     <div class="scene-chip" id="scene-chip" hidden></div>
+    <div class="scene-chip dream-chip" id="dream-chip" hidden>💫 꿈결 산책 중 · 친구가 잠들면 아침이 와요</div>
+    <div class="zone-chip" id="zone-chip" hidden></div>
 
     <div class="side-buttons">
       <button class="round" id="decor-btn" hidden>🛋️<em>꾸미기</em></button>

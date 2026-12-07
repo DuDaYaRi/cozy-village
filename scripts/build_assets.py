@@ -207,6 +207,20 @@ sheet("furniture.png", 4, 3, [
 sheet("collectibles.png", 5, 1, ["i-flower", "i-berry", "i-shell", "i-mushroom", "i-butterfly"], 96)
 # ---- garden ----
 sheet("garden.png", 2, 1, ["g-fence", "g-bush"], 220)
+# ---- v3: crops / new collectibles / farm props / zone props ----
+sheet("v3/crops.png", 3, 2, [
+    "c-strawberry", "c-turnip", "c-potato",
+    "c-sunflower", "c-pumpkin", "c-corn",
+], 110)
+sheet("v3/collect2.png", 3, 2, [
+    "i-firefly", "i-seaglass", "i-herb",
+    "i-acorn", "i-maple", "i-star",
+], 90)
+sheet("v3/farmprops.png", 2, 2, ["sprout", "young-plant", None, None], 90)
+sheet("v3/props.png", 2, 2, [
+    "bed-cosy", "prop-mushrooms", "prop-rock", "prop-reed",
+], 240)
+
 # ---- tiles ----
 tile("tile-grass.png", "tile-grass", 384, sat=0.62, bright=1.06, contrast=0.86, blur=1.1)
 tile("tile-path.png", "tile-path", 384, sat=0.8, bright=1.04, contrast=0.9, blur=0.7)

@@ -1,7 +1,7 @@
 // 실서버 스모크 — 마을을 만들지 않고 화면·아트만 확인
 import { chromium } from '/workspace/downloads/kim-eundong-cf/node_modules/playwright/index.mjs';
 const BASE = process.env.BASE || 'https://cozy-village.kim-eundong.workers.dev';
-const SHOT = '/workspace/downloads/cozy-village-pixel-v2';
+const SHOT = '/workspace/downloads/cozy-village-pixel-v3';
 const browser = await chromium.launch({ args: ['--no-sandbox'] });
 const errors = [];
 

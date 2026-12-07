@@ -92,12 +92,13 @@ for (const dir of ['right', 'left', 'down', 'up']) {
 }
 await page.evaluate(() => window.__game.unpose());
 
-// 마을 광장 — 주민 3명
+// 마을 광장 — 주민과 나란히
 await page.evaluate(async () => {
   const g = window.__game;
   await g.setClock(779);
-  g.teleportTile(42, 21);
-  g.face('right');
+  const dal = g.npcs.find((n) => n.id === 'dal');
+  g.teleportTile(Math.round(dal.x / 16) + 2, Math.round(dal.y / 16) + 1);
+  g.face('left');
 });
 await page.waitForTimeout(1400);
 await page.screenshot({ path: `${SHOT}/05-village-npc.png` });
@@ -106,15 +107,17 @@ await page.screenshot({ path: `${SHOT}/05-village-npc.png` });
 const npcs = await page.evaluate(() => window.__game.npcs.map((n) => ({ id: n.id, gx: Math.round(n.x / 16), gy: Math.round(n.y / 16), x: n.x, y: n.y })));
 console.log('npcs', JSON.stringify(npcs));
 for (const n of npcs) {
-  await page.evaluate(({ gx, gy }) => {
+  await page.evaluate(({ gx, gy, id }) => {
     const g = window.__game;
     g.teleportTile(gx, gy + 2);
     g.face('down');
     g.G.player.x = gx * 16 + 8;
     g.G.player.y = (gy + 2) * 16 + 12;
+    const npc = g.npcs.find((x) => x.id === id);
+    if (npc) { npc.dir = 'down'; npc.moving = false; npc.anim = 0; }
     g.G.cam.init = false;
   }, n);
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(350);
   const box = await page.evaluate((id) => {
     const g = window.__game;
     const n = g.npcs.find((x) => x.id === id);

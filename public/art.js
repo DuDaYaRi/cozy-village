@@ -1,4 +1,4 @@
-// 포근한 마을 v7 — 도트 그래픽 생성기
+// 포근한 마을 v8 — 도트 그래픽 생성기
 // 모든 그림을 코드로 그려서 캔버스에 굽습니다. (imageSmoothingEnabled = false 로 확대)
 
 export const T = 16;
@@ -638,18 +638,18 @@ export function buildObjects() {
   };
 }
 
-// ── 캐릭터 (v7 · 24×36 도트 · 정면/후면/측면 4프레임 보행) ──────────
-// 한 칸이 화면 픽셀 1개입니다. 발바닥 마지막 줄(y=35)이 캐릭터의 발끝입니다.
-export const CHAR_W = 24;
-export const CHAR_H = 36;
+// ── 캐릭터 (v8 · 18×32 · 스타듀밸리식 2등신 비율 + 1px 외곽선) ──────
+// 한 칸이 화면 픽셀 1개입니다. 발바닥 마지막 줄(y=31)이 캐릭터의 발끝입니다.
+// 머리 13px(y0~12) · 상체 8px(y14~21) · 다리 10px(y22~31) — 스타듀밸리식 비율.
+export const CHAR_W = 18;
+export const CHAR_H = 32;
 
 const CW = CHAR_W, CH = CHAR_H;
-const BASE = CH - 1;     // 35 · 발바닥
-const HIP_TOP = 24;      // 다리 상단 (몸통에 가려집니다)
-const WAIST = 27;        // 벨트 줄
-const SH = 19;           // 어깨 첫 줄
-const EYE = '#241c1c';
-const SKIN = '#f6d9c0';   // 손 아이콘 등에 쓰는 기본 살색
+const FOOT = CH - 1;   // 31 · 발바닥
+const HEM = 21;        // 21 · 상의 밑단
+const SH = 14;         // 14 · 어깨 첫 줄
+const NECK = 13;       // 13 · 목
+const SKIN = '#f6d9c0'; // 손 아이콘 등에 쓰는 기본 살색
 
 function shadeColor(hex, amt) {
   const n = parseInt(String(hex).replace('#', ''), 16);
@@ -659,447 +659,504 @@ function shadeColor(hex, amt) {
   return `rgb(${r},${g},${b})`;
 }
 
-function pal(look) {
-  const top = look.topColor || '#4a74b8';
-  const pants = look.pants || '#3a4a6a';
-  const hair = look.hair || '#191619';
-  const skin = look.skin || '#f8ddc6';
-  const shoe = look.shoe || '#4a3626';
-  const lips = look.lips || '#c98f74';
-  return {
-    skin,
-    skinShade: look.skinShade || shadeColor(skin, -24),
-    skinDeep: shadeColor(look.skinShade || skin, -20),
-    hair,
-    hairLight: look.hairLight || shadeColor(hair, 34),
-    hairShade: shadeColor(hair, -24),
-    brow: look.brow || shadeColor(hair, 8),
-    top,
-    topLight: shadeColor(top, 26),
-    topShade: shadeColor(top, -30),
-    topDeep: shadeColor(top, -50),
-    sleeve: look.sleeve || 'short',
-    pants,
-    pantsLight: shadeColor(pants, 20),
-    pantsShade: shadeColor(pants, -32),
-    shoe,
-    sole: look.sole || shadeColor(shoe, 56),
-    lips,
-    lipShade: shadeColor(lips, -34),
-    blush: look.blush || null,
-    apron: look.apron || null,
-    hat: look.hat || null,
-    foot: look.foot || 'shoe',
-    eye: look.eye || EYE,
-  };
+// 픽셀판 — 칸마다 [색, 그 부위의 가장 어두운 톤]을 기억해 두었다가
+// 실루엣 바깥 한 칸에 그 어두운 톤으로 1px 테두리를 두릅니다.
+class Sheet {
+  constructor(w = CW, h = CH) {
+    this.w = w; this.h = h;
+    this.c = new Array(w * h).fill(null);
+    this.e = new Array(w * h).fill(null);
+  }
+
+  set(x, y, col, edge) {
+    if (!col || x < 0 || y < 0 || x >= this.w || y >= this.h) return;
+    const i = y * this.w + x;
+    this.c[i] = col;
+    this.e[i] = edge || col;
+  }
+
+  rect(x, y, w, h, col, edge) {
+    for (let j = 0; j < h; j++) {
+      for (let i = 0; i < w; i++) this.set(x + i, y + j, col, edge);
+    }
+  }
+
+  row(x, y, w, col, edge) { this.rect(x, y, w, 1, col, edge); }
+
+  col(x, y, h, col, edge) { this.rect(x, y, 1, h, col, edge); }
+
+  // [x0, x1, 색, 테두리색] 목록을 한 줄씩
+  bands(y, list, edge) {
+    for (const [x0, x1, col] of list) this.row(x0, y, x1 - x0 + 1, col, edge);
+  }
+
+  // 실루엣 바깥 1px 테두리 (안쪽 구멍도 함께)
+  outline() {
+    const { w, h } = this;
+    const src = this.c.slice();
+    const edg = this.e.slice();
+    const at = (x, y) => (x < 0 || y < 0 || x >= w || y >= h ? -1 : x + y * w);
+    const on = (x, y) => { const j = at(x, y); return j >= 0 && !!src[j]; };
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = x + y * w;
+        if (src[i]) continue;
+        let col = null;
+        if (on(x, y - 1)) col = edg[at(x, y - 1)];
+        else if (on(x - 1, y)) col = edg[at(x - 1, y)];
+        else if (on(x + 1, y)) col = edg[at(x + 1, y)];
+        else if (on(x, y + 1)) col = edg[at(x, y + 1)];
+        else {
+          // 대각선으로만 맞닿은 모서리도 메워 테두리에 구멍이 생기지 않게
+          for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+            if (on(x + dx, y + dy) && !on(x + dx, y) && !on(x, y + dy)) {
+              col = edg[at(x + dx, y + dy)];
+              break;
+            }
+          }
+        }
+        if (col) { this.c[i] = col; this.e[i] = col; }
+      }
+    }
+  }
+
+  toCanvas() {
+    const c = makeCanvas(this.w, this.h);
+    const g = c.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    for (let y = 0; y < this.h; y++) {
+      let x = 0;
+      while (x < this.w) {
+        const col = this.c[x + y * this.w];
+        if (!col) { x++; continue; }
+        let n = 1;
+        while (x + n < this.w && this.c[x + n + y * this.w] === col) n++;
+        g.fillStyle = col;
+        g.fillRect(x, y, n, 1);
+        x += n;
+      }
+    }
+    return c;
+  }
 }
 
-function shapeOf(look) {
-  const broad = look.build === 'broad';
+function lookShape(L) {
+  const broad = L.build === 'broad';
   return {
     broad,
-    girl: look.style === 'bob',
-    tw: broad ? 12 : 10,
-    tx0: broad ? 6 : 7,
-    aw: broad ? 3 : 2,
+    bob: L.hairStyle === 'bob',
+    torso: broad ? [4, 13] : [5, 12],       // 몸통 x0·x1
+    arm: broad ? [2, 14] : [3, 13],         // 왼팔·오른팔 x0 (2px 폭)
+    leg: broad ? [4, 10] : [5, 10],         // 왼다리·오른다리 x0
     legW: broad ? 4 : 3,
   };
 }
 
-// ── 정면·후면 다리 ─────────────────────────────────────
-function frontLegs(g, P, S, f) {
-  const { tx0, tw, legW } = S;
-  const lx0 = tx0 + 1;
-  const lx1 = lx0 + legW + 2;
-  const st = [{ out: 0, lift: 0 }, { out: 0, lift: 0 }];
-  if (f === 1) st[0] = { out: -1, lift: 2 };
-  else if (f === 3) st[1] = { out: 1, lift: 2 };
-  else if (f === 2) { st[0] = { out: 0, lift: 1 }; st[1] = { out: 0, lift: 0 }; }
+// 4프레임 걷기 — 다리: 들기(lift)·벌리기(dx) / 팔: -1 뒤 · 0 그대로 · +1 앞
+const LEG_POSE = [
+  [{ dx: 0, lift: 0 }, { dx: 0, lift: 0 }],
+  [{ dx: -1, lift: 1 }, { dx: 0, lift: 0 }],
+  [{ dx: 0, lift: 1 }, { dx: 0, lift: 0 }],
+  [{ dx: 0, lift: 0 }, { dx: 1, lift: 1 }],
+];
+const ARM_POSE = [[0, 0], [-1, 1], [0, 0], [1, -1]];
 
+// ── 다리 ───────────────────────────────────────────────
+function legsFrontBack(G, L, k, f) {
+  const footH = L.foot === 'slipper' ? 2 : 3;
+  const p = L.pants;
   for (let i = 0; i < 2; i++) {
-    const s = st[i];
-    const x = (i === 0 ? lx0 : lx1) + s.out;
-    const footH = P.foot === 'slipper' ? 2 : 3;
-    const footTop = BASE - footH + 1 - s.lift;
-    const fw = legW + (s.lift ? 1 : 0);
-    const fx = i === 0 ? x - (s.lift ? 1 : 0) : x;
-    // 바지 (엉덩이 → 발목)
-    px(g, x, HIP_TOP, legW, footTop - HIP_TOP, P.pants);
-    px(g, x, HIP_TOP, 1, footTop - HIP_TOP, P.pantsLight);
-    px(g, x + legW - 1, HIP_TOP, 1, footTop - HIP_TOP, P.pantsShade);
-    // 발목은 살짝 좁게
-    px(g, x + 1, footTop - 2, legW - 1, 2, P.pantsShade);
-    // 신발
-    px(g, fx, footTop, fw, footH, P.shoe);
-    px(g, fx, footTop, fw, 1, shadeColor(P.shoe, 30));
-    px(g, fx, footTop + footH - 1, fw, 1, P.sole);
+    const st = LEG_POSE[f][i];
+    const x = k.leg[i] + st.dx;
+    const w = k.legW;
+    const ftop = FOOT - footH + 1 - st.lift;
+    // 바지 — 왼쪽은 밝게, 오른쪽은 그늘 / 밑단 위는 살짝 어둡게
+    G.rect(x, 22, w, ftop - 22, p[1], p[3]);
+    G.col(x, 22, ftop - 22, p[0], p[3]);
+    G.col(x + w - 1, 22, ftop - 22, p[2], p[3]);
+    G.row(x, 22, w, p[2], p[3]);                    // 상의 밑단 그늘
+    G.row(x, 22, 1, p[0], p[3]);
+    // 발 — 바깥쪽으로 1px 넓게
+    const sx = i === 0 ? x - 1 : x;
+    const sw = w + 1;
+    G.rect(sx, ftop, sw, footH, L.shoe[1], L.shoe[3]);
+    G.row(sx, ftop, sw, L.shoe[0], L.shoe[3]);
+    G.row(sx, ftop + footH - 1, sw, L.sole, L.shoe[3]);
+    G.set(i === 0 ? sx : sx + sw - 1, ftop, L.shoe[2], L.shoe[3]);
   }
 }
 
-// ── 정면(down)·후면(up) ────────────────────────────────
-function drawFrontBack(g, look, P, S, f, back) {
-  const bob = f === 1 || f === 3 ? -1 : 0;
-  const Y = (y) => y + bob;
-  const { tw, tx0, aw } = S;
-  const tx1 = tx0 + tw - 1;
-
-  frontLegs(g, P, S, f);
-
-  // 목 (뒷모습은 머리카락에 덮인 목덜미만)
-  if (back) {
-    px(g, tx0 + 4, Y(17), tw - 8, 2, P.skinShade);
-  } else {
-    px(g, tx0 + 4, Y(17), tw - 8, 3, P.skin);
-    px(g, tx0 + 4, Y(17), tw - 8, 1, P.skinShade);
+// ── 몸통 ───────────────────────────────────────────────
+function torsoFrontBack(G, L, k, f, Y, back) {
+  const top = L.top;
+  const [x0, x1] = k.torso;
+  for (let y = SH; y <= HEM; y++) {
+    const inset = (y === SH || y >= 20) ? 1 : 0;
+    G.row(x0 + inset, Y(y), x1 - x0 + 1 - inset * 2, top[1], top[3]);
   }
+  G.row(x0 + 1, Y(SH), x1 - x0 - 1, top[0], top[3]);          // 어깨 하이라이트
+  G.row(x0 + 1, Y(HEM), x1 - x0 - 1, top[2], top[3]);         // 밑단 그늘
+  G.col(x0, Y(SH + 1), HEM - SH - 1, top[0], top[3]);         // 왼쪽 결
+  G.col(x1, Y(SH + 1), HEM - SH - 1, top[2], top[3]);         // 오른쪽 그늘
+  G.col(x1 - 1, Y(SH + 1), HEM - SH - 1, top[2], top[3]);
+  G.col(x0 + 2, Y(SH + 2), 3, top[0], top[3]);                // 옷자락 결
 
-  // 몸통 — 어깨에서 허리로 살짝 좁아집니다
-  const narrow = S.broad ? 1 : 1;
-  for (let y = SH; y <= WAIST; y++) {
-    const shrink = y >= 22 ? narrow : 0;
-    const x0 = tx0 + shrink, x1 = tx1 - shrink;
-    const col = y === WAIST ? P.pantsShade : P.top;
-    px(g, x0, Y(y), x1 - x0 + 1, 1, col);
-    if (y > SH && y < WAIST) {
-      px(g, x0, Y(y), 1, 1, P.topLight);
-      px(g, x1, Y(y), 1, 1, P.topDeep);
-    }
+  if (!back && L.topKind === 'turtleneck') {
+    // 목폴라 깃 — 목을 감싸 올라옵니다
+    G.row(x0 + 2, Y(NECK), x1 - x0 - 3, top[1], top[3]);
+    G.row(x0 + 2, Y(NECK), x1 - x0 - 3, top[0], top[3]);
+    G.row(x0 + 3, Y(NECK + 1), x1 - x0 - 5, top[2], top[3]);
   }
-  px(g, tx0, Y(SH), tw, 1, P.topLight);                  // 어깨 하이라이트
-  px(g, tx0 + 1, Y(WAIST), 2, 1, '#e8c24a');             // 벨트 버클
-  px(g, tx0 + 3, Y(26), tw - 6, 1, P.topShade);          // 밑단
-
-  if (S.broad) {
-    // 든든한 어깨 · 가슴 라인
-    px(g, tx0 - 1, Y(SH), 1, 3, P.top);
-    px(g, tx1 + 1, Y(SH), 1, 3, P.topDeep);
-    px(g, tx0 + 3, Y(21), tw - 6, 1, P.topShade);
-    px(g, tx0 + 4, Y(22), tw - 8, 1, shadeColor(P.top, 10));
-  } else if (look.top === 'turtleneck') {
-    // 목폴라 깃
-    px(g, tx0 + 3, Y(15), tw - 6, 4, P.top);
-    px(g, tx0 + 3, Y(15), tw - 6, 1, P.topLight);
-    px(g, tx0 + 3, Y(18), tw - 6, 1, P.topShade);
-  } else if (back) {
-    px(g, tx0 + 3, Y(SH), tw - 6, 1, P.topShade);        // 등판 깃
-  } else {
-    px(g, tx0 + 3, Y(SH), tw - 6, 1, P.skinShade);       // 둥근 목선
-    px(g, tx0 + 4, Y(SH), tw - 8, 1, P.skin);
-  }
-
-  // 팔 — 앞으로 나오면 1px 내려가고, 뒤로 가면 1px 짧아집니다
-  const swingL = f === 1 ? -1 : f === 3 ? 1 : 0;
-  for (const side of [-1, 1]) {
-    const swing = side < 0 ? swingL : -swingL;
-    const ax = side < 0 ? tx0 - aw : tx1 + 1;
-    const ay = Y(SH + 1) + (swing > 0 ? 1 : 0);
-    const len = 7 - (swing < 0 ? 1 : 0);
-    const long = P.sleeve === 'long';
-    const fw = 2;                                          // 팔뚝은 2px로 좁힙니다
-    const fx = side < 0 ? ax : ax + aw - fw;
-    px(g, ax, ay, aw, 3, P.top);                            // 어깨 · 소매
-    px(g, side < 0 ? ax : ax + aw - 1, ay, 1, 3, side < 0 ? P.topLight : P.topDeep);
-    if (long) {
-      px(g, fx, ay + 3, fw, len - 4, P.top);
-      px(g, fx, ay + len - 2, fw, 1, P.topShade);
-      px(g, fx, ay + len - 1, fw, 1, P.skin);
-    } else {
-      px(g, fx, ay + 3, fw, len - 4, P.skin);               // 맨팔
-      px(g, side < 0 ? fx : fx + 1, ay + 3, 1, len - 4, side < 0 ? P.skin : P.skinShade);
-      px(g, fx, ay + len - 1, fw, 1, P.skinShade);
-    }
-  }
+  if (back) G.row(x0 + 2, Y(SH + 1), x1 - x0 - 3, top[2], top[3]);   // 등판 깃
 
   // 앞치마
-  if (P.apron) {
-    px(g, tx0 + 1, Y(21), tw - 2, 5, P.apron);
-    px(g, tx0 + 2, Y(19), 1, 3, P.apron);
-    px(g, tx1 - 2, Y(19), 1, 3, P.apron);
-    px(g, tx0 + 1, Y(25), tw - 2, 1, shadeColor(P.apron, -28));
+  if (L.apron) {
+    const ap = L.apron;
+    G.rect(x0 + 1, Y(18), x1 - x0 - 1, 4, ap[1], ap[3]);
+    G.row(x0 + 1, Y(18), x1 - x0 - 1, ap[0], ap[3]);
+    G.row(x0 + 1, Y(HEM), x1 - x0 - 1, ap[2], ap[3]);
+    G.set(x0 + 1, Y(SH + 2), ap[1], ap[3]);
+    G.set(x1 - 1, Y(SH + 2), ap[1], ap[3]);
+    G.set(x0 + 2, Y(16), ap[1], ap[3]);
+    G.set(x1 - 2, Y(16), ap[1], ap[3]);
   }
-
-  headFront(g, P, S, Y, back);
-  if (P.hat) hat(g, P, Y(2), false);
 }
 
-function headFront(g, P, S, Y, back) {
-  // 얼굴 윤곽 (둥근 사각형)
+// ── 팔 ─────────────────────────────────────────────────
+function armsFrontBack(G, L, k, f, Y) {
+  const top = L.top, sk = L.skin;
+  const swing = ARM_POSE[f];
+  const long = L.sleeve === 'long';
+  const [tx0, tx1] = k.torso;
+  for (let i = 0; i < 2; i++) {
+    const x0 = k.arm[i];
+    const sw = i === 0 ? swing[0] : swing[1];
+    const y0 = Y(SH + 1) + (sw > 0 ? 1 : 0);
+    const yEnd = Y(HEM - 1) + (sw < 0 ? -1 : 0);
+    const sleeveEnd = y0 + 2;
+    G.set(i === 0 ? x0 + 1 : x0, Y(SH), top[1], top[3]);       // 어깨 둥글게
+    for (let y = y0; y <= yEnd; y++) {
+      const sleeve = long || y <= sleeveEnd;
+      const col = sleeve
+        ? (y === y0 ? top[0] : top[1])
+        : (y === yEnd ? sk[1] : sk[0]);
+      const edge = sleeve ? top[3] : sk[3];
+      G.row(x0, y, 2, col, edge);
+      G.set(i === 0 ? x0 : x0 + 1, y, sleeve ? top[2] : sk[1], edge);   // 바깥 결
+    }
+    // 몸통과의 경계 — 어두운 1px 선
+    G.col(i === 0 ? tx0 : tx1, y0, yEnd - y0 + 1, top[3], top[3]);
+  }
+}
+
+// ── 얼굴 (정면) ────────────────────────────────────────
+function faceFront(G, L, k, Y) {
+  const sk = L.skin;
+  const x0 = 4, x1 = 13;             // 옆머리(2px)가 얼굴을 감쌉니다
   const face = [
-    [7, 16, 7], [6, 17, 8], [6, 17, 9], [6, 17, 10], [6, 17, 11], [6, 17, 12],
-    [6, 17, 13], [6, 17, 14], [6, 17, 15], [7, 16, 16], [7, 16, 17],
+    [5, x0, x1], [6, x0, x1], [7, x0, x1], [8, x0, x1],
+    [9, x0, x1], [10, x0, x1], [11, x0 + 1, x1 - 1],
   ];
-  for (const [x0, x1, y] of face) px(g, x0, Y(y), x1 - x0 + 1, 1, P.skin);
-  px(g, 17, Y(10), 1, 6, P.skinShade);         // 오른쪽 그늘
-  px(g, 8, Y(16), 8, 1, P.skinShade);          // 턱 그늘
-  if (!back) {
-    px(g, 5, Y(11), 1, 3, P.skin);               // 귀
-    px(g, 18, Y(11), 1, 3, P.skin);
-    px(g, 5, Y(12), 1, 1, P.skinShade);
-    px(g, 18, Y(12), 1, 1, P.skinShade);
-  }
+  for (const [y, a, b] of face) G.row(a, Y(y), b - a + 1, sk[0], sk[3]);
+  G.row(x0 + 2, Y(12), x1 - x0 - 3, sk[1], sk[3]);      // 턱 밑 그늘
+  G.col(x1, Y(6), 5, sk[1], sk[3]);                     // 빛 반대쪽 볼
+  G.set(x1 - 1, Y(11), sk[1], sk[3]);
+  G.row(7, Y(NECK), 4, sk[1], sk[3]);                   // 목
+  G.row(8, Y(NECK), 2, sk[0], sk[3]);
 
-  if (!back) {
-    // 눈썹
-    px(g, 7, Y(9), 3, 1, P.brow);
-    px(g, 14, Y(9), 3, 1, P.brow);
-    // 눈 — 또렷한 눈동자 + 반짝임
-    if (S.girl) {
-      for (const ex of [7, 14]) {
-        px(g, ex, Y(10), 3, 2, P.eye);
-        px(g, ex, Y(10), 1, 1, '#ffffff');
-        px(g, ex + 1, Y(12), 2, 1, P.skinShade);
-      }
-    } else {
-      for (const ex of [8, 14]) {
-        px(g, ex, Y(10), 2, 2, P.eye);
-        px(g, ex, Y(10), 1, 1, '#ffffff');
-        px(g, ex, Y(12), 2, 1, P.skinShade);
-      }
-    }
-    // 코·입
-    px(g, 11, Y(12), 1, 1, P.skinShade);
-    px(g, 10, Y(14), S.girl ? 2 : 3, 1, P.lips);
-    if (!S.girl) px(g, 11, Y(15), 1, 1, P.lipShade);   // 도톰한 아랫입술
-    if (P.blush) {
-      px(g, 6, Y(13), 1, 1, P.blush);
-      px(g, 17, Y(13), 1, 1, P.blush);
-    }
-  }
-  headHairFront(g, P, S, Y, back);
-}
-
-function headHairFront(g, P, S, Y, back) {
-  if (S.girl) {
-    // 부드러운 볼륨의 중단발
-    const cap = [[8, 15, 1], [7, 16, 2], [6, 17, 3], [5, 18, 4], [5, 18, 5], [6, 17, 6]];
-    for (const [x0, x1, y] of cap) px(g, x0, Y(y), x1 - x0 + 1, 1, P.hair);
-    // 앞머리 — 이마를 덮고 가운데가 살짝 갈라진 결
-    px(g, 6, Y(7), 12, 1, P.hair);
-    px(g, 6, Y(8), 4, 1, P.hair);
-    px(g, 14, Y(8), 4, 1, P.hair);
-    px(g, 11, Y(7), 1, 1, P.hairShade);
-    // 옆머리
-    px(g, 5, Y(7), 1, 8, P.hair);
-    px(g, 18, Y(7), 1, 8, P.hair);
-    px(g, 5, Y(14), 2, 4, P.hair);
-    px(g, 17, Y(14), 2, 4, P.hair);
-    px(g, 5, Y(16), 2, 1, P.hairShade);
-    px(g, 17, Y(16), 2, 1, P.hairShade);
-    // 하이라이트 · 결
-    px(g, 8, Y(2), 6, 1, P.hairLight);
-    px(g, 6, Y(3), 3, 1, P.hairLight);
-    px(g, 5, Y(4), 1, 2, P.hairLight);
-    px(g, 5, Y(8), 1, 3, P.hairLight);
-    px(g, 17, Y(9), 1, 5, P.hairShade);
-    if (back) {
-      const bk = [
-        [8, 15, 1], [7, 16, 2], [6, 17, 3], [5, 18, 4], [5, 18, 5], [5, 18, 6],
-        [5, 18, 7], [5, 18, 8], [5, 18, 9], [5, 18, 10], [5, 18, 11], [5, 18, 12],
-        [5, 18, 13], [5, 18, 14], [6, 17, 15], [7, 16, 16],
-      ];
-      for (const [x0, x1, y] of bk) px(g, x0, Y(y), x1 - x0 + 1, 1, P.hair);
-      px(g, 8, Y(2), 6, 1, P.hairLight);
-      px(g, 6, Y(3), 2, 1, P.hairLight);
-      px(g, 5, Y(4), 1, 5, P.hairLight);
-      px(g, 11, Y(3), 1, 6, P.hairShade);        // 가르마
-      px(g, 17, Y(4), 1, 8, P.hairShade);
-      px(g, 6, Y(13), 12, 2, P.hairShade);
-      px(g, 7, Y(15), 10, 1, P.hairShade);
-      px(g, 6, Y(17), 12, 1, P.hair);
-      px(g, 10, Y(17), 4, 1, P.skinShade);       // 목덜미
+  if (k.bob) {
+    // 지은 — 큰 눈: 바깥 어두운 테 + 갈색 눈동자 + 반짝임
+    for (const [x, inner] of [[5, 1], [10, 0]]) {
+      const out = inner ? x : x + 2;
+      const mid = x + 1;
+      const inn = inner ? x + 2 : x;
+      G.set(out, Y(8), L.eye, L.eye);
+      G.set(out, Y(9), L.eye, L.eye);
+      G.set(mid, Y(8), L.iris, L.eye);
+      G.set(mid, Y(9), L.irisDark, L.eye);
+      G.set(inn, Y(8), L.iris, L.eye);
+      G.set(inn, Y(9), L.iris, L.eye);
+      G.set(inner ? mid : inn, Y(8), '#ffffff', L.eye);
     }
   } else {
-    const cap = [[9, 14, 1], [7, 16, 2], [6, 17, 3], [6, 17, 4], [6, 17, 5]];
-    for (const [x0, x1, y] of cap) px(g, x0, Y(y), x1 - x0 + 1, 1, P.hair);
-    // 짧은 앞머리 — 이마 한 줄만 남기고 덮습니다
-    px(g, 6, Y(6), 12, 1, P.hair);
-    px(g, 7, Y(7), 3, 1, P.hair);
-    px(g, 14, Y(7), 3, 1, P.hair);
-    px(g, 11, Y(7), 1, 1, P.hairShade);
-    // 구레나룻
-    px(g, 6, Y(8), 1, 4, P.hair);
-    px(g, 17, Y(8), 1, 4, P.hair);
-    // 하이라이트
-    px(g, 8, Y(2), 5, 1, P.hairLight);
-    px(g, 7, Y(3), 2, 1, P.hairLight);
-    px(g, 16, Y(9), 1, 2, P.hairShade);
-    if (back) {
-      const bk = [
-        [9, 14, 1], [7, 16, 2], [6, 17, 3], [6, 17, 4], [6, 17, 5], [6, 17, 6],
-        [6, 17, 7], [6, 17, 8], [6, 17, 9], [6, 17, 10], [6, 17, 11], [6, 17, 12],
-        [6, 17, 13], [6, 17, 14], [7, 16, 15],
-      ];
-      for (const [x0, x1, y] of bk) px(g, x0, Y(y), x1 - x0 + 1, 1, P.hair);
-      px(g, 8, Y(2), 5, 1, P.hairLight);
-      px(g, 7, Y(3), 2, 1, P.hairLight);
-      px(g, 11, Y(4), 1, 5, P.hairShade);
-      px(g, 8, Y(12), 8, 1, P.hairShade);
-      px(g, 7, Y(14), 10, 1, P.hairShade);
-      px(g, 6, Y(16), 12, 1, P.hair);
-      px(g, 7, Y(17), 10, 1, P.hair);
-      px(g, 9, Y(17), 6, 1, P.hairShade);
-      px(g, 10, Y(17), 4, 1, P.skinShade);       // 목덜미
+    // 유준 — 순한 2px 눈 (어두운 눈동자 + 안쪽 하이라이트)
+    for (const [x] of [[6], [10]]) {
+      G.rect(x, Y(8), 2, 2, L.eye, L.eye);
+      G.set(x, Y(8), '#ffffff', L.eye);
     }
+  }
+  // 입 — 은은하게
+  G.set(8, Y(11), L.lip, sk[3]);
+  G.set(9, Y(11), L.lipShade || L.lip, sk[3]);
+  if (L.blush) {
+    G.set(x0, Y(10), L.blush, sk[3]);
+    G.set(x0 + 1, Y(10), L.blush, sk[3]);
+    G.set(x1 - 1, Y(10), L.blush, sk[3]);
+    G.set(x1, Y(10), L.blush, sk[3]);
   }
 }
 
-function hat(g, P, hy, side) {
-  px(g, 3, hy + 1, 18, 2, P.hat);
-  px(g, 7, hy - 2, 10, 4, P.hat);
-  px(g, 8, hy - 1, 4, 1, shadeColor(P.hat, 28));
-  px(g, 3, hy + 3, 18, 1, 'rgba(0,0,0,0.18)');
+function faceBack(G, L, k, Y) {
+  G.row(7, Y(NECK), 4, L.skin[1], L.skin[3]);   // 목덜미
 }
 
-// ── 측면(왼쪽) — 오른쪽은 좌우 반전으로 만듭니다 ────────────
-function drawSideLeft(g, look, P, S, f) {
+// ── 머리카락 ───────────────────────────────────────────
+function hairFront(G, L, k, Y) {
+  const hr = L.hair;
+  const e = hr[3];
+  const [base, light, shade] = [hr[1], hr[0], hr[2]];
+  const hi = L.hairShine || '#f4efe6';
+  // 정수리 ~ 옆머리
+  G.bands(Y(0), [[6, 11, base]], e);
+  G.bands(Y(1), [[4, 13, base]], e);
+  G.bands(Y(2), [[3, 5, light], [6, 12, base], [13, 14, shade]], e);
+  G.bands(Y(3), [[2, 4, light], [5, 13, base], [14, 15, shade]], e);
+  G.bands(Y(4), [[2, 3, light], [4, 13, base], [14, 15, shade]], e);
+  G.bands(Y(5), [[2, 12, base], [13, 15, shade]], e);
+  G.set(5, Y(1), hi, e);           // 하이라이트 반짝임
+  G.set(6, Y(1), hi, e);
+
+  if (k.bob) {
+    // 앞머리 — 이마를 덮고, 옆머리가 볼 옆으로 흐릅니다
+    G.bands(Y(6), [[2, 15, base]], e);
+    G.bands(Y(7), [[2, 3, shade], [5, 6, base], [11, 12, base], [13, 15, shade]], e);
+    G.bands(Y(8), [[2, 3, base], [14, 15, shade]], e);
+    G.bands(Y(9), [[2, 3, base], [14, 15, shade]], e);
+    G.bands(Y(10), [[3, 3, shade], [14, 14, shade]], e);
+    G.bands(Y(11), [[4, 4, shade], [13, 13, shade]], e);
+    G.set(3, Y(7), hr[1], e);
+    G.set(14, Y(7), hr[2], e);
+    G.set(4, Y(6), hr[0], e);      // 앞머리 하이라이트
+    G.set(5, Y(6), hr[0], e);
+  } else {
+    // 앞머리 — 두 갈래로 갈라지고 옆머리는 턱 근처까지
+    G.bands(Y(6), [[2, 4, base], [8, 9, shade], [13, 15, base]], e);
+    G.bands(Y(7), [[2, 3, shade], [4, 4, base], [13, 13, base], [14, 15, shade]], e);
+    G.bands(Y(8), [[2, 3, base], [14, 15, shade]], e);
+    G.bands(Y(9), [[2, 3, base], [14, 15, shade]], e);
+    G.bands(Y(10), [[3, 3, shade], [14, 14, shade]], e);
+    G.set(3, Y(6), hr[0], e);
+    G.set(14, Y(6), hr[2], e);
+  }
+}
+
+function hairBack(G, L, k, Y) {
+  const hr = L.hair;
+  const e = hr[3];
+  const [base, light, shade] = [hr[1], hr[0], hr[2]];
+  const hi = L.hairShine || '#f4efe6';
+  G.bands(Y(0), [[6, 11, base]], e);
+  G.bands(Y(1), [[4, 13, base]], e);
+  G.bands(Y(2), [[3, 5, light], [6, 14, base]], e);
+  G.bands(Y(3), [[2, 4, light], [5, 15, base]], e);
+  G.bands(Y(4), [[2, 3, light], [4, 15, base]], e);
+  for (let y = 5; y <= 10; y++) G.row(2, Y(y), 14, base, e);
+  G.set(5, Y(1), hi, e);
+  G.set(6, Y(1), hi, e);
+  G.col(9, Y(2), 4, shade, e);                 // 가르마
+  G.bands(Y(5), [[14, 15, shade]], e);
+  G.bands(Y(6), [[13, 15, shade]], e);
+  G.bands(Y(7), [[12, 15, shade]], e);
+  G.bands(Y(8), [[11, 15, shade]], e);
+  G.bands(Y(9), [[10, 15, shade]], e);
+  G.bands(Y(10), [[2, 15, shade]], e);         // 아래쪽 그늘
+  G.bands(Y(11), [[3, 14, base]], e);
+  G.bands(Y(12), [[4, 13, base]], e);
+  if (k.bob) {
+    G.bands(Y(11), [[3, 6, shade], [11, 14, shade], [7, 10, base]], e);
+    G.bands(Y(12), [[4, 13, shade], [6, 11, base]], e);
+  } else {
+    G.bands(Y(11), [[3, 5, shade], [10, 14, shade], [6, 9, base]], e);
+    G.row(6, Y(12), 6, L.skin[1], L.skin[3]);  // 목덜미
+    G.row(7, Y(12), 4, L.skin[0], L.skin[3]);
+    G.set(4, Y(12), shade, e);
+    G.set(13, Y(12), shade, e);
+  }
+}
+
+// ── 옆모습 (왼쪽을 봄 · 오른쪽은 좌우 반전) ─────────────
+// ── 옆모습 (왼쪽을 봄 · 오른쪽은 좌우 반전) ─────────────
+function drawSide(G, L, k, f) {
   const bob = f === 1 || f === 3 ? -1 : 0;
   const Y = (y) => y + bob;
-  const tw = S.broad ? 10 : 9;
-  const tx0 = S.broad ? 7 : 7;
-  const tx1 = tx0 + tw - 1;
+  const sk = L.skin, hr = L.hair, e = hr[3];
+  const [base, light, shade] = [hr[1], hr[0], hr[2]];
+  const hi = L.hairShine || '#f4efe6';
+  const broad = k.broad;
+  const footH = L.foot === 'slipper' ? 2 : 3;
 
-  // 다리 — 먼 쪽을 먼저, 가까운 쪽을 위에
-  const legs = {
-    0: { near: [9, 9, 8, 0], far: [11, 11, 11, 1] },
-    1: { near: [9, 6, 5, 0], far: [12, 14, 15, 1] },
-    2: { near: [10, 10, 9, 1], far: [11, 11, 10, 2] },
-    3: { near: [10, 13, 13, 0], far: [11, 8, 5, 2] },
-  }[f];
-  for (const [near, L] of [[0, legs.near], [1, legs.far]]) {
-    const [hx, kx, fx, lift] = L;
-    const footH = P.foot === 'slipper' ? 2 : 3;
-    const footTop = BASE - footH + 1 - lift;
-    const c = near ? P.pants : P.pantsShade;
-    const cl = near ? P.pantsLight : P.pants;
-    px(g, hx, HIP_TOP, 4, 30 - HIP_TOP, c);            // 허벅지
-    px(g, kx, 29, 4, footTop - 29, c);                 // 정강이
-    px(g, hx, HIP_TOP, 1, 30 - HIP_TOP, cl);
-    px(g, kx, 29, 1, footTop - 29, cl);
-    px(g, fx, footTop, 5, footH, near ? P.shoe : shadeColor(P.shoe, -20));
-    px(g, fx, footTop, 5, 1, near ? shadeColor(P.shoe, 30) : P.shoe);
-    px(g, fx, footTop + footH - 1, 5, 1, near ? P.sole : shadeColor(P.sole, -30));
-  }
-
-  // 목
-  px(g, 9, Y(16), 4, 4, P.skinShade);
-  px(g, 9, Y(16), 4, 1, P.skin);
-
-  const swing = f === 1 ? -1 : f === 3 ? 1 : 0;   // -1 뒤, +1 앞
-  const arm = (far) => {
-    const sw = far ? -swing : swing;
-    const ax = sw > 0 ? 5 : sw < 0 ? tx1 - 2 : 8;
-    const ay = Y(SH + 2) + (sw > 0 ? 1 : 0);
-    const len = sw < 0 ? 5 : 6;
-    const col = far ? P.topShade : P.top;
-    px(g, ax, ay, 3, 3, col);                            // 어깨 · 소매
-    if (P.sleeve === 'long') {
-      px(g, ax, ay + 3, 2, len - 3, col);                // 팔뚝
-      px(g, ax, ay + len - 2, 2, 1, far ? P.topDeep : P.topShade);
-      px(g, ax, ay + len - 1, 2, 1, far ? P.skinShade : P.skin);
-    } else {
-      px(g, ax, ay + 3, 2, len - 3, far ? P.skinShade : P.skin);
-    }
+  // ── 다리 — 뒤(먼 쪽)부터, 앞뒤로 교차 ──
+  const pose = [
+    { near: 0, far: 0, nearLift: 0, farLift: 0 },
+    { near: -2, far: 2, nearLift: 0, farLift: 1 },
+    { near: 1, far: -1, nearLift: 0, farLift: 0 },
+    { near: 2, far: -2, nearLift: 1, farLift: 0 },
+  ][f];
+  const drawLeg = (hipX, dx, lift, far) => {
+    const p = L.pants;
+    const ftop = FOOT - footH + 1 - lift;
+    G.rect(hipX + dx, 22, 3, ftop - 22, far ? p[2] : p[1], p[3]);
+    G.col(hipX + dx, 22, ftop - 22, far ? p[1] : p[0], p[3]);
+    G.col(hipX + dx + 2, 22, ftop - 22, p[3], p[3]);
+    const fx = hipX + dx - 2;                    // 발끝이 앞(왼쪽)으로
+    G.rect(fx, ftop, 5, footH, far ? L.shoe[2] : L.shoe[1], L.shoe[3]);
+    G.row(fx, ftop, 5, far ? L.shoe[1] : L.shoe[0], L.shoe[3]);
+    G.row(fx, ftop + footH - 1, 5, far ? shadeColor(L.sole, -30) : L.sole, L.shoe[3]);
   };
-  arm(true);
+  drawLeg(9, pose.far, pose.farLift, true);
+  drawLeg(6, pose.near, pose.nearLift, false);
 
-  // 몸통 — 앞(왼쪽)이 밝고 등(오른쪽)이 어둡습니다
-  for (let y = SH; y <= WAIST; y++) {
-    const shrink = y >= 23 ? 1 : 0;
-    px(g, tx0 + shrink, Y(y), tw - shrink, 1, y === WAIST ? P.pantsShade : P.top);
+  // ── 목 ──
+  G.row(7, Y(NECK), 3, sk[1], sk[3]);
+
+  // ── 몸통 (앞이 밝고 등이 어둡습니다) ──
+  const x0 = broad ? 5 : 6, x1 = broad ? 13 : 12;
+  const swing = f === 1 ? -1 : f === 3 ? 1 : 0;
+  G.col(x1 - 1, Y(SH + 2), 5, L.top[2], L.top[3]);          // 등쪽 그늘
+  for (let y = SH; y <= HEM; y++) {
+    const inset = (y === SH || y >= 20) ? 1 : 0;
+    G.row(x0 + inset, Y(y), x1 - x0 + 1 - inset * 2, L.top[1], L.top[3]);
   }
-  px(g, tx0, Y(SH), tw, 1, P.topLight);
-  px(g, tx0, Y(SH + 1), 1, 6, P.topLight);
-  px(g, tx1, Y(SH + 1), 1, 6, P.topDeep);
-  px(g, tx0 + 1, Y(WAIST), 2, 1, '#e8c24a');
-  if (S.broad) {
-    px(g, tx0, Y(21), tw - 1, 1, P.topShade);
-    px(g, tx0 + 1, Y(22), tw - 3, 1, shadeColor(P.top, 10));
-  } else if (look.top === 'turtleneck') {
-    px(g, tx0 + 2, Y(15), tw - 3, 4, P.top);
-    px(g, tx0 + 2, Y(15), tw - 3, 1, P.topLight);
-    px(g, tx0 + 2, Y(18), tw - 3, 1, P.topShade);
-  } else {
-    px(g, tx0 + 1, Y(SH), 2, 1, P.topShade);
+  G.row(x0 + 1, Y(SH), x1 - x0 - 1, L.top[0], L.top[3]);
+  G.col(x0, Y(SH + 1), HEM - SH - 1, L.top[0], L.top[3]);
+  G.col(x1, Y(SH + 1), HEM - SH - 1, L.top[2], L.top[3]);
+  G.row(x0 + 1, Y(HEM), x1 - x0 - 1, L.top[2], L.top[3]);
+  if (L.topKind === 'turtleneck') {
+    G.row(x0 + 1, Y(NECK), x1 - x0 - 1, L.top[1], L.top[3]);
+    G.row(x0 + 2, Y(NECK), x1 - x0 - 3, L.top[0], L.top[3]);
+    G.row(x0 + 1, Y(NECK + 1), x1 - x0 - 1, L.top[2], L.top[3]);
   }
-  if (P.apron) {
-    px(g, tx0, Y(21), tw - 2, 5, P.apron);
-    px(g, tx0, Y(25), tw - 2, 1, shadeColor(P.apron, -28));
+  if (L.apron) {
+    const ap = L.apron;
+    G.rect(x0, Y(18), x1 - x0, 4, ap[1], ap[3]);
+    G.row(x0, Y(18), x1 - x0, ap[0], ap[3]);
+    G.row(x0, Y(HEM), x1 - x0, ap[2], ap[3]);
   }
 
-  arm(false);
-  // 가까운 팔이 몸통과 붙어 보이지 않도록 윤곽 한 줄
-  if (swing === 0) px(g, 10, Y(SH + 2), 1, 6, P.topShade);
+  // ── 가까운 팔 ──
+  const ax = x0 + (swing > 0 ? -1 : swing < 0 ? 1 : 0);
+  const ay = Y(SH + 1) + (swing > 0 ? 1 : 0);
+  const aEnd = Y(HEM - 1) + (swing < 0 ? -1 : 0);
+  const long = L.sleeve === 'long';
+  for (let y = ay; y <= aEnd; y++) {
+    const sleeve = long || y <= ay + 2;
+    G.row(ax, y, 2, sleeve ? (y === ay ? L.top[0] : L.top[1]) : sk[0], sleeve ? L.top[3] : sk[3]);
+    G.set(ax, y, sleeve ? L.top[0] : sk[0], sleeve ? L.top[3] : sk[3]);
+    G.set(ax + 1, y, sleeve ? L.top[2] : sk[1], sleeve ? L.top[3] : sk[3]);
+  }
+  G.col(ax + 2, ay + 1, aEnd - ay - 1, L.top[3], L.top[3]);   // 뒤쪽 경계
 
-  // 머리 — 앞(왼쪽) 얼굴, 뒤(오른쪽) 머리카락
+  // ── 얼굴 (왼쪽을 향함) ──
   const face = [
-    [6, 13, 7], [6, 14, 8], [6, 14, 9], [6, 14, 10], [6, 14, 11],
-    [6, 14, 12], [6, 14, 13], [6, 14, 14], [6, 14, 15], [7, 14, 16], [8, 13, 17],
+    [6, 6, 9], [7, 5, 9], [8, 5, 9], [9, 5, 9], [10, 5, 9], [11, 6, 8],
   ];
-  for (const [x0, x1, y] of face) px(g, x0, Y(y), x1 - x0 + 1, 1, P.skin);
-  px(g, 5, Y(9), 1, 4, P.skin);               // 이마 · 콧대 앞면
-  px(g, 5, Y(12), 1, 1, P.skin);              // 코
-  px(g, 4, Y(12), 1, 1, P.skin);
-  px(g, 4, Y(13), 1, 1, P.skinShade);
-  px(g, 5, Y(13), 1, 1, P.skinShade);
-  px(g, 8, Y(16), 6, 1, P.skinShade);         // 턱 그늘
-  px(g, 11, Y(11), 2, 2, P.skinShade);        // 귀
+  for (const [y, a2, b2] of face) G.row(a2, Y(y), b2 - a2 + 1, sk[0], sk[3]);
+  G.row(6, Y(12), 2, sk[1], sk[3]);             // 턱 그늘
+  G.set(8, Y(11), sk[1], sk[3]);
+  G.set(4, Y(9), sk[0], sk[3]);                 // 콧등
+  G.set(4, Y(10), sk[1], sk[3]);                // 코끝
+  G.col(9, Y(6), 6, sk[2], sk[3]);              // 뒤쪽 볼 그늘
+  G.set(9, Y(8), sk[1], sk[3]);                 // 귀
+  G.set(9, Y(9), sk[1], sk[3]);
 
-  // 눈썹 · 눈
-  px(g, 7, Y(9), 3, 1, P.brow);
-  if (S.girl) {
-    px(g, 7, Y(10), 3, 2, P.eye);
-    px(g, 7, Y(10), 1, 1, '#ffffff');
-    px(g, 8, Y(12), 2, 1, P.skinShade);
+  // 눈 · 입 — 앞머리 바로 아래
+  if (k.bob) {
+    G.set(6, Y(8), '#ffffff', L.eye);
+    G.set(6, Y(9), L.iris, L.eye);
+    G.set(7, Y(8), L.irisDark, L.eye);
+    G.set(7, Y(9), L.irisDark, L.eye);
   } else {
-    px(g, 7, Y(10), 2, 2, P.eye);
-    px(g, 7, Y(10), 1, 1, '#ffffff');
-    px(g, 7, Y(12), 2, 1, P.skinShade);
+    G.set(6, Y(8), '#ffffff', L.eye);
+    G.set(6, Y(9), L.eye, L.eye);
+    G.set(7, Y(9), L.eye, L.eye);
   }
-  // 입
-  px(g, 6, Y(14), 2, 1, P.lips);
-  if (P.blush) px(g, 10, Y(13), 1, 1, P.blush);
+  G.set(5, Y(10), L.lip, sk[3]);
+  G.set(6, Y(10), L.lipShade || L.lip, sk[3]);
+  if (L.blush) G.set(5, Y(11), L.blush, sk[3]);
 
-  if (S.girl) {
-    // 중단발 — 뒤통수 볼륨 + 앞머리
-    const cap = [[9, 15, 1], [7, 16, 2], [6, 17, 3], [6, 17, 4], [5, 17, 5]];
-    for (const [x0, x1, y] of cap) px(g, x0, Y(y), x1 - x0 + 1, 1, P.hair);
-    px(g, 5, Y(6), 9, 1, P.hair);              // 앞머리
-    px(g, 5, Y(7), 4, 1, P.hair);
-    px(g, 9, Y(7), 4, 1, P.hair);              // 이마 위 머리
-    px(g, 12, Y(6), 5, 9, P.hair);             // 뒤통수
-    px(g, 12, Y(14), 5, 2, P.hair);
-    px(g, 11, Y(16), 5, 1, P.hair);
-    px(g, 12, Y(17), 4, 1, P.hairShade);
-    px(g, 8, Y(2), 6, 1, P.hairLight);
-    px(g, 6, Y(3), 3, 1, P.hairLight);
-    px(g, 5, Y(6), 3, 1, P.hairLight);
-    px(g, 14, Y(7), 2, 1, P.hairLight);
-    px(g, 16, Y(10), 1, 4, P.hairShade);
-    px(g, 12, Y(13), 5, 1, P.hairShade);
+  // ── 머리카락 ──
+  G.bands(Y(0), [[5, 12, base]], e);
+  G.bands(Y(1), [[4, 13, base]], e);
+  G.bands(Y(2), [[3, 5, light], [6, 14, base]], e);
+  G.bands(Y(3), [[3, 4, light], [5, 14, base]], e);
+  G.bands(Y(4), [[3, 4, light], [5, 13, base], [14, 14, shade]], e);
+  G.set(5, Y(1), hi, e);
+  G.set(6, Y(1), hi, e);
+  G.col(13, Y(2), 3, shade, e);
+
+  if (k.bob) {
+    // 뒤통수 — 목덜미까지 덮는 중단발
+    for (let y = 5; y <= 9; y++) G.row(10, Y(y), 5, base, e);
+    G.bands(Y(7), [[13, 14, shade]], e);
+    G.bands(Y(8), [[12, 14, shade]], e);
+    G.bands(Y(9), [[10, 14, shade]], e);
+    G.bands(Y(10), [[10, 13, shade]], e);
+    G.bands(Y(11), [[10, 12, shade]], e);
+    G.bands(Y(12), [[11, 12, shade]], e);
+    G.bands(Y(5), [[4, 9, base]], e);                     // 앞머리
+    G.bands(Y(6), [[4, 7, base], [8, 8, base]], e);
+    G.bands(Y(7), [[4, 5, shade], [6, 6, shade]], e);     // 앞머리 끝
+    G.bands(Y(9), [[10, 14, shade]], e);
+    G.set(4, Y(5), hr[0], e);
+    G.set(5, Y(5), hi, e);
   } else {
-    const cap = [[9, 15, 1], [7, 16, 2], [6, 17, 3], [6, 17, 4], [5, 16, 5]];
-    for (const [x0, x1, y] of cap) px(g, x0, Y(y), x1 - x0 + 1, 1, P.hair);
-    px(g, 5, Y(6), 8, 1, P.hair);              // 앞머리
-    px(g, 5, Y(7), 3, 1, P.hair);
-    px(g, 11, Y(6), 6, 6, P.hair);             // 뒤통수
-    px(g, 11, Y(12), 6, 2, P.hairShade);
-    px(g, 5, Y(8), 1, 3, P.hair);              // 구레나룻
-    px(g, 8, Y(2), 5, 1, P.hairLight);
-    px(g, 6, Y(3), 3, 1, P.hairLight);
-    px(g, 14, Y(7), 2, 1, P.hairLight);
-    px(g, 16, Y(9), 1, 3, P.hairShade);
+    // 짧은 머리 — 뒤통수는 귀 아래까지
+    for (let y = 5; y <= 8; y++) G.row(10, Y(y), 5, base, e);
+    G.bands(Y(7), [[13, 14, shade]], e);
+    G.bands(Y(8), [[12, 14, shade]], e);
+    G.bands(Y(9), [[10, 14, shade]], e);
+    G.bands(Y(10), [[11, 13, shade]], e);
+    G.bands(Y(5), [[4, 9, base]], e);                     // 앞머리
+    G.bands(Y(6), [[4, 7, base], [8, 8, base]], e);
+    G.bands(Y(7), [[4, 5, shade]], e);                    // 앞머리 끝
+    G.set(4, Y(5), hr[0], e);
+    G.set(5, Y(5), hi, e);
   }
 
-  if (P.hat) hat(g, P, Y(2), true);
+  if (L.hat) hat(G, L, Y(0));
 }
 
+function hat(G, L, y0) {
+  const h = L.hat;
+  G.row(1, y0 + 3, 16, h[1], h[3]);      // 챙
+  G.row(1, y0 + 4, 16, h[2], h[3]);
+  G.row(5, y0, 8, h[1], h[3]);           // 왕관
+  G.row(4, y0 + 1, 10, h[1], h[3]);
+  G.row(4, y0 + 2, 10, h[2], h[3]);
+  G.row(5, y0, 6, h[0], h[3]);
+  G.row(4, y0 + 1, 4, h[0], h[3]);
+  G.row(9, y0 + 2, 4, h[2], h[3]);
+}
+
+// ── 조립 ───────────────────────────────────────────────
 function drawCharFrame(g, look, dir, f) {
-  const P = pal(look);
-  const S = shapeOf(look);
+  const L = look;
+  const k = lookShape(L);
+  const S = new Sheet();
+  const bob = f === 1 || f === 3 ? -1 : 0;
+  const Y = (y) => y + bob;
+
+  if (dir === 'left') {
+    drawSide(S, L, k, f);
+  } else {
+    const back = dir === 'up';
+    legsFrontBack(S, L, k, f);
+    torsoFrontBack(S, L, k, f, Y, back);
+    armsFrontBack(S, L, k, f, Y);
+    if (back) {
+      faceBack(S, L, k, Y);
+      hairBack(S, L, k, Y);
+    } else {
+      faceFront(S, L, k, Y);
+      hairFront(S, L, k, Y);
+    }
+    if (L.hat) hat(S, L, Y(0));
+  }
+
+  S.outline();
+  g.imageSmoothingEnabled = false;
   g.clearRect(0, 0, CW, CH);
-  if (dir === 'left') drawSideLeft(g, look, P, S, f);
-  else if (dir === 'up') drawFrontBack(g, look, P, S, f, true);
-  else drawFrontBack(g, look, P, S, f, false);
+  g.drawImage(S.toCanvas(), 0, 0);
 }
 
 function mirrorCanvas(src) {
@@ -1130,38 +1187,67 @@ function makeChar(look) {
 }
 
 export const LOOKS = {
-  // 유준 — 검은 머리 · 흰 피부 · 검은 반팔티/슬랙스/운동화 · 든든한 체형
+  // 유준 — 검은 머리 · 흰 피부 · 검은 반팔티/슬랙스/검정 운동화 · 든든한 체형
   yujun: {
-    skin: '#f6d9c0', skinShade: '#ddb193', hair: '#1a1618', hairLight: '#433d48',
-    style: 'short', build: 'broad', lips: '#b3766a', eye: '#241c1c',
-    top: 'tee', topColor: '#2c2c35', topShade: '#16161c', sleeve: 'short',
-    pants: '#212129', shoe: '#151519', sole: '#cfcfd6', foot: 'shoe',
+    build: 'broad', hairStyle: 'short', sleeve: 'short', topKind: 'tee', foot: 'shoe',
+    skin: ['#f8dcc4', '#e7bfa4', '#d2a184', '#b08063'],
+    hair: ['#565064', '#2b2732', '#191621', '#0b0810'],
+    hairShine: '#7a7488',
+    top: ['#4a4a58', '#353541', '#21212a', '#0a0a0f'],
+    pants: ['#2c2c37', '#1c1c24', '#111117', '#050508'],
+    shoe: ['#34343d', '#1a1a20', '#0f0f15', '#030305'],
+    sole: '#d6d6de',
+    eye: '#231a20', brow: '#191621', lip: '#c99184', lipShade: '#b07f74',
   },
   // 지은 — 갈색 중단발 · 흰 피부 · 아이보리 목폴라/베이지 바지/슬리퍼 · 날씬한 체형
   jieun: {
-    skin: '#f6d7bd', skinShade: '#ddab8c', hair: '#6b4a30', hairLight: '#9c7654',
-    style: 'bob', build: 'slim', lips: '#d99a92', lipShade: '#bd7d78', blush: '#eaa79c',
-    top: 'turtleneck', topColor: '#f0e4ca', topShade: '#cbb894', sleeve: 'long',
-    pants: '#cfb488', shoe: '#bfa47c', sole: '#9a825f', foot: 'slipper',
+    build: 'slim', hairStyle: 'bob', sleeve: 'long', topKind: 'turtleneck', foot: 'slipper',
+    skin: ['#fadfc8', '#ecc3a8', '#d8a98c', '#b98a70'],
+    hair: ['#a9754c', '#7a5133', '#523420', '#2a190e'],
+    hairShine: '#d7a878',
+    top: ['#fffdf6', '#f4ecdc', '#dccbab', '#8b7860'],
+    pants: ['#e0c69c', '#c9ac80', '#a98c62', '#75583a'],
+    shoe: ['#b98f5e', '#9c7549', '#7e5c36', '#4e3820'],
+    sole: '#8f7148',
+    eye: '#3a2a33', iris: '#8a5636', irisDark: '#4a2c1e',
+    brow: '#523420', lip: '#d09a92', lipShade: '#bb8079', blush: '#f0aaa2',
   },
   // 마을 주민
   dal: {
-    skin: '#f2c7a2', skinShade: '#d9a077', hair: '#7a3f2a', hairLight: '#a3624a',
-    style: 'bob', build: 'slim', lips: '#c07f6c', lipShade: '#9c6152',
-    top: 'tee', topColor: '#c9694a', topShade: '#a04f36', pants: '#4a3a52',
-    shoe: '#5a4632', apron: '#f2e2c8',
+    build: 'slim', hairStyle: 'bob', sleeve: 'short', topKind: 'tee', foot: 'shoe',
+    skin: ['#f4d0b0', '#e0b08c', '#c9946f', '#a1724f'],
+    hair: ['#d08a56', '#a45f34', '#713c1d', '#3b1f0f'],
+    hairShine: '#f0b47c',
+    top: ['#f2a984', '#dd8462', '#b66245', '#73392a'],
+    pants: ['#7b6a8c', '#5f5274', '#453b58', '#241d32'],
+    shoe: ['#9a7a58', '#7a5c3e', '#5b432c', '#321f11'],
+    sole: '#6a4f36',
+    eye: '#2c2128', brow: '#713c1d', lip: '#c07a6a',
+    apron: ['#fdf5e4', '#f0e2c4', '#d8c6a2', '#9c8862'],
   },
   momo: {
-    skin: '#eec29c', skinShade: '#d6a279', hair: '#33363f', hairLight: '#5d616e',
-    style: 'short', build: 'broad', lips: '#b5786c',
-    top: 'tee', topColor: '#5f86b8', topShade: '#44648e', pants: '#33414f',
-    shoe: '#3d3a36', hat: '#d8b06a',
+    build: 'broad', hairStyle: 'short', sleeve: 'short', topKind: 'tee', foot: 'shoe',
+    skin: ['#f2c9a4', '#dda87f', '#c48d64', '#94603c'],
+    hair: ['#6b7082', '#3d414c', '#292c36', '#121419'],
+    hairShine: '#9aa0b0',
+    top: ['#9fc2e8', '#7099c8', '#4d6f9c', '#2b405c'],
+    pants: ['#5a6b78', '#3f4d58', '#2c3740', '#141b21'],
+    shoe: ['#5a5650', '#3f3c38', '#2c2a26', '#131211'],
+    sole: '#8a857c',
+    eye: '#241c20', brow: '#292c36', lip: '#b5786c',
+    hat: ['#f7e0a8', '#ddb56e', '#b78d4a', '#73552a'],
   },
   bori: {
-    skin: '#e8b98f', skinShade: '#cf9a6e', hair: '#5a3a22', hairLight: '#8a6242',
-    style: 'short', build: 'broad', lips: '#a86a58',
-    top: 'tee', topColor: '#7f9a54', topShade: '#5f783c', pants: '#5a4632',
-    shoe: '#4a3626', apron: '#ded2b0',
+    build: 'broad', hairStyle: 'short', sleeve: 'short', topKind: 'tee', foot: 'shoe',
+    skin: ['#eec09a', '#d5a077', '#b98459', '#8a5c36'],
+    hair: ['#9a7852', '#634229', '#422b18', '#22140a'],
+    hairShine: '#c69c68',
+    top: ['#b6cf8a', '#8aa75f', '#647f42', '#3a4c22'],
+    pants: ['#8a7150', '#634d36', '#472f1e', '#22160d'],
+    shoe: ['#7a5c40', '#4f3a28', '#382818', '#1a1108'],
+    sole: '#6b5136',
+    eye: '#241c20', brow: '#422b18', lip: '#a86a58',
+    apron: ['#f2ead4', '#ded2b0', '#c2b48c', '#8a7d5a'],
   },
 };
 

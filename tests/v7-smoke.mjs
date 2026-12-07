@@ -55,4 +55,4 @@ const health = await (await fetch(BASE + '/health', { cache: 'no-store' })).json
 console.log('health', JSON.stringify(health));
 console.log('errors', errors.length ? errors : 'none');
 await browser.close();
-if (desk.version !== '7.0.0' || desk.charW !== 24 || desk.preview < 200 || !mob.rotateHidden || health.version !== 'v7-pixel') process.exit(1);
+if (desk.version !== '8.0.0' || desk.charW !== 18 || desk.preview < 200 || !mob.rotateHidden || health.version !== 'v8-pixel') process.exit(1);

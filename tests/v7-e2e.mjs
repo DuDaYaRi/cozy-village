@@ -202,7 +202,7 @@ const art = await p1.evaluate(() => {
     walkDiff,
   };
 });
-check('캐릭터 스프라이트 24×36', art.sizes.w === 24 && art.sizes.h === 36, `${art.sizes.w}×${art.sizes.h}`);
+check('캐릭터 스프라이트 18×32', art.sizes.w === 18 && art.sizes.h === 32, `${art.sizes.w}×${art.sizes.h}`);
 check('좌우 스프라이트가 정확한 거울상', art.mirrorOk, art.mirrorOk ? '' : art.mirrorBad);
 check('왼쪽을 볼 땐 얼굴이 왼쪽', art.boyL.l > art.boyL.r * 2 && art.girlL.l > art.girlL.r * 2,
   `유준 ${art.boyL.l}/${art.boyL.r} · 지은 ${art.girlL.l}/${art.girlL.r}`);

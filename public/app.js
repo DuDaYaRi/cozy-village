@@ -1,4 +1,4 @@
-// 포근한 마을 v7 — 24×36 도트 농장 생활 게임 (클라이언트)
+// 포근한 마을 v8 — 18×32 도트 농장 생활 게임 (클라이언트)
 import * as ART from './art.js';
 
 const T = 16;
@@ -676,8 +676,8 @@ const CHAR_W = ART.CHAR_W || 24, CHAR_H = ART.CHAR_H || 36;
 
 function drawShadow(x, y) {
   ctx.fillStyle = 'rgba(0,0,0,0.22)';
-  ctx.fillRect(x - 8, y - 1, 16, 3);
-  ctx.fillRect(x - 5, y + 2, 10, 1);
+  ctx.fillRect(x - 6, y - 1, 12, 3);
+  ctx.fillRect(x - 4, y + 2, 8, 1);
 }
 
 function drawCharSprite(spr, x, y) {
@@ -719,7 +719,7 @@ function drawSwing(t) {
   const base = dirs[p.dir] || 0;
   const ang = base - 1.4 + prog * 2.2;
   const hx = p.x + (p.dir === 'left' ? -9 : p.dir === 'right' ? 9 : 7);
-  const hy = p.y - 17 + (p.dir === 'down' ? 7 : p.dir === 'up' ? -3 : 2);
+  const hy = p.y - 15 + (p.dir === 'down' ? 2 : p.dir === 'up' ? -11 : -1);
   ctx.save();
   ctx.translate(Math.round(hx), Math.round(hy));
   ctx.rotate(ang);

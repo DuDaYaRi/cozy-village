@@ -3,22 +3,20 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content" />
-<meta name="theme-color" content="#f7ecdd" />
-<meta name="color-scheme" content="light" />
+<meta name="theme-color" content="#2f4b2a" />
+<meta name="color-scheme" content="dark" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="mobile-web-app-capable" content="yes" />
-<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="apple-mobile-web-app-title" content="포근한 마을" />
 <meta name="application-name" content="포근한 마을" />
-<meta name="app-version" content="5.0.0" />
+<meta name="app-version" content="6.0.0" />
 <meta name="format-detection" content="telephone=no" />
-<title>포근한 마을</title>
+<title>포근한 마을 · 도트 농장</title>
 <link rel="manifest" href="/manifest.webmanifest" />
 <link rel="apple-touch-icon" href="/icon-180.png" />
-<link rel="icon" href="/assets/i-flower.png" />
 <link rel="stylesheet" href="/styles.css" />
 <script>
-  // 첫 페인트 전에 모바일/데스크톱 레이아웃을 정해 깜빡임을 막습니다.
   document.documentElement.classList.toggle(
     'is-mobile',
     matchMedia('(pointer: coarse)').matches || window.innerWidth < 820
@@ -29,165 +27,115 @@
 <div id="app">
   <canvas id="game"></canvas>
 
-  <!-- ── 인트로 / 입장 화면 ───────────────────────────── -->
+  <!-- ── 입장 화면 ─────────────────────────────────── -->
   <section id="intro" class="intro">
     <div class="intro-card">
-      <div class="intro-art">
-        <img src="/assets/house-blue-1.png" alt="" class="intro-house back" />
-        <img src="/assets/house-orange-1.png" alt="" class="intro-house front" />
+      <div class="logo">
+        <span class="logo-pixel"></span>
+        <h1>포근한 마을</h1>
+        <p class="logo-sub">둘이 함께 가꾸는 도트 농장</p>
       </div>
-      <h1>포근한 마을</h1>
-      <p class="intro-sub">둘이서 한 채씩 집을 받아, 마을을 가꾸는 작은 생활 게임</p>
 
       <div class="tabs" role="tablist">
-        <button class="tab on" data-tab="create" role="tab">새 마을 만들기</button>
-        <button class="tab" data-tab="join" role="tab">초대 코드로 입장</button>
+        <button class="tab on" data-tab="create" role="tab">새 마을</button>
+        <button class="tab" data-tab="join" role="tab">초대 코드</button>
       </div>
 
       <form id="entry-form" autocomplete="off">
         <label class="field" id="code-field" hidden>
           <span>초대 코드</span>
-          <input id="code-input" maxlength="5" placeholder="예: ABCDE" autocapitalize="characters" autocomplete="off" spellcheck="false" />
+          <input id="code-input" maxlength="5" placeholder="ABCDE" autocapitalize="characters" autocomplete="off" spellcheck="false" />
         </label>
         <label class="field">
           <span>마을에서 부를 이름</span>
-          <input id="name-input" maxlength="12" placeholder="예: 유준" required autocomplete="off" />
+          <input id="name-input" maxlength="12" placeholder="유준" value="유준" required autocomplete="off" />
         </label>
 
         <div class="field">
           <span>캐릭터</span>
           <div class="pick-row" id="char-pick">
             <button type="button" class="pick on" data-char="boy">
-              <img src="/assets/boy-front.png" alt="" /><em>소년</em>
+              <canvas class="char-prev" width="48" height="72" data-char="boy"></canvas><em>유준</em>
             </button>
             <button type="button" class="pick" data-char="girl">
-              <img src="/assets/girl-front.png" alt="" /><em>소녀</em>
+              <canvas class="char-prev" width="48" height="72" data-char="girl"></canvas><em>지은</em>
             </button>
-          </div>
-        </div>
-
-        <div class="field">
-          <span>이름표 색</span>
-          <div class="pick-row colors" id="color-pick">
-            <button type="button" class="dot on" data-color="blue" style="--c:#7fa8d9"></button>
-            <button type="button" class="dot" data-color="peach" style="--c:#e8a08a"></button>
-            <button type="button" class="dot" data-color="green" style="--c:#8bb08a"></button>
-            <button type="button" class="dot" data-color="lilac" style="--c:#b19cd0"></button>
           </div>
         </div>
 
         <button class="primary" id="enter-btn" type="submit">마을로 들어가기</button>
-        <p class="hint" id="entry-hint">새 마을을 만들면 초대 코드가 생겨요. 친구에게 코드를 보내면 둘이 함께 살 수 있어요.</p>
+        <p class="hint" id="entry-hint">새 마을을 만들면 초대 코드가 생겨요. 친구와 코드를 나누면 같은 농장을 함께 가꿔요.</p>
       </form>
     </div>
   </section>
 
-  <!-- ── 게임 HUD ─────────────────────────────────────── -->
+  <!-- ── 게임 HUD ──────────────────────────────────── -->
   <div id="hud" hidden>
-    <div class="topbar">
-      <div class="badge" id="village-badge">
-        <b>포근한 마을</b>
-        <button id="code-chip" title="초대 코드 복사">·····</button>
+    <header class="topbar">
+      <div class="clock-pill">
+        <b id="clock-day">1일차</b>
+        <i id="clock-season">봄</i>
+        <em id="clock-time">오전 6:00</em>
       </div>
-      <div class="clock-pill" id="clock-pill" title="마을 공용 시계">
-        <b id="clock-day">1일차</b><span id="clock-season">봄</span><em id="clock-time">오전 06:00</em>
-      </div>
-      <div class="top-actions">
-        <button class="pill coins" id="coins-btn" title="가방 열기"><i>🌼</i><b id="coins">0</b><span>벨</span></button>
-        <button class="icon-btn" id="shop-btn" title="가판대" aria-label="가판대">🛒</button>
-        <button class="icon-btn" id="codex-btn" title="마을 기록 노트" aria-label="마을 기록 노트">📖</button>
+      <div class="top-right">
+        <div class="coins"><span class="coin-dot"></span><b id="coins">0</b><i>G</i></div>
         <button class="icon-btn" id="bag-btn" title="가방" aria-label="가방">🎒</button>
-        <button class="icon-btn" id="help-btn" title="도움말" aria-label="도움말">❓</button>
+        <button class="icon-btn" id="mute-btn" title="소리" aria-label="소리">♪</button>
+        <button class="icon-btn" id="help-btn" title="도움말" aria-label="도움말">?</button>
+        <button class="icon-btn" id="invite-btn" title="초대 코드" aria-label="초대 코드">#</button>
       </div>
+    </header>
+
+    <div class="stamina-wrap">
+      <span class="stamina-label">기력</span>
+      <div class="stamina"><i id="stamina-fill"></i></div>
     </div>
 
-    <div class="scene-chip" id="scene-chip" hidden></div>
-    <div class="scene-chip dream-chip" id="dream-chip" hidden>💫 꿈결 산책 중 · 친구가 잠들면 아침이 와요</div>
     <div class="zone-chip" id="zone-chip" hidden></div>
-
-    <div class="side-buttons">
-      <button class="round" id="decor-btn" hidden>🛋️<em>꾸미기</em></button>
-      <button class="round" id="expand-btn" hidden>🏠<em>증축</em></button>
-      <button class="round" id="farm-build-btn" hidden>🏗️<em>짓기</em></button>
-      <button class="round" id="farm-decor-btn" hidden>🎨<em>꾸미기</em></button>
-      <button class="round" id="exit-house" hidden>🚪<em>나가기</em></button>
-    </div>
-
-    <!-- 채팅: 데스크톱은 상시, 모바일은 💬 버튼으로 접었다 폅니다 -->
-    <button class="chat-fab" id="chat-fab" aria-label="채팅 열기"><span>💬</span></button>
-    <div class="chatbar" id="chatbar">
-      <button class="emoji-toggle" id="emoji-toggle" title="표정" aria-label="표정">😊</button>
-      <input id="chat-input" maxlength="60" placeholder="하고 싶은 말 (Enter)" enterkeyhint="send" autocomplete="off" />
-      <button id="chat-send" class="send" title="보내기">보내기</button>
-      <button id="chat-close" class="chat-close" title="닫기" aria-label="채팅 닫기">✕</button>
-    </div>
-    <div class="emoji-row" id="emoji-row" hidden>
-      <button data-emoji="😊">😊</button><button data-emoji="💛">💛</button>
-      <button data-emoji="🌸">🌸</button><button data-emoji="👋">👋</button>
-      <button data-emoji="🎵">🎵</button><button data-emoji="🍰">🍰</button>
-      <button data-emoji="✨">✨</button><button data-emoji="🌙">🌙</button>
-    </div>
-
-    <div class="mobile-pad" id="mobile-pad" hidden>
-      <!-- 왼쪽 아래 빈 곳을 터치하면 그 지점으로 조이스틱 받침이 따라옵니다 -->
-      <div class="joy-zone" id="joy-zone" aria-hidden="true"></div>
-      <div class="joystick" id="joystick"><div class="stick" id="stick"></div></div>
-      <button class="action-btn" id="action-btn" aria-label="동작"><i>A</i></button>
-    </div>
-
-    <!-- v5: 내 농장 도구 (모바일·PC 모두 1~4 또는 탭) -->
-    <div class="farm-tools" id="farm-toolbar" hidden>
-      <button class="ftool on" data-tool="hand" title="손 (1)"><b>✋</b><em>손</em><i>1</i></button>
-      <button class="ftool" data-tool="hoe" title="괭이 (2)"><b>⛏️</b><em>괭이</em><i>2</i></button>
-      <button class="ftool" data-tool="water" title="물뿌리개 (3)"><b>💧</b><em>물</em><i>3</i></button>
-      <button class="ftool" data-tool="seed" title="씨앗 (4)"><b>🌱</b><em>씨앗</em><i>4</i></button>
-    </div>
-
-    <!-- v5: 농장 건물 짓기 · 소품 꾸미기 -->
-    <div class="farm-buildbar" id="farm-buildbar" hidden>
-      <div class="decor-head">
-        <b id="farm-build-title">짓기</b>
-        <span id="farm-build-tip">놓을 자리를 눌러 주세요</span>
-        <button id="farm-build-cancel" class="mini primary">그만두기</button>
-      </div>
-      <div class="tray" id="farm-build-tray"></div>
-    </div>
-
-    <!-- 꾸미기 모드 -->
-    <div class="decorbar" id="decorbar" hidden>
-      <div class="decor-head">
-        <b>꾸미기</b>
-        <span id="decor-tip">가구를 고르고 방을 눌러 놓아 보세요</span>
-        <button id="decor-done" class="mini primary">완료</button>
-      </div>
-      <div class="tray" id="decor-tray"></div>
-    </div>
-    <!-- 선택한 가구 조작: 모바일에선 크게, 화면 위쪽에 뜹니다 -->
-    <div class="decor-fabs" id="decor-actions" hidden>
-      <button id="rotate-btn" class="dfab"><span>🔄</span><em>회전</em></button>
-      <button id="remove-btn" class="dfab"><span>📦</span><em>회수</em></button>
-      <button id="deselect-btn" class="dfab"><span>✖️</span><em>해제</em></button>
-    </div>
-
-    <!-- 주민 대화 -->
-    <div class="dialogue" id="dialogue" hidden>
-      <div class="portrait"><img id="dlg-portrait" alt="" /></div>
-      <div class="dlg-body">
-        <div class="dlg-name"><b id="dlg-name">달이</b><span id="dlg-hearts" class="hearts"></span></div>
-        <p id="dlg-text"></p>
-        <div class="dlg-choices" id="dlg-choices"></div>
-      </div>
-    </div>
-
     <div class="friends" id="friends"></div>
     <div class="toast" id="toast" hidden></div>
 
-    <!-- 모달 -->
+    <!-- 대화 -->
+    <div class="dialogue" id="dialogue" hidden>
+      <div class="dlg-name"><b id="dlg-name">달이</b><span id="dlg-role">잡화점 주인</span></div>
+      <p id="dlg-text"></p>
+      <button class="dlg-close" id="dlg-close">닫기</button>
+    </div>
+
+    <!-- 출하 · 가방 · 상점 모달 -->
     <div class="modal-wrap" id="modal" hidden>
       <div class="modal" id="modal-body"></div>
     </div>
+
+    <!-- 아침 정산 -->
+    <div class="modal-wrap morning-wrap" id="morning" hidden>
+      <div class="modal morning">
+        <h2 id="morning-title">아침이 밝았어요</h2>
+        <div id="morning-body"></div>
+        <button class="primary" id="morning-ok">좋아요</button>
+      </div>
+    </div>
+
+    <!-- 채팅 -->
+    <button class="chat-fab" id="chat-fab" aria-label="채팅">💬</button>
+    <div class="chatbar" id="chatbar" hidden>
+      <input id="chat-input" maxlength="80" placeholder="하고 싶은 말…" enterkeyhint="send" autocomplete="off" />
+      <button id="chat-send">보내기</button>
+      <button id="chat-close" class="chat-close" aria-label="닫기">✕</button>
+    </div>
+    <div class="chat-log" id="chat-log" hidden></div>
+
+    <!-- 핫바 -->
+    <div class="hotbar" id="hotbar"></div>
+
+    <!-- 모바일 조작 -->
+    <div class="mobile-pad" id="mobile-pad" hidden>
+      <div class="joy-zone" id="joy-zone"></div>
+      <div class="joystick" id="joystick"><div class="stick" id="stick"></div></div>
+      <button class="action-btn" id="action-btn" aria-label="도구 사용"><i>A</i></button>
+    </div>
   </div>
 </div>
-<script src="/app.js" type="module"></script>
+<script type="module" src="/app.js"></script>
 </body>
 </html>

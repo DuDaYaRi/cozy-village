@@ -1,7 +1,8 @@
-// 마을 하나에 붙는 실시간 허브 — Durable Object (WebSocket Hibernation)
-// 마을 공용 시계(06:00~02:00)와 잠자리(하루 마감)를 이 안에서 관리합니다.
-import { CLOCK, seasonLabel } from './game.js';
-import { advanceDay, ensureDay } from './day.js';
+// 포근한 마을 v6 — 마을 하나에 붙는 실시간 허브 (Durable Object)
+// · 접속한 사람이 있을 때만 게임 시계가 흐릅니다.
+// · 침대에서 잠들면 다음 날 아침 06:00 으로 넘어가며 출하 상자를 정산합니다.
+import { CLOCK } from './world.js';
+import { advanceDay, ensureVillage } from './day.js';
 
 export class VillageHub {
   constructor(state, env) {
@@ -30,26 +31,42 @@ export class VillageHub {
     if (this.village) await this.state.storage.put('village', this.village);
   }
 
+  /** 접속자가 없으면 시계를 멈춥니다. */
   async syncClock() {
     const c = await this.loadClock();
-    if (!c.running) return c;
+    const sockets = this.state.getWebSockets().length;
+    if (!sockets) {
+      if (c.running) {
+        c.running = false;
+        await this.persist(true);
+      }
+      return c;
+    }
+    if (!c.running) {
+      c.running = true;
+      c.at = Date.now();
+    }
     const now = Date.now();
     if (now < c.at) c.at = now;
     const mins = Math.floor((now - c.at) / CLOCK.msPerMinute);
     if (mins > 0) {
+      const before = c.minute;
       c.minute += mins;
       c.at += mins * CLOCK.msPerMinute;
+      const bandBefore = Math.floor(before / 60);
+      const bandAfter = Math.floor(c.minute / 60);
+      if (bandAfter !== bandBefore) this.broadcast({ t: 'hour', minute: c.minute });
     }
-    while (c.minute >= CLOCK.dayEnd && this.village) {
-      const overflow = c.minute - CLOCK.dayEnd;
-      if (this.dayBusy) break;
+    if (c.minute >= CLOCK.dayEnd && !this.dayBusy) {
       this.dayBusy = true;
       try {
-        const res = await advanceDay(this.env, this.village, c.day);
-        c.day = res.day || c.day + 1;
-        c.minute = CLOCK.dayStart + overflow;
-        c.at = now;
-        this.broadcast({ t: 'day', day: c.day, season: seasonLabel(c.day), reason: 'clock' });
+        const res = await advanceDay(this.env, this.village, c.day, { passOut: true });
+        if (res.ok) {
+          c.day = res.day;
+          c.minute = CLOCK.dayStart;
+          c.at = now;
+          this.broadcast({ t: 'day', day: c.day, reason: 'clock' });
+        }
       } finally {
         this.dayBusy = false;
       }
@@ -62,23 +79,29 @@ export class VillageHub {
     const c = this.clock || { day: 1, minute: CLOCK.dayStart, at: Date.now(), running: false };
     return {
       day: c.day,
-      minuteAt: c.minute,
+      minute: c.minute,
       at: c.at,
       running: c.running,
-      season: seasonLabel(c.day),
       now: Date.now(),
-      sleepFrom: CLOCK.sleepFrom,
-      dayEnd: CLOCK.dayEnd,
       dayStart: CLOCK.dayStart,
+      dayEnd: CLOCK.dayEnd,
       msPerMinute: CLOCK.msPerMinute,
+      sleepFrom: CLOCK.sleepFrom,
     };
   }
 
   async fetch(request) {
     const url = new URL(request.url);
     const path = url.pathname;
+    const askedVillage = url.searchParams.get('v');
+    if (askedVillage && !this.village) {
+      this.village = askedVillage;
+      const v = await ensureVillage(this.env, askedVillage);
+      const c = await this.loadClock();
+      if (c.day !== v.day) { c.day = v.day; c.minute = CLOCK.dayStart; c.at = Date.now(); }
+      await this.persist(true);
+    }
 
-    // ── 내부 HTTP: 시계 조회 / 잠자기 / 테스트용 시계 조정 ──
     if (path.endsWith('/clock')) {
       await this.loadClock();
       await this.syncClock();
@@ -92,31 +115,46 @@ export class VillageHub {
       const c = await this.loadClock();
       const minute = Number(url.searchParams.get('m'));
       const day = Number(url.searchParams.get('d'));
-      if (Number.isFinite(minute)) c.minute = Math.max(0, Math.min(1560, Math.round(minute)));
+      if (Number.isFinite(minute)) c.minute = Math.max(0, Math.min(CLOCK.dayEnd - 1, Math.round(minute)));
       if (Number.isFinite(day) && day > 0) c.day = Math.round(day);
       c.at = Date.now();
       await this.persist(true);
       return this.json(this.publicClock());
     }
+    if (path.endsWith('/endday') && request.method === 'POST') {
+      const c = await this.loadClock();
+      const res = await advanceDay(this.env, this.village, c.day);
+      if (res.ok) {
+        c.day = res.day;
+        c.minute = CLOCK.dayStart;
+        c.at = Date.now();
+        await this.persist(true);
+        this.broadcast({ t: 'day', day: c.day, reason: 'test' });
+      }
+      return this.json({ ...res, clock: this.publicClock() });
+    }
 
     if (request.headers.get('Upgrade') !== 'websocket') {
       return new Response('websocket only', { status: 426 });
     }
+
     const id = url.searchParams.get('p') || '';
-    const name = url.searchParams.get('n') || '';
-    const character = url.searchParams.get('ch') === 'girl' ? 'girl' : 'boy';
-    const color = url.searchParams.get('co') || 'blue';
     const village = url.searchParams.get('v') || this.village || '';
+    const name = decodeURIComponent(url.searchParams.get('n') || '');
+    const character = url.searchParams.get('ch') === 'girl' ? 'girl' : 'boy';
+    const shirt = url.searchParams.get('sh') || 'blue';
+    const slot = Number(url.searchParams.get('s') || 0);
     if (village) {
       this.village = village;
-      const d = await ensureDay(this.env, village);
+      const v = await ensureVillage(this.env, village);
       const c = await this.loadClock();
-      if (c.day !== d.day) {
-        c.day = d.day;
+      if (c.day !== v.day) {
+        c.day = v.day;
         c.minute = CLOCK.dayStart;
         c.at = Date.now();
       }
       c.running = true;
+      c.at = Date.now();
       await this.persist(true);
     }
 
@@ -125,7 +163,10 @@ export class VillageHub {
     const server = pair[1];
 
     this.state.acceptWebSocket(server);
-    server.serializeAttachment({ id, name, character, color, scene: 'village', x: 900, y: 640, dir: 'down', moving: false });
+    server.serializeAttachment({
+      id, name, character, shirt, slot,
+      x: slot === 1 ? 232 : 120, y: 156, dir: 'down', moving: false, scene: 'world', tool: 'hoe', swing: 0,
+    });
 
     const peers = [];
     for (const ws of this.state.getWebSockets()) {
@@ -135,7 +176,7 @@ export class VillageHub {
     }
     await this.syncClock();
     server.send(JSON.stringify({ t: 'welcome', you: id, peers, clock: this.publicClock() }));
-    this.broadcast({ t: 'join', player: { id, name, character, color, scene: 'village', x: 900, y: 640, dir: 'down' } }, server);
+    this.broadcast({ t: 'join', player: { id, name, character, shirt, slot, scene: 'world', x: 120, y: 156, dir: 'down' } }, server);
 
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -151,11 +192,7 @@ export class VillageHub {
     const text = JSON.stringify(msg);
     for (const ws of this.state.getWebSockets()) {
       if (ws === except) continue;
-      try {
-        ws.send(text);
-      } catch {
-        // 닫힌 소켓은 무시
-      }
+      try { ws.send(text); } catch { /* 닫힌 소켓 */ }
     }
   }
 
@@ -172,13 +209,14 @@ export class VillageHub {
   async sleep(player) {
     const c = await this.syncClock();
     if (!player) return { ok: false, error: 'auth' };
+    if (!this.village) return { ok: false, error: 'village' };
     const day = c.day;
     await this.env.DB.prepare(
       'INSERT INTO sleeps (village, day, player, ts) VALUES (?,?,?,?) ON CONFLICT(village,day,player) DO UPDATE SET ts = excluded.ts'
     ).bind(this.village, day, player, Date.now()).run();
 
-    const players = await this.env.DB.prepare('SELECT id FROM players WHERE village = ?').bind(this.village).all();
-    const others = players.results.map((r) => r.id).filter((id) => id !== player);
+    const players = await this.env.DB.prepare('SELECT id, slot FROM players WHERE village = ?').bind(this.village).all();
+    const others = players.results.filter((r) => r.id !== player).map((r) => r.id);
     const online = new Set();
     for (const ws of this.state.getWebSockets()) {
       const a = ws.deserializeAttachment();
@@ -189,19 +227,19 @@ export class VillageHub {
 
     if (waiting) {
       this.broadcast({ t: 'slept', from: player, day, mode: 'dream' }, null);
-      return { ok: true, mode: 'dream', day, season: seasonLabel(day) };
+      return { ok: true, mode: 'dream', day };
     }
 
     const res = await advanceDay(this.env, this.village, day);
-    const nextDay = res.day || day + 1;
+    if (!res.ok) return { ok: false, error: 'day_busy', day };
     const cl = await this.loadClock();
-    cl.day = nextDay;
+    cl.day = res.day;
     cl.minute = CLOCK.dayStart;
     cl.at = Date.now();
-    cl.running = true;
+    cl.running = this.state.getWebSockets().length > 0;
     await this.persist(true);
-    this.broadcast({ t: 'day', day: nextDay, season: seasonLabel(nextDay), reason: 'sleep' });
-    return { ok: true, mode: 'morning', day: nextDay, season: seasonLabel(nextDay) };
+    this.broadcast({ t: 'day', day: res.day, reason: 'sleep' });
+    return { ok: true, mode: 'morning', day: res.day, from: res.from };
   }
 
   async webSocketMessage(ws, raw) {
@@ -220,54 +258,40 @@ export class VillageHub {
         ...me,
         x: Math.round(Number(msg.x) || 0),
         y: Math.round(Number(msg.y) || 0),
-        scene: String(msg.scene || 'village').slice(0, 24),
+        scene: String(msg.scene || 'world').slice(0, 16),
         dir: ['up', 'down', 'left', 'right'].includes(msg.dir) ? msg.dir : 'down',
         moving: !!msg.moving,
-        house: msg.house || null,
+        tool: String(msg.tool || 'hoe').slice(0, 10),
+        swing: Math.max(0, Math.min(9, Number(msg.swing) || 0)),
       };
       ws.serializeAttachment(a);
       this.broadcast({ t: 'pos', p: a }, ws);
     } else if (msg.t === 'chat') {
-      const text = String(msg.text || '').trim().slice(0, 60);
+      const text = String(msg.text || '').trim().slice(0, 80);
       if (!text) return;
-      this.broadcast({ t: 'chat', from: me.id, name: me.name, text, scene: me.scene }, ws);
-    } else if (msg.t === 'emoji') {
-      const k = String(msg.k || '').slice(0, 8);
-      if (!k) return;
-      this.broadcast({ t: 'emoji', from: me.id, name: me.name, k, scene: me.scene }, ws);
+      this.broadcast({ t: 'chat', from: me.id, name: me.name, text }, ws);
+    } else if (msg.t === 'wave') {
+      this.broadcast({ t: 'wave', from: me.id, name: me.name }, ws);
     } else if (msg.t === 'state') {
       this.broadcast({ t: 'state', from: me.id }, ws);
     } else if (msg.t === 'clock') {
       await this.syncClock();
-      try {
-        ws.send(JSON.stringify({ t: 'clock', clock: this.publicClock() }));
-      } catch {
-        // 닫힌 소켓
-      }
+      try { ws.send(JSON.stringify({ t: 'clock', clock: this.publicClock() })); } catch { /* noop */ }
     } else if (msg.t === 'sleep') {
       const res = await this.sleep(me.id);
-      try {
-        ws.send(JSON.stringify({ t: 'slept', ...res }));
-      } catch {
-        // 닫힌 소켓
-      }
+      try { ws.send(JSON.stringify({ t: 'slept', ...res })); } catch { /* noop */ }
     } else if (msg.t === 'ping') {
       await this.syncClock();
-      ws.send(JSON.stringify({ t: 'pong', now: Date.now(), clock: this.publicClock() }));
+      try { ws.send(JSON.stringify({ t: 'pong', now: Date.now(), clock: this.publicClock() })); } catch { /* noop */ }
     }
   }
 
   async webSocketClose(ws) {
     const me = this.peerOf(ws);
     this.broadcast({ t: 'leave', id: me.id });
-    try {
-      ws.close(1000, 'bye');
-    } catch {
-      // 이미 닫힘
-    }
+    try { ws.close(1000, 'bye'); } catch { /* 이미 닫힘 */ }
     if (this.state.getWebSockets().length === 0) {
       await this.loadClock();
-      await this.syncClock();
       this.clock.running = false;
       await this.persist(true);
     }

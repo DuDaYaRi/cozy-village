@@ -208,11 +208,24 @@ img { -webkit-touch-callout: none; user-select: none; }
 #hud > .topbar { pointer-events: none; }
 #hud > .friends { pointer-events: none; }
 .joystick {
-  position: absolute; left: calc(20px + var(--safe-l)); bottom: max(24px, calc(var(--safe-b) + 18px));
+  /* v4: 화면 모서리에서 안쪽·위로 옮겨 좌/하로 밀어도 손가락이 화면 밖으로 나가지 않게 합니다. */
+  position: absolute;
+  left: max(28px, calc(var(--safe-l) + 24px));
+  bottom: max(92px, calc(var(--safe-b) + 84px));
   width: 118px; height: 118px; border-radius: 50%;
   background: rgba(255,251,244,.5); border: 2px solid rgba(255,255,255,.85);
   box-shadow: 0 6px 18px rgba(90,70,50,.14); pointer-events: auto;
   touch-action: none;
+  transition: left .16s ease, top .16s ease, bottom .16s ease, opacity .16s ease;
+}
+.joystick.dragging { transition: none; }
+.joystick.floating { background: rgba(255,251,244,.62); }
+
+/* 왼쪽 아래 빈 곳을 터치하면 그 지점을 축으로 조이스틱이 반응합니다. */
+.joy-zone {
+  position: absolute; left: 0; bottom: 0;
+  width: min(46vw, 190px); height: min(40vh, 320px);
+  pointer-events: auto; touch-action: none;
 }
 .stick {
   position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px;
@@ -475,7 +488,11 @@ html.is-mobile .emoji-row {
 }
 html.is-mobile .emoji-row button { width: 40px; height: 44px; font-size: 22px; }
 
-html.is-mobile .joystick { left: calc(16px + var(--safe-l)); bottom: calc(16px + var(--safe-b)); width: 116px; height: 116px; }
+html.is-mobile .joystick {
+  left: max(28px, calc(var(--safe-l) + 24px));
+  bottom: max(92px, calc(var(--safe-b) + 84px));
+  width: 116px; height: 116px;
+}
 html.is-mobile .stick { width: 52px; height: 52px; margin: -26px 0 0 -26px; }
 html.is-mobile .action-btn {
   right: calc(16px + var(--safe-r)); bottom: calc(20px + var(--safe-b));

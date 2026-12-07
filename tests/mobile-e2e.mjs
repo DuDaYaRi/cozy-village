@@ -107,7 +107,7 @@ try {
   check('모바일 모드로 인식하고 모바일 레이아웃을 쓴다', base.mobile && /is-mobile/.test(base.cls), base.cls);
   check('평소엔 채팅 입력창이 접혀 있고 💬 버튼만 보인다', base.chatBar === 'none' && base.fab === 'grid', `bar=${base.chatBar}, fab=${base.fab}`);
   check('조이스틱과 A 버튼이 보인다', base.pad);
-  check('모바일 카메라 줌이 세로 화면에 맞게 넓다', base.zoom >= 0.44 && base.zoom <= 0.5, String(base.zoom.toFixed(3)));
+  check('모바일 카메라 줌이 캐릭터가 큼직한 근접 배율(0.8~0.95)이다', base.zoom >= 0.8 && base.zoom <= 0.95, String(base.zoom.toFixed(3)));
 
   const inputs = await mp.evaluate(() => [...document.querySelectorAll('input, textarea')].map((el) => ({
     id: el.id, size: parseFloat(getComputedStyle(el).fontSize),
@@ -176,17 +176,19 @@ try {
   check('✕로 채팅을 접을 수 있다', await mp.evaluate(() => !window.__cozy.G.chatOpen && getComputedStyle(document.querySelector('.chatbar')).display === 'none'));
 
   // ── 탭 이동 ──
-  const target = await worldToScreen(mp, 760, 640);
+  // v4 카메라가 가까워져 화면 안에 들어오는 가까운 땅을 찍습니다.
+  const tapWorld = { x: 560, y: 700 };
+  const target = await worldToScreen(mp, tapWorld.x, tapWorld.y);
   const p0 = await mp.evaluate(() => ({ ...window.__cozy.G.pos }));
   await mp.touchscreen.tap(target.x, target.y);
   await sleep(1100);
   const p1 = await mp.evaluate(() => ({ ...window.__cozy.G.pos }));
   const movedDist = Math.hypot(p1.x - p0.x, p1.y - p0.y);
-  const closer = Math.hypot(p1.x - 760, p1.y - 640) < Math.hypot(p0.x - 760, p0.y - 640);
+  const closer = Math.hypot(p1.x - tapWorld.x, p1.y - tapWorld.y) < Math.hypot(p0.x - tapWorld.x, p0.y - tapWorld.y);
   check('땅을 한 번 탭하면 그쪽으로 걸어간다', movedDist > 25 && closer, `${Math.round(p0.x)},${Math.round(p0.y)} → ${Math.round(p1.x)},${Math.round(p1.y)}`);
 
   // 조이스틱을 잡으면 탭 이동을 양보
-  await mp.touchscreen.tap((await worldToScreen(mp, 1100, 900)).x, (await worldToScreen(mp, 1100, 900)).y);
+  await mp.touchscreen.tap((await worldToScreen(mp, 620, 700)).x, (await worldToScreen(mp, 620, 700)).y);
   await sleep(120);
   const jb = await mp.locator('#joystick').boundingBox();
   await mp.touchscreen.tap(jb.x + jb.width / 2, jb.y + jb.height / 2);
@@ -415,7 +417,7 @@ try {
   check('가로 화면에서도 조이스틱·A·채팅 버튼이 화면 안에 있다',
     land.joyTop >= 0 && land.joyRight >= 0 && land.actRight >= 0 && land.actBottom >= 0 && land.fab === 'grid' && land.scrollW <= 0,
     JSON.stringify(land));
-  check('가로 화면 카메라 줌이 과하게 확대되지 않는다', land.zoom > 0.4 && land.zoom <= 0.8, String(land.zoom));
+  check('가로 화면 카메라 줌도 근접 배율(0.8~0.95)을 지킨다', land.zoom >= 0.8 && land.zoom <= 0.95, String(land.zoom));
   await lp.screenshot({ path: `${OUT}/11-가로-화면.png` });
   await L.ctx.close();
 
@@ -443,7 +445,7 @@ try {
     chatW: Math.round(document.querySelector('.chatbar').getBoundingClientRect().width),
   }));
   check('데스크톱은 기존 레이아웃(하단 상시 채팅창)을 그대로 쓴다', !desk.mobile && desk.chatBar === 'flex' && desk.fab === 'none' && desk.pad, JSON.stringify(desk));
-  check('데스크톱 카메라 줌은 기존 규칙(폭/1280)', Math.abs(desk.zoom - 1.0) < 0.001, String(desk.zoom));
+  check('데스크톱 카메라 줌이 근접 배율(폭/780, 1.5~2.2)이다', desk.zoom >= 1.5 && desk.zoom <= 2.2 && Math.abs(desk.zoom - 1280 / 780) < 0.01, String(desk.zoom));
   await dp.screenshot({ path: `${OUT}/8-데스크톱-마을.png` });
 
   // 키보드 이동

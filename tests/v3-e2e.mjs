@@ -162,7 +162,14 @@ try {
   check('주운 것이 도감에 기록된다', stA.discovered.includes(forest.item), forest.item);
   await A.page.screenshot({ path: `${OUT}/5-forest.png` });
 
-  const nightSpawn = stA.spawns.find((s) => s.bands.includes('lateNight') && s.zone === 'hill');
+  // 오늘의 채집 배치는 무작위라, 꽃언덕 늦은 밤 자리가 나올 때까지 며칠 넘겨 확인합니다.
+  let nightSpawn = stA.spawns.find((s) => s.bands.includes('lateNight') && s.zone === 'hill');
+  for (let i = 0; i < 6 && !nightSpawn; i++) {
+    await A.page.evaluate(async () => { await window.__cozy.action('endday'); });
+    await sleep(700);
+    stA = await st(A.page);
+    nightSpawn = stA.spawns.find((s) => s.bands.includes('lateNight') && s.zone === 'hill');
+  }
   check('동쪽 꽃언덕에는 늦은 밤에만 나는 것이 있다', !!nightSpawn, nightSpawn ? nightSpawn.item : '');
   if (nightSpawn) {
     await setClock(A.page, 1500);

@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="apple-mobile-web-app-title" content="포근한 마을" />
 <meta name="application-name" content="포근한 마을" />
-<meta name="app-version" content="3.0.0" />
+<meta name="app-version" content="4.0.0" />
 <meta name="format-detection" content="telephone=no" />
 <title>포근한 마을</title>
 <link rel="manifest" href="/manifest.webmanifest" />
@@ -127,6 +127,8 @@
     </div>
 
     <div class="mobile-pad" id="mobile-pad" hidden>
+      <!-- 왼쪽 아래 빈 곳을 터치하면 그 지점으로 조이스틱 받침이 따라옵니다 -->
+      <div class="joy-zone" id="joy-zone" aria-hidden="true"></div>
       <div class="joystick" id="joystick"><div class="stick" id="stick"></div></div>
       <button class="action-btn" id="action-btn" aria-label="동작"><i>A</i></button>
     </div>

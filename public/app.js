@@ -2825,39 +2825,45 @@ function computeInteract() {
     const F = farmData(owner);
     const mine = owner === S.me.id;
     const farmHouse = S.houses.find((h) => h.owner === owner);
-    // 닭 — 쓰다듬기 → 밥 주기 순서로 A 버튼이 바뀝니다.
+    // 닭과 달걀 — 지금 발밑에서 더 가까운 쪽을 먼저 집습니다.
+    let animalNear = null;
     for (const a of F.animals) {
       const st = farmAnimalState(a);
       const d = Math.hypot(G.pos.x - st.x, G.pos.y - st.y);
-      if (d < 76) {
-        let label = '쓰다듬기';
-        let icon = '🤚';
-        if (a.petted) {
-          if (!a.fed) { label = '닭 모이 주기'; icon = '🌾'; }
-          else { label = '오늘은 다 돌봤어요'; icon = '💛'; }
-        }
-        G.interact = {
-          kind: 'animal', id: a.id, x: st.x, y: st.y - 46,
-          label: `${a.name} ${label}${hint}`,
-          act: { icon, label },
-        };
-        syncActionBtn();
-        return;
-      }
+      if (d < 76 && (!animalNear || d < animalNear.d)) animalNear = { a, st, d };
     }
-    // 달걀
+    let eggNear = null;
     for (const a of F.animals) {
       if (!a.egg) continue;
-      if (Math.hypot(G.pos.x - a.egg.x, G.pos.y - a.egg.y) < 60) {
-        const golden = a.egg.item === 'p-golden-egg';
-        G.interact = {
-          kind: 'egg', id: a.id, x: a.egg.x, y: a.egg.y - 16,
-          label: `${golden ? '황금 달걀' : '달걀'} 줍기${hint}`,
-          act: { icon: golden ? '🥚' : '🥚', label: '줍기' },
-        };
-        syncActionBtn();
-        return;
+      const d = Math.hypot(G.pos.x - a.egg.x, G.pos.y - a.egg.y);
+      if (d < 66 && (!eggNear || d < eggNear.d)) eggNear = { a, d };
+    }
+    if (eggNear && (!animalNear || eggNear.d <= animalNear.d + 8)) {
+      const a = eggNear.a;
+      const golden = a.egg.item === 'p-golden-egg';
+      G.interact = {
+        kind: 'egg', id: a.id, x: a.egg.x, y: a.egg.y - 20,
+        label: `${golden ? '황금 달걀' : '달걀'} 줍기${hint}`,
+        act: { icon: golden ? '🥚' : '🥚', label: '줍기' },
+      };
+      syncActionBtn();
+      return;
+    }
+    if (animalNear) {
+      const { a, st } = animalNear;
+      let label = '쓰다듬기';
+      let icon = '🤚';
+      if (a.petted) {
+        if (!a.fed) { label = '닭 모이 주기'; icon = '🌾'; }
+        else { label = '오늘은 다 돌봤어요'; icon = '💛'; }
       }
+      G.interact = {
+        kind: 'animal', id: a.id, x: st.x, y: st.y - 46,
+        label: `${a.name} ${label}${hint}`,
+        act: { icon, label },
+      };
+      syncActionBtn();
+      return;
     }
     // 마당 문 → 마을
     if (Math.hypot(G.pos.x - FARM_SPOTS.gate.x, G.pos.y - FARM_SPOTS.gate.y) < 96) {

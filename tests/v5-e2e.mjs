@@ -220,6 +220,13 @@ try {
   await api(pa, 'buy', { item: 'feed' });
   await pa.evaluate(() => window.__cozy.refresh());
   await sleep(500);
+  // 닭은 마당을 거닐기 때문에, 먹이를 주기 전에 지금 서 있는 자리로 다시 다가갑니다.
+  const henNow = await pa.evaluate((id) => {
+    const st = window.__cozy.animals[id];
+    return st ? { x: st.x, y: st.y } : null;
+  }, hen.id);
+  if (henNow) await teleport(pa, henNow.x, henNow.y + 28);
+  await sleep(400);
   await pa.keyboard.press('e');
   await sleep(900);
   farm = await farmOf(pa, myId);

@@ -3,7 +3,7 @@
 import { chromium } from '/workspace/downloads/kim-eundong-cf/node_modules/playwright/index.mjs';
 
 const BASE = process.env.BASE || 'http://127.0.0.1:8787';
-const SHOT = process.env.SHOT || '/workspace/downloads/cozy-village-v5';
+const SHOT = process.env.SHOT || '/workspace/downloads/cozy-village-v5/test-shots';
 const results = [];
 function check(name, ok, extra = '') {
   results.push({ name, ok, extra });

@@ -12,6 +12,16 @@ let S = null;              // 서버 상태
 let PLOT_MAP = new Map();
 let session = null;        // { v, p, t }
 const IS_MOBILE = matchMedia('(pointer: coarse)').matches || window.innerWidth < 820;
+const PORTRAIT_MQ = matchMedia('(orientation: portrait)');
+let rotateDismissed = false;
+
+// 세로로 열면 가로로 돌리라는 안내를 띄웁니다 (급하면 '세로로 계속'으로 넘길 수 있어요)
+function updateOrientationHint() {
+  const el = document.getElementById('rotate-hint');
+  if (!el) return;
+  const need = IS_MOBILE && PORTRAIT_MQ.matches && !rotateDismissed;
+  el.hidden = !need;
+}
 let zoom = 3;
 let VW = window.innerWidth, VH = window.innerHeight, DPR = Math.min(2, window.devicePixelRatio || 1);
 const MQ = matchMedia('(pointer: coarse)');
@@ -448,7 +458,8 @@ function movePlayer(dt) {
     }
     p.moving = moved;
     if (moved) {
-      p.anim += dt * (speed / 13);
+      // 한 걸음 주기를 약 0.5초로 — 4프레임이 눈에 보이게 흐릅니다
+      p.anim += dt * ((keys.has('shift') ? 92 : 66) / 8.4);
       const now = performance.now();
       if (now - G.lastStepAt > 380) { G.lastStepAt = now; sfx('step'); }
       if (Math.random() < dt * 2) spawnDust(p.x, p.y + 1);
@@ -483,7 +494,7 @@ function setCamera(dt) {
   const p = G.player;
   const viewW = VW / zoom, viewH = VH / zoom;
   const mapW = sceneW() * T, mapH = sceneH() * T;
-  let tx = p.x - viewW / 2, ty = p.y - 14 - viewH / 2;
+  let tx = p.x - viewW / 2, ty = p.y - 20 - viewH / 2;
   tx = clamp(tx, 0, Math.max(0, mapW - viewW));
   ty = clamp(ty, 0, Math.max(0, mapH - viewH));
   if (!G.cam.init) { G.cam.x = tx; G.cam.y = ty; G.cam.init = true; }
@@ -627,13 +638,13 @@ function drawObjects() {
   }
   // 캐릭터도 같은 목록에 넣고 y로 정렬
   const p = G.player;
-  drawList.push({ char: true, x: p.x - 8, y: p.y - 24, sort: p.y, who: 'me' });
+  drawList.push({ char: true, x: p.x - CHAR_W / 2, y: p.y - CHAR_H, sort: p.y, who: 'me' });
   for (const peer of G.peers.values()) {
     if (peer.scene !== G.scene) continue;
-    drawList.push({ char: true, x: peer.rx - 8, y: peer.ry - 24, sort: peer.ry, who: 'peer', peer });
+    drawList.push({ char: true, x: peer.rx - CHAR_W / 2, y: peer.ry - CHAR_H, sort: peer.ry, who: 'peer', peer });
   }
   if (G.scene === 'world') {
-    for (const n of G.npcs) drawList.push({ char: true, x: n.x - 8, y: n.y - 24, sort: n.y, who: 'npc', npc: n });
+    for (const n of G.npcs) drawList.push({ char: true, x: n.x - CHAR_W / 2, y: n.y - CHAR_H, sort: n.y, who: 'npc', npc: n });
   }
   drawList.sort((a, b) => a.sort - b.sort);
   for (const d of drawList) {
@@ -658,13 +669,19 @@ let now = 0;
 
 function charFrame(anim, moving) {
   if (!moving) return 0;
-  return [0, 1, 2, 3][Math.floor(anim * 1.12) % 4];
+  return Math.floor(anim) % 4;
 }
+
+const CHAR_W = ART.CHAR_W || 24, CHAR_H = ART.CHAR_H || 36;
 
 function drawShadow(x, y) {
   ctx.fillStyle = 'rgba(0,0,0,0.22)';
-  ctx.fillRect(x - 6, y - 1, 12, 3);
-  ctx.fillRect(x - 4, y + 2, 8, 1);
+  ctx.fillRect(x - 8, y - 1, 16, 3);
+  ctx.fillRect(x - 5, y + 2, 10, 1);
+}
+
+function drawCharSprite(spr, x, y) {
+  ctx.drawImage(spr, Math.round(x - CHAR_W / 2), Math.round(y - CHAR_H));
 }
 
 function drawMe(t) {
@@ -673,7 +690,7 @@ function drawMe(t) {
   const f = charFrame(p.anim, p.moving);
   drawShadow(p.x, p.y);
   const spr = set[p.dir][f];
-  ctx.drawImage(spr, Math.round(p.x - 8), Math.round(p.y - 24));
+  drawCharSprite(spr, p.x, p.y);
   drawSwing(t);
 }
 
@@ -683,14 +700,14 @@ function drawPeer(peer, t) {
   peer.rx = lerp(peer.rx, peer.x, 0.25);
   peer.ry = lerp(peer.ry, peer.y, 0.25);
   drawShadow(peer.rx, peer.ry);
-  ctx.drawImage(set[peer.dir] ? set[peer.dir][f] : set.down[0], Math.round(peer.rx - 8), Math.round(peer.ry - 24));
+  drawCharSprite(set[peer.dir] ? set[peer.dir][f] : set.down[0], peer.rx, peer.ry);
 }
 
 function drawNpc(n, t) {
   const set = CHARS[n.id] || CHARS.dal;
   const f = charFrame(n.anim, n.moving);
   drawShadow(n.x, n.y);
-  ctx.drawImage(set[n.dir][f], Math.round(n.x - 8), Math.round(n.y - 24));
+  drawCharSprite(set[n.dir][f], n.x, n.y);
 }
 
 function drawSwing(t) {
@@ -702,7 +719,7 @@ function drawSwing(t) {
   const base = dirs[p.dir] || 0;
   const ang = base - 1.4 + prog * 2.2;
   const hx = p.x + (p.dir === 'left' ? -9 : p.dir === 'right' ? 9 : 7);
-  const hy = p.y - 12 + (p.dir === 'down' ? 6 : p.dir === 'up' ? -4 : 2);
+  const hy = p.y - 17 + (p.dir === 'down' ? 7 : p.dir === 'up' ? -3 : 2);
   ctx.save();
   ctx.translate(Math.round(hx), Math.round(hy));
   ctx.rotate(ang);
@@ -1227,7 +1244,13 @@ function buildHotbar() {
 
 function renderHUD() {
   if (!S) return;
-  for (const b of document.querySelectorAll('#hotbar .slot')) b.classList.toggle('on', b.dataset.tool === G.tool);
+  for (const b of document.querySelectorAll('#hotbar .slot')) {
+    const on = b.dataset.tool === G.tool;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+  const toolChip = $('#tool-chip');
+  if (toolChip) toolChip.innerHTML = `<b>${(TOOL_META[G.tool] || {}).name || ''}</b>`;
   // 씨앗 개수 표시
   const seedSlot = document.querySelector('#hotbar .slot[data-tool="seeds"]');
   if (seedSlot) {
@@ -1292,7 +1315,7 @@ function updateLabels() {
   for (const n of G.npcs) {
     if (G.scene !== 'world') continue;
     if (n.bubble && tNow < n.bubbleAt) {
-      want.push({ id: 'd' + n.id, text: n.bubble, x: n.x, y: n.y - 26, bubble: true, dur: (n.bubbleAt - tNow) });
+      want.push({ id: 'd' + n.id, text: n.bubble, x: n.x, y: n.y - 38, bubble: true, dur: (n.bubbleAt - tNow) });
     } else if (Math.hypot(n.x - G.player.x, n.y - G.player.y) < 74) {
       want.push({ id: 'n' + n.id, text: n.name, x: n.x, y: n.y });
     }
@@ -1312,7 +1335,7 @@ function updateLabels() {
     el.classList.toggle('bubble', !!w.bubble);
     el.textContent = w.text;
     const sx = (w.x - G.cam.x) * zoom;
-    const sy = (w.y - (w.bubble ? 40 : 26) - G.cam.y) * zoom;
+    const sy = (w.y - (w.bubble ? 52 : 38) - G.cam.y) * zoom;
     el.style.transform = `translate(${Math.round(sx)}px, ${Math.round(sy)}px) translate(-50%, -100%)`;
   }
 }
@@ -1350,6 +1373,18 @@ function renderChatLog() {
   $('#chat-log').innerHTML = G.chat.map((c) => `<div><b>${c.name}</b> ${escapeHtml(c.text)}</div>`).join('');
 }
 function escapeHtml(s) { return s.replace(/[&<>"]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m])); }
+
+function toggleChat() {
+  const bar = $('#chatbar');
+  bar.hidden = !bar.hidden;
+  if (!bar.hidden) {
+    renderChatLog();
+    $('#chat-log').hidden = false;
+    if (!IS_MOBILE) $('#chat-input').focus();
+  } else {
+    $('#chat-input').blur();
+  }
+}
 
 function submitChat() {
   const input = $('#chat-input');
@@ -1395,10 +1430,11 @@ function setupInput() {
   });
   window.addEventListener('blur', () => keys.clear());
 
-  // 핫바
-  $('#hotbar').addEventListener('click', (e) => {
+  // 핫바 — 손가락이 닿는 즉시 반응 (click 지연 없이)
+  const onHotbar = (e) => {
     const b = e.target.closest('[data-tool]');
     if (!b) return;
+    e.preventDefault();
     setTool(b.dataset.tool);
     sfx('ui');
     if (b.dataset.tool === 'seeds') {
@@ -1407,7 +1443,10 @@ function setupInput() {
       else if (seeds.length === 1) { G.seed = seeds[0]; toast(itemName(seeds[0]) + '을(를) 심어요'); }
       else toast('가방에 씨앗이 없어요. 잡화점에서 사요');
     }
-  });
+  };
+  const bar = $('#hotbar');
+  bar.addEventListener('pointerdown', onHotbar);
+  bar.addEventListener('contextmenu', (e) => e.preventDefault());
 
   // 모달 클릭
   $('#modal').addEventListener('click', async (e) => {
@@ -1457,11 +1496,8 @@ function setupInput() {
   $('#dlg-close').addEventListener('click', () => { $('#dialogue').hidden = true; });
 
   // 채팅
-  $('#chat-fab').addEventListener('click', () => {
-    const bar = $('#chatbar');
-    bar.hidden = !bar.hidden;
-    if (!bar.hidden) { $('#chat-input').focus(); renderChatLog(); $('#chat-log').hidden = false; }
-  });
+  $('#chat-fab').addEventListener('click', toggleChat);
+  $('#chat-toggle').addEventListener('pointerdown', (e) => { e.preventDefault(); toggleChat(); });
   $('#chat-close').addEventListener('click', () => { $('#chatbar').hidden = true; $('#chat-input').blur(); });
   $('#chat-send').addEventListener('click', submitChat);
   $('#chat-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') { submitChat(); e.preventDefault(); } });
@@ -1472,8 +1508,15 @@ function setupInput() {
 
   setupJoystick();
   setupActionButton();
-  window.addEventListener('resize', resize);
-  window.addEventListener('orientationchange', () => setTimeout(resize, 150));
+  window.addEventListener('resize', () => { resize(); updateOrientationHint(); });
+  window.addEventListener('orientationchange', () => { setTimeout(() => { resize(); updateOrientationHint(); }, 150); });
+  PORTRAIT_MQ.addEventListener?.('change', updateOrientationHint);
+  $('#rotate-continue').addEventListener('click', () => {
+    rotateDismissed = true;
+    updateOrientationHint();
+    toast('세로 화면으로 계속해요. 가로로 돌리면 더 넓게 보여요');
+  });
+  updateOrientationHint();
 }
 
 let canvasTap = null;
@@ -1504,7 +1547,8 @@ function setupJoystick() {
   const stick = $('#stick');
   const base = $('#joystick');
   let id = null, cx = 0, cy = 0;
-  const R = 34;
+  const radius = () => Math.max(30, base.offsetWidth / 2 - 12);
+  const DEAD = 0.16;
   const start = (e) => {
     id = e.pointerId;
     const r = base.getBoundingClientRect();
@@ -1514,11 +1558,19 @@ function setupJoystick() {
   };
   const move = (e) => {
     if (id !== e.pointerId) return;
+    const R = radius();
     let dx = e.clientX - cx, dy = e.clientY - cy;
     const d = Math.hypot(dx, dy);
     if (d > R) { dx = (dx / d) * R; dy = (dy / d) * R; }
     stick.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
-    joy.x = dx / R; joy.y = dy / R;
+    const nx = dx / R, ny = dy / R;
+    const mag = Math.hypot(nx, ny);
+    // 손가락이 살짝 닿기만 해도 캐릭터가 흔들리지 않도록 데드존
+    if (mag < DEAD) { joy.x = 0; joy.y = 0; }
+    else {
+      const k = (mag - DEAD) / (1 - DEAD) / mag;
+      joy.x = nx * k; joy.y = ny * k;
+    }
     G.walkPath = [];
   };
   const end = (e) => {
@@ -1533,8 +1585,8 @@ function setupJoystick() {
   zone.addEventListener('pointerdown', (e) => {
     // 왼쪽 아래 빈 곳을 누르면 조이스틱이 그 자리로 옵니다
     const r = base.getBoundingClientRect();
-    base.style.left = `${Math.max(10, Math.min(window.innerWidth * 0.46 - 60, e.clientX - r.width / 2))}px`;
-    base.style.bottom = `${Math.max(80, Math.min(280, window.innerHeight - e.clientY - 40))}px`;
+    base.style.left = `${Math.max(10, Math.min(window.innerWidth * 0.46 - r.width / 2, e.clientX - r.width / 2))}px`;
+    base.style.bottom = `${Math.max(70, Math.min(window.innerHeight - r.height, window.innerHeight - e.clientY - r.height / 2))}px`;
     e.preventDefault();
     base.setPointerCapture(e.pointerId);
     start(e);
@@ -1718,6 +1770,10 @@ async function boot() {
     get state() { return S; },
     get npcs() { return G.npcs; },
     get peers() { return [...G.peers.values()]; },
+    get chars() { return CHARS; },
+    get zoom() { return zoom; },
+    get cam() { return G.cam; },
+    charSize: { w: CHAR_W, h: CHAR_H },
     clockMinute, tileOfFeet, targetTile, findPath,
     setTool, useTool, interact, anyAction, openShop, openBin, openBag, trySleep,
     teleport(x, y) { G.player.x = x; G.player.y = y; G.walkPath = []; G.cam.init = false; sendPos(true); },
@@ -1728,7 +1784,7 @@ async function boot() {
       G.hideTarget = true;
       G.player.dir = dir;
       G.player.moving = true;
-      G.player.anim = (frame + 0.2) / 1.12;
+      G.player.anim = frame + 0.2;
       G.walkPath = [];
     },
     unpose() { G.poseLock = false; G.hideTarget = false; G.player.moving = false; },

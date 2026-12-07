@@ -1,4 +1,4 @@
-// 포근한 마을 v6 — Cloudflare Worker (API + D1 + Durable Object)
+// 포근한 마을 v7 — Cloudflare Worker (API + D1 + Durable Object)
 // 픽셀 도트 2인 협동 농장 생활 게임. 공용 농장 하나를 둘이 함께 가꿉니다.
 import {
   CROPS, ITEMS, SHOP_STOCK, START_ITEMS, START_COINS, STAMINA_COST,
@@ -310,7 +310,7 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
 
-    if (path === '/health') return json({ ok: true, service: 'cozy-village', version: 'v6-pixel' });
+    if (path === '/health') return json({ ok: true, service: 'cozy-village', version: 'v7-pixel' });
     if (path === '/api/config') return json({ ok: true, config: publicConfig() });
 
     const hubFor = (village) => env.VILLAGE_HUB.get(env.VILLAGE_HUB.idFromName(village));

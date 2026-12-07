@@ -656,3 +656,47 @@ html.is-mobile .friends { top: calc(140px + var(--safe-t)); }
 html.is-mobile .toast { top: calc(174px + var(--safe-t)); }
 html.is-mobile .codex-grid { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
 html.is-mobile .shop-grid { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); }
+
+/* ── v5: 내 농장 도구 막대 · 짓기/꾸미기 바 ────────── */
+.farm-tools {
+  position: absolute; left: 50%; transform: translateX(-50%);
+  bottom: calc(max(14px, calc(var(--safe-b) + 8px)) + 62px);
+  display: flex; gap: 6px; padding: 6px; border-radius: 18px;
+  background: rgba(255,251,244,.95); border: 1px solid var(--line); box-shadow: var(--shadow);
+  pointer-events: auto;
+}
+.ftool {
+  position: relative; width: 62px; height: 62px; border-radius: 14px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  border: 1.5px solid transparent; background: #fff;
+  transition: background .12s ease, transform .1s ease;
+}
+.ftool b { font-size: 22px; line-height: 1.05; font-weight: 400; }
+.ftool em { font-style: normal; font-size: 10.5px; font-weight: 800; color: var(--ink-soft); }
+.ftool i { position: absolute; top: 3px; right: 5px; font-style: normal; font-size: 9px; color: var(--ink-soft); opacity: .55; }
+.ftool.on { background: #fff1e6; border-color: var(--peach); box-shadow: inset 0 0 0 1px rgba(232,160,138,.3); }
+.ftool:active { transform: scale(.95); }
+
+.farm-buildbar {
+  position: absolute; left: 50%; transform: translateX(-50%);
+  bottom: max(12px, calc(var(--safe-b) + 6px)); width: min(660px, calc(100% - 24px));
+  background: rgba(255,251,244,.98); border: 1px solid var(--line); border-radius: 18px;
+  box-shadow: var(--shadow); padding: 10px 12px 12px; pointer-events: auto;
+}
+.farm-buildbar .decor-head { margin-bottom: 8px; }
+
+html.farm-build-open .farm-tools,
+html.farm-build-open .side-buttons { display: none; }
+
+html.is-mobile .farm-tools {
+  left: calc(8px + var(--safe-l)); right: auto; transform: none;
+  bottom: calc(10px + var(--safe-b)); gap: 3px; padding: 4px; border-radius: 16px;
+}
+html.is-mobile .ftool { width: 48px; height: 50px; border-radius: 13px; }
+html.is-mobile .ftool b { font-size: 20px; }
+html.is-mobile .ftool i { display: none; }
+html.is-mobile.farm-open .chat-fab {
+  left: auto; right: calc(112px + var(--safe-r)); bottom: calc(112px + var(--safe-b));
+  transform: none; width: 50px; height: 50px; font-size: 21px;
+}
+html.is-mobile.farm-open .chat-fab:active { transform: scale(.95); }

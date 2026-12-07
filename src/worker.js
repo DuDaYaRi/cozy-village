@@ -2,8 +2,12 @@
 import {
   FURNITURE, COLLECT, CROPS, SEED_ITEMS, SPOTS, VILLAGERS, HOUSE_SPOTS, EXPAND_COST, START_COINS,
   heartsOf, levelOf, publicConfig, roomSize, TILE, LOFT_ROWS, WORLD, FARM, SLEEP_SPOT,
-  dailySpawns, seasonLabel, rollShop, GIFTS_PER_DAY,
+  dailySpawns, seasonLabel, rollShop, GIFTS_PER_DAY, POINTS_PER_HEART,
 } from './game.js';
+import {
+  FARM_WORLD, FARM_SPOTS, FARM_GRID, FARM_BUILDINGS, FARM_PROPS, FARM_ANIMALS, FARM_ITEMS,
+  ANIMAL_NAMES, animalHearts, publicFarmConfig,
+} from './farm.js';
 import { ensureDay, advanceDay } from './day.js';
 
 export { VillageHub } from './hub.js';
@@ -38,7 +42,7 @@ async function buildState(env, me) {
   const v = me.village;
   const dayInfo = await ensureDay(env, v);
   const day = dayInfo.day;
-  const [players, houses, furniture, inv, aff, col, crops, disc, gifts, sleeps, invAll] = await Promise.all([
+  const [players, houses, furniture, inv, aff, col, crops, disc, gifts, sleeps, invAll, fPlots, fBuilds, fProps, fAnimals] = await Promise.all([
     env.DB.prepare('SELECT id, name, character, color, coins, house_id FROM players WHERE village = ? ORDER BY created_at').bind(v).all(),
     env.DB.prepare('SELECT * FROM houses WHERE village = ? ORDER BY slot').bind(v).all(),
     env.DB.prepare('SELECT * FROM furniture WHERE village = ?').bind(v).all(),
@@ -50,6 +54,10 @@ async function buildState(env, me) {
     env.DB.prepare('SELECT villager, n FROM gift_log WHERE player = ? AND day = ?').bind(me.id, day).all(),
     env.DB.prepare('SELECT player FROM sleeps WHERE village = ? AND day = ?').bind(v, day).all(),
     env.DB.prepare('SELECT item, qty FROM inventory WHERE player = ?').bind(me.id).all(),
+    env.DB.prepare('SELECT * FROM farm_plots WHERE village = ?').bind(v).all(),
+    env.DB.prepare('SELECT * FROM farm_buildings WHERE village = ?').bind(v).all(),
+    env.DB.prepare('SELECT * FROM farm_props WHERE village = ?').bind(v).all(),
+    env.DB.prepare('SELECT * FROM farm_animals WHERE village = ?').bind(v).all(),
   ]);
   const affinity = { dari: 0, momo: 0, bori: 0 };
   const rewards = { dari: 1, momo: 1, bori: 1 };
@@ -57,6 +65,38 @@ async function buildState(env, me) {
     affinity[row.villager] = row.points;
     rewards[row.villager] = row.rewards || 1;
   }
+  const farmScenes = {};
+  for (const p of players.results) {
+    farmScenes[p.id] = { plots: [], buildings: [], props: [], animals: [] };
+  }
+  for (const r of fPlots.results) {
+    if (!farmScenes[r.player]) continue;
+    const meta = r.item ? CROPS[r.item] : null;
+    farmScenes[r.player].plots.push({
+      gx: r.gx, gy: r.gy, tilled: !!r.tilled_day, watered: r.watered_day === day,
+      item: r.item || null, growth: r.growth,
+      ready: !!meta && r.growth >= meta.growDays,
+      growDays: meta ? meta.growDays : 0,
+    });
+  }
+  for (const b of fBuilds.results) {
+    if (!farmScenes[b.owner]) continue;
+    farmScenes[b.owner].buildings.push({ id: b.id, kind: b.kind, x: b.x, y: b.y, rot: b.rot });
+  }
+  for (const r of fProps.results) {
+    if (!farmScenes[r.owner]) continue;
+    farmScenes[r.owner].props.push({ id: r.id, item: r.item, x: r.x, y: r.y, rot: r.rot });
+  }
+  for (const a of fAnimals.results) {
+    if (!farmScenes[a.owner]) continue;
+    farmScenes[a.owner].animals.push({
+      id: a.id, kind: a.kind, name: a.name, x: a.x, y: a.y,
+      points: a.points, hearts: animalHearts(a.points),
+      fed: a.fed_day === day, petted: a.petted_day === day,
+      egg: a.egg_day === day ? { item: a.egg_kind, x: a.egg_x, y: a.egg_y } : null,
+    });
+  }
+
   return {
     ok: true,
     village: { code: v, day, season: dayInfo.season },
@@ -91,6 +131,8 @@ async function buildState(env, me) {
     giftCounts: Object.fromEntries(gifts.results.map((g) => [g.villager, g.n])),
     sleeps: sleeps.results.map((s) => s.player),
     farm: FARM,
+    farmConfig: publicFarmConfig(),
+    farmScenes,
     sleepSpot: SLEEP_SPOT,
   };
 }
@@ -129,6 +171,9 @@ async function createVillage(env, body) {
     env.DB.prepare('INSERT INTO inventory (player, item, qty) VALUES (?,?,?)').bind(pid, 'f-rug', 1),
     env.DB.prepare('INSERT INTO inventory (player, item, qty) VALUES (?,?,?)').bind(pid, 'f-chair', 1),
     env.DB.prepare('INSERT INTO inventory (player, item, qty) VALUES (?,?,?)').bind(pid, 'seed-c-turnip', 2),
+    env.DB.prepare('INSERT INTO inventory (player, item, qty) VALUES (?,?,?)').bind(pid, 'o-fence', 2),
+    env.DB.prepare('INSERT INTO inventory (player, item, qty) VALUES (?,?,?)').bind(pid, 'o-planter', 1),
+    env.DB.prepare('INSERT INTO inventory (player, item, qty) VALUES (?,?,?)').bind(pid, 'feed', 2),
   ]);
   await env.DB.prepare(
     'INSERT OR IGNORE INTO discovered (player, item, ts) SELECT player, item, 0 FROM inventory WHERE player = ? AND qty > 0'
@@ -161,12 +206,48 @@ async function joinVillage(env, body) {
     env.DB.prepare('INSERT INTO inventory (player, item, qty) VALUES (?,?,?)').bind(pid, 'f-rug', 1),
     env.DB.prepare('INSERT INTO inventory (player, item, qty) VALUES (?,?,?)').bind(pid, 'f-chair', 1),
     env.DB.prepare('INSERT INTO inventory (player, item, qty) VALUES (?,?,?)').bind(pid, 'seed-c-turnip', 2),
+    env.DB.prepare('INSERT INTO inventory (player, item, qty) VALUES (?,?,?)').bind(pid, 'o-fence', 2),
+    env.DB.prepare('INSERT INTO inventory (player, item, qty) VALUES (?,?,?)').bind(pid, 'o-planter', 1),
+    env.DB.prepare('INSERT INTO inventory (player, item, qty) VALUES (?,?,?)').bind(pid, 'feed', 2),
   ]);
   await env.DB.prepare(
     'INSERT OR IGNORE INTO discovered (player, item, ts) SELECT player, item, 0 FROM inventory WHERE player = ? AND qty > 0'
   ).bind(pid).run();
   const me = await env.DB.prepare('SELECT * FROM players WHERE id = ?').bind(pid).first();
   return json({ ok: true, code, playerId: pid, token, state: await buildState(env, me) });
+}
+
+function farmTile(p) {
+  const gx = Math.floor(Number(p.gx));
+  const gy = Math.floor(Number(p.gy));
+  if (!Number.isFinite(gx) || !Number.isFinite(gy)) return null;
+  if (gx < 0 || gy < 0 || gx >= FARM_GRID.cols || gy >= FARM_GRID.rows) return null;
+  return { gx, gy };
+}
+
+// 같은 마을의 농장이면 친구 농장에도 물을 주고 쓰다듬을 수 있습니다.
+function sameVillage(village, owner, meId) {
+  if (!owner) return meId;
+  return /^p_[A-Za-z0-9]+$/.test(String(owner)) ? String(owner) : meId;
+}
+
+function farmPoint(x, y, margin) {
+  const nx = Number(x), ny = Number(y);
+  if (!Number.isFinite(nx) || !Number.isFinite(ny)) return null;
+  if (nx < margin || ny < margin + 40 || nx > FARM_WORLD.w - margin || ny > FARM_WORLD.h - 30) return null;
+  return { x: nx, y: ny };
+}
+
+function insideField(x, y, pad = 0) {
+  const w = FARM_GRID.cols * FARM_GRID.tile;
+  const h = FARM_GRID.rows * FARM_GRID.tile;
+  return x > FARM_SPOTS.field.x - pad && x < FARM_SPOTS.field.x + w + pad &&
+    y > FARM_SPOTS.field.y - pad && y < FARM_SPOTS.field.y + h + pad;
+}
+
+function nearFarmHouse(x, y, pad = 0) {
+  const h = FARM_SPOTS.house;
+  return x > h.x - 190 - pad && x < h.x + 190 + pad && y > h.y - 340 - pad && y < h.y + 70 + pad;
 }
 
 function roomBounds(tier) {
@@ -192,6 +273,18 @@ async function doAction(env, me, body) {
     let dailySlot = null;
     if (seed) {
       price = seed.price;
+      if (me.coins < price) return fail('not_enough_coins', '벨이 모자라요.');
+      await env.DB.batch([
+        env.DB.prepare('UPDATE players SET coins = coins - ? WHERE id = ?').bind(price, me.id),
+        env.DB.prepare(
+          'INSERT INTO inventory (player, item, qty) VALUES (?,?,1) ON CONFLICT(player,item) DO UPDATE SET qty = qty + 1'
+        ).bind(me.id, p.item),
+      ]);
+    } else if (FARM_BUILDINGS[p.item] || FARM_PROPS[p.item] || FARM_ITEMS[p.item]) {
+      // 농장 건물·야외 소품·닭 모이
+      const fm = FARM_BUILDINGS[p.item] || FARM_PROPS[p.item] || FARM_ITEMS[p.item];
+      price = fm.price || 0;
+      if (!price) return fail('unknown_item', '그건 살 수 없어요.');
       if (me.coins < price) return fail('not_enough_coins', '벨이 모자라요.');
       await env.DB.batch([
         env.DB.prepare('UPDATE players SET coins = coins - ? WHERE id = ?').bind(price, me.id),
@@ -228,7 +321,7 @@ async function doAction(env, me, body) {
       await env.DB.batch(jobs);
     }
   } else if (type === 'sell') {
-    const c = COLLECT[p.item] || CROPS[p.item];
+    const c = COLLECT[p.item] || CROPS[p.item] || FARM_ITEMS[p.item];
     if (!c) return fail('unknown_item', '그건 팔 수 없어요.');
     const inv = await env.DB.prepare('SELECT qty FROM inventory WHERE player = ? AND item = ?').bind(me.id, p.item).first();
     if (!inv || inv.qty < 1) return fail('no_item', '가지고 있지 않아요.');
@@ -402,6 +495,182 @@ async function doAction(env, me, body) {
       ok: true,
       gift: { villager: p.villager, item, gain, points: after, level, reward: gained },
       state,
+    });
+  } else if (type === 'till') {
+    if (!farmTile(p)) return fail('bad_tile', '그 자리에는 밭을 만들 수 없어요.');
+    const { gx, gy } = farmTile(p);
+    const dayInfo = await ensureDay(env, v);
+    const row = await env.DB.prepare('SELECT * FROM farm_plots WHERE player = ? AND gx = ? AND gy = ?')
+      .bind(me.id, gx, gy).first();
+    if (row && row.tilled_day) return fail('already_tilled', '이미 갈아 놓은 밭이에요.');
+    await env.DB.prepare(
+      'INSERT INTO farm_plots (player, village, gx, gy, tilled_day, watered_day, item, growth, planted_day) ' +
+        'VALUES (?,?,?,?,?,0,NULL,0,?) ON CONFLICT(player,gx,gy) DO UPDATE SET tilled_day = excluded.tilled_day, item = NULL, growth = 0'
+    ).bind(me.id, v, gx, gy, dayInfo.day, dayInfo.day).run();
+  } else if (type === 'farmplant') {
+    if (!farmTile(p)) return fail('bad_tile', '그 자리에는 심을 수 없어요.');
+    const { gx, gy } = farmTile(p);
+    const seed = SEED_ITEMS[p.seed];
+    if (!seed) return fail('unknown_seed', '그런 씨앗은 없어요.');
+    const dayInfo = await ensureDay(env, v);
+    const row = await env.DB.prepare('SELECT * FROM farm_plots WHERE player = ? AND gx = ? AND gy = ?')
+      .bind(me.id, gx, gy).first();
+    if (!row || !row.tilled_day) return fail('not_tilled', '먼저 괭이로 밭을 갈아 주세요.');
+    if (row.item) return fail('plot_busy', '이미 자라고 있어요.');
+    const has = await env.DB.prepare('SELECT qty FROM inventory WHERE player = ? AND item = ?').bind(me.id, p.seed).first();
+    if (!has || has.qty < 1) return fail('no_item', '가방에 그 씨앗이 없어요.');
+    await env.DB.batch([
+      env.DB.prepare('UPDATE inventory SET qty = qty - 1 WHERE player = ? AND item = ?').bind(me.id, p.seed),
+      env.DB.prepare('UPDATE farm_plots SET item = ?, growth = 0, watered_day = 0, planted_day = ? WHERE player = ? AND gx = ? AND gy = ?')
+        .bind(seed.crop, dayInfo.day, me.id, gx, gy),
+    ]);
+  } else if (type === 'farmwater') {
+    if (!farmTile(p)) return fail('bad_tile', '그 자리에는 물을 줄 수 없어요.');
+    const { gx, gy } = farmTile(p);
+    const owner = sameVillage(v, p.owner, me.id);
+    if (!owner) return fail('bad_owner', '이 농장의 주인이 아니에요.');
+    const row = await env.DB.prepare('SELECT * FROM farm_plots WHERE player = ? AND gx = ? AND gy = ?')
+      .bind(owner, gx, gy).first();
+    if (!row || !row.item) return fail('no_crop', '그 칸에는 자라는 게 없어요.');
+    const dayInfo = await ensureDay(env, v);
+    if (row.watered_day === dayInfo.day) return fail('already_watered', '오늘은 이미 물을 줬어요.');
+    await env.DB.prepare('UPDATE farm_plots SET watered_day = ? WHERE player = ? AND gx = ? AND gy = ?')
+      .bind(dayInfo.day, owner, gx, gy).run();
+  } else if (type === 'farmharvest') {
+    if (!farmTile(p)) return fail('bad_tile', '그 자리에는 거둘 게 없어요.');
+    const { gx, gy } = farmTile(p);
+    const dayInfo = await ensureDay(env, v);
+    const row = await env.DB.prepare('SELECT * FROM farm_plots WHERE player = ? AND gx = ? AND gy = ?')
+      .bind(me.id, gx, gy).first();
+    if (!row || !row.item) return fail('no_crop', '그 칸에는 자라는 게 없어요.');
+    const crop = CROPS[row.item];
+    if (!crop) return fail('unknown_crop', '알 수 없는 작물이에요.');
+    if (row.growth < crop.growDays) return fail('not_ready', `아직 자라는 중이에요. ${crop.growDays - row.growth}일 더 기다려 주세요.`);
+    await env.DB.batch([
+      env.DB.prepare('UPDATE farm_plots SET item = NULL, growth = 0, watered_day = 0 WHERE player = ? AND gx = ? AND gy = ?')
+        .bind(me.id, gx, gy),
+      env.DB.prepare(
+        'INSERT INTO inventory (player, item, qty) VALUES (?,?,1) ON CONFLICT(player,item) DO UPDATE SET qty = qty + 1'
+      ).bind(me.id, row.item),
+    ]);
+    await discover(env, me.id, row.item);
+    const fresh = await env.DB.prepare('SELECT * FROM players WHERE id = ?').bind(me.id).first();
+    return json({ ok: true, harvested: { item: row.item, name: crop.name }, state: await buildState(env, fresh) });
+  } else if (type === 'build') {
+    const meta = FARM_BUILDINGS[p.item];
+    if (!meta) return fail('unknown_item', '그런 건물은 없어요.');
+    const inv = await env.DB.prepare('SELECT qty FROM inventory WHERE player = ? AND item = ?').bind(me.id, p.item).first();
+    if (!inv || inv.qty < 1) return fail('no_item', '가방에 그 건물이 없어요.');
+    const pt = farmPoint(p.x, p.y, 80);
+    if (!pt) return fail('bad_spot', '마당 안에만 지을 수 있어요.');
+    if (insideField(pt.x, pt.y, 24)) return fail('bad_spot', '밭 위에는 지을 수 없어요.');
+    if (nearFarmHouse(pt.x, pt.y, 210)) return fail('bad_spot', '집과 조금 떨어뜨려 주세요.');
+    const near = await env.DB.prepare('SELECT COUNT(*) AS n FROM farm_buildings WHERE owner = ? AND ABS(x - ?) < 110 AND ABS(y - ?) < 100')
+      .bind(me.id, pt.x, pt.y).first();
+    if (near && near.n > 0) return fail('bad_spot', '다른 건물과 너무 가까워요.');
+    const dayInfo = await ensureDay(env, v);
+    await env.DB.batch([
+      env.DB.prepare('INSERT INTO farm_buildings (id, village, owner, kind, x, y, rot, built_day) VALUES (?,?,?,?,?,?,0,?)')
+        .bind('fb_' + crypto.randomUUID().slice(0, 8), v, me.id, p.item, pt.x, pt.y, dayInfo.day),
+      env.DB.prepare('UPDATE inventory SET qty = qty - 1 WHERE player = ? AND item = ?').bind(me.id, p.item),
+    ]);
+  } else if (type === 'prop') {
+    const meta = FARM_PROPS[p.item];
+    if (!meta) return fail('unknown_item', '그런 소품은 없어요.');
+    const inv = await env.DB.prepare('SELECT qty FROM inventory WHERE player = ? AND item = ?').bind(me.id, p.item).first();
+    if (!inv || inv.qty < 1) return fail('no_item', '가방에 그 소품이 없어요.');
+    const pt = farmPoint(p.x, p.y, 30);
+    if (!pt) return fail('bad_spot', '마당 안에만 놓을 수 있어요.');
+    const rot = [0, 90, 180, 270].includes(Number(p.rot)) ? Number(p.rot) : 0;
+    await env.DB.batch([
+      env.DB.prepare('INSERT INTO farm_props (id, village, owner, item, x, y, rot) VALUES (?,?,?,?,?,?,?)')
+        .bind('fp_' + crypto.randomUUID().slice(0, 8), v, me.id, p.item, pt.x, pt.y, rot),
+      env.DB.prepare('UPDATE inventory SET qty = qty - 1 WHERE player = ? AND item = ?').bind(me.id, p.item),
+    ]);
+  } else if (type === 'propmove') {
+    const row = await env.DB.prepare('SELECT * FROM farm_props WHERE id = ? AND village = ?').bind(p.id, v).first();
+    if (!row) return fail('no_prop', '그 소품을 찾을 수 없어요.');
+    if (row.owner !== me.id) return fail('not_owner', '내 농장 소품만 옮길 수 있어요.');
+    const pt = farmPoint(p.x, p.y, 30);
+    if (!pt) return fail('bad_spot', '마당 안에만 놓을 수 있어요.');
+    const rot = [0, 90, 180, 270].includes(Number(p.rot)) ? Number(p.rot) : row.rot;
+    await env.DB.prepare('UPDATE farm_props SET x = ?, y = ?, rot = ? WHERE id = ?').bind(pt.x, pt.y, rot, row.id).run();
+  } else if (type === 'propremove') {
+    const row = await env.DB.prepare('SELECT * FROM farm_props WHERE id = ? AND village = ?').bind(p.id, v).first();
+    if (!row) return fail('no_prop', '그 소품을 찾을 수 없어요.');
+    if (row.owner !== me.id) return fail('not_owner', '내 농장 소품만 치울 수 있어요.');
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM farm_props WHERE id = ?').bind(row.id),
+      env.DB.prepare(
+        'INSERT INTO inventory (player, item, qty) VALUES (?,?,1) ON CONFLICT(player,item) DO UPDATE SET qty = qty + 1'
+      ).bind(me.id, row.item),
+    ]);
+  } else if (type === 'adopt') {
+    const meta = FARM_ANIMALS[p.kind || 'hen'];
+    if (!meta) return fail('unknown_animal', '그런 동물은 없어요.');
+    const coop = await env.DB.prepare("SELECT * FROM farm_buildings WHERE owner = ? AND kind = 'b-coop' ORDER BY built_day").bind(me.id).all();
+    if (!coop.results.length) return fail('no_coop', '먼저 마당에 닭장을 지어 주세요.');
+    const cap = coop.results.reduce((n, b) => n + (FARM_BUILDINGS[b.kind]?.animalCap || 0), 0);
+    const have = await env.DB.prepare('SELECT COUNT(*) AS n FROM farm_animals WHERE owner = ?').bind(me.id).first();
+    if (have.n >= cap) return fail('no_room', `닭장에는 ${cap}마리까지 살 수 있어요.`);
+    if (me.coins < meta.price) return fail('not_enough_coins', '벨이 모자라요.');
+    const dayInfo = await ensureDay(env, v);
+    const b = coop.results[0];
+    const list = await env.DB.prepare('SELECT name FROM farm_animals WHERE village = ?').bind(v).all();
+    const taken = new Set(list.results.map((r) => r.name));
+    const name = ANIMAL_NAMES.find((n) => !taken.has(n)) || `닭${taken.size + 1}`;
+    await env.DB.batch([
+      env.DB.prepare('UPDATE players SET coins = coins - ? WHERE id = ?').bind(meta.price, me.id),
+      env.DB.prepare(
+        'INSERT INTO farm_animals (id, village, owner, kind, name, x, y, points, adopted_day) VALUES (?,?,?,?,?,?,?,0,?)'
+      ).bind('fa_' + crypto.randomUUID().slice(0, 8), v, me.id, meta.kind, name,
+        b.x + 46 + Math.random() * 30, b.y + 24 + Math.random() * 20, dayInfo.day),
+    ]);
+  } else if (type === 'pet') {
+    const a = await env.DB.prepare('SELECT * FROM farm_animals WHERE id = ? AND village = ?').bind(p.id, v).first();
+    if (!a) return fail('no_animal', '그 닭을 찾을 수 없어요.');
+    const dayInfo = await ensureDay(env, v);
+    if (a.petted_day === dayInfo.day) return fail('already_petted', '오늘은 이미 쓰다듬었어요.');
+    const points = Math.min(100, a.points + 10);
+    await env.DB.prepare('UPDATE farm_animals SET points = ?, petted_day = ? WHERE id = ?')
+      .bind(points, dayInfo.day, a.id).run();
+    const fresh = await env.DB.prepare('SELECT * FROM players WHERE id = ?').bind(me.id).first();
+    return json({
+      ok: true, pet: { name: a.name, hearts: animalHearts(points) },
+      state: await buildState(env, fresh),
+    });
+  } else if (type === 'feed') {
+    const a = await env.DB.prepare('SELECT * FROM farm_animals WHERE id = ? AND village = ?').bind(p.id, v).first();
+    if (!a) return fail('no_animal', '그 닭을 찾을 수 없어요.');
+    const dayInfo = await ensureDay(env, v);
+    if (a.fed_day === dayInfo.day) return fail('already_fed', '오늘은 이미 밥을 줬어요.');
+    const has = await env.DB.prepare('SELECT qty FROM inventory WHERE player = ? AND item = ?').bind(me.id, 'feed').first();
+    if (!has || has.qty < 1) return fail('no_feed', '닭 모이가 없어요. 가판대에서 살 수 있어요.');
+    const points = Math.min(100, a.points + 12);
+    await env.DB.batch([
+      env.DB.prepare('UPDATE inventory SET qty = qty - 1 WHERE player = ? AND item = ?').bind(me.id, 'feed'),
+      env.DB.prepare('UPDATE farm_animals SET points = ?, fed_day = ? WHERE id = ?')
+        .bind(points, dayInfo.day, a.id),
+    ]);
+    const fresh = await env.DB.prepare('SELECT * FROM players WHERE id = ?').bind(me.id).first();
+    return json({ ok: true, fed: { name: a.name }, state: await buildState(env, fresh) });
+  } else if (type === 'egg') {
+    const a = await env.DB.prepare('SELECT * FROM farm_animals WHERE id = ? AND village = ?').bind(p.id, v).first();
+    if (!a) return fail('no_animal', '그 닭을 찾을 수 없어요.');
+    if (a.owner !== me.id) return fail('not_owner', '내 농장 달걀만 거둘 수 있어요.');
+    const dayInfo = await ensureDay(env, v);
+    if (a.egg_day !== dayInfo.day) return fail('no_egg', '아직 낳은 달걀이 없어요.');
+    await env.DB.batch([
+      env.DB.prepare('UPDATE farm_animals SET egg_day = 0 WHERE id = ?').bind(a.id),
+      env.DB.prepare(
+        'INSERT INTO inventory (player, item, qty) VALUES (?,?,1) ON CONFLICT(player,item) DO UPDATE SET qty = qty + 1'
+      ).bind(me.id, a.egg_kind),
+    ]);
+    await discover(env, me.id, a.egg_kind);
+    const fresh = await env.DB.prepare('SELECT * FROM players WHERE id = ?').bind(me.id).first();
+    return json({
+      ok: true, egg: { item: a.egg_kind, name: FARM_ITEMS[a.egg_kind]?.name || '달걀', golden: a.egg_kind === 'p-golden-egg' },
+      state: await buildState(env, fresh),
     });
   } else if (type === 'grant') {
     // 로컬 테스트 전용 (TEST_MODE=1 일 때만 열립니다)

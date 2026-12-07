@@ -1,6 +1,7 @@
 // 포근한 마을 — 하루 마감(날짜 넘기기) 공용 로직
 // DO(마을 시계)와 Worker(잠자기 API) 양쪽에서 같은 함수를 씁니다.
 import { CROPS, FURNITURE, SEED_ITEMS, rollShop, seasonLabel } from './game.js';
+import { animalHearts, goldenEggChance } from './farm.js';
 
 export async function ensureDay(env, village) {
   let row = await env.DB.prepare('SELECT day, shop FROM village_days WHERE village = ?').bind(village).first();
@@ -49,10 +50,29 @@ export async function advanceDay(env, village, expectedDay) {
     'DELETE FROM collected_day WHERE player IN (SELECT id FROM players WHERE village = ?)'
   ).bind(village).run();
 
-  // 3) 잠자기 표시 지우기
+  // 3) 내 농장: 밭도 하루만큼 자라고, 물을 준 밭은 하루 더 자랍니다.
+  await env.DB.prepare(
+    'UPDATE farm_plots SET growth = growth + 1 + CASE WHEN watered_day = ? THEN 1 ELSE 0 END ' +
+      'WHERE village = ? AND item IS NOT NULL'
+  ).bind(day, village).run();
+
+  // 3-1) 내 농장: 오늘 쓰다듬거나 밥을 준 닭이 다음 날 아침 달걀을 낳습니다.
+  const animals = await env.DB.prepare(
+    'SELECT id, x, y, points, fed_day, petted_day FROM farm_animals WHERE village = ?'
+  ).bind(village).all();
+  for (const a of animals.results) {
+    if (a.fed_day !== day && a.petted_day !== day) continue;
+    const hearts = animalHearts(a.points);
+    const golden = Math.random() < goldenEggChance(hearts);
+    await env.DB.prepare(
+      'UPDATE farm_animals SET egg_day = ?, egg_kind = ?, egg_x = ?, egg_y = ? WHERE id = ?'
+    ).bind(next, golden ? 'p-golden-egg' : 'p-egg', a.x + 22, a.y + 4, a.id).run();
+  }
+
+  // 4) 잠자기 표시 지우기
   await env.DB.prepare('DELETE FROM sleeps WHERE village = ?').bind(village).run();
 
-  // 4) 주민 선물 횟수는 날짜 키로 자연히 새로 시작합니다.
+  // 5) 주민 선물 횟수는 날짜 키로 자연히 새로 시작합니다.
   return { ok: true, day: next, shop, season: seasonLabel(next) };
 }
 

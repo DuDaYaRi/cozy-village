@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="apple-mobile-web-app-title" content="포근한 마을" />
 <meta name="application-name" content="포근한 마을" />
-<meta name="app-version" content="4.0.0" />
+<meta name="app-version" content="5.0.0" />
 <meta name="format-detection" content="telephone=no" />
 <title>포근한 마을</title>
 <link rel="manifest" href="/manifest.webmanifest" />
@@ -108,6 +108,8 @@
     <div class="side-buttons">
       <button class="round" id="decor-btn" hidden>🛋️<em>꾸미기</em></button>
       <button class="round" id="expand-btn" hidden>🏠<em>증축</em></button>
+      <button class="round" id="farm-build-btn" hidden>🏗️<em>짓기</em></button>
+      <button class="round" id="farm-decor-btn" hidden>🎨<em>꾸미기</em></button>
       <button class="round" id="exit-house" hidden>🚪<em>나가기</em></button>
     </div>
 
@@ -131,6 +133,24 @@
       <div class="joy-zone" id="joy-zone" aria-hidden="true"></div>
       <div class="joystick" id="joystick"><div class="stick" id="stick"></div></div>
       <button class="action-btn" id="action-btn" aria-label="동작"><i>A</i></button>
+    </div>
+
+    <!-- v5: 내 농장 도구 (모바일·PC 모두 1~4 또는 탭) -->
+    <div class="farm-tools" id="farm-toolbar" hidden>
+      <button class="ftool on" data-tool="hand" title="손 (1)"><b>✋</b><em>손</em><i>1</i></button>
+      <button class="ftool" data-tool="hoe" title="괭이 (2)"><b>⛏️</b><em>괭이</em><i>2</i></button>
+      <button class="ftool" data-tool="water" title="물뿌리개 (3)"><b>💧</b><em>물</em><i>3</i></button>
+      <button class="ftool" data-tool="seed" title="씨앗 (4)"><b>🌱</b><em>씨앗</em><i>4</i></button>
+    </div>
+
+    <!-- v5: 농장 건물 짓기 · 소품 꾸미기 -->
+    <div class="farm-buildbar" id="farm-buildbar" hidden>
+      <div class="decor-head">
+        <b id="farm-build-title">짓기</b>
+        <span id="farm-build-tip">놓을 자리를 눌러 주세요</span>
+        <button id="farm-build-cancel" class="mini primary">그만두기</button>
+      </div>
+      <div class="tray" id="farm-build-tray"></div>
     </div>
 
     <!-- 꾸미기 모드 -->

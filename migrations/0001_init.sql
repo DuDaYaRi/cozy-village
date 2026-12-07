@@ -1,0 +1,69 @@
+-- cozy-village 1단계 스키마
+CREATE TABLE IF NOT EXISTS villages (
+  code TEXT PRIMARY KEY,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS players (
+  id TEXT PRIMARY KEY,
+  village TEXT NOT NULL,
+  name TEXT NOT NULL,
+  character TEXT NOT NULL DEFAULT 'boy',
+  color TEXT NOT NULL DEFAULT 'blue',
+  coins INTEGER NOT NULL DEFAULT 350,
+  house_id TEXT,
+  token TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_players_village ON players(village);
+
+CREATE TABLE IF NOT EXISTS houses (
+  id TEXT PRIMARY KEY,
+  village TEXT NOT NULL,
+  owner TEXT NOT NULL,
+  roof TEXT NOT NULL,
+  tier INTEGER NOT NULL DEFAULT 1,
+  slot INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS furniture (
+  id TEXT PRIMARY KEY,
+  village TEXT NOT NULL,
+  house TEXT NOT NULL,
+  item TEXT NOT NULL,
+  x REAL NOT NULL,
+  y REAL NOT NULL,
+  rot INTEGER NOT NULL DEFAULT 0,
+  loft INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_furniture_house ON furniture(house);
+
+CREATE TABLE IF NOT EXISTS inventory (
+  player TEXT NOT NULL,
+  item TEXT NOT NULL,
+  qty INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (player, item)
+);
+
+CREATE TABLE IF NOT EXISTS affinity (
+  player TEXT NOT NULL,
+  villager TEXT NOT NULL,
+  points INTEGER NOT NULL DEFAULT 0,
+  rewards INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (player, villager)
+);
+
+CREATE TABLE IF NOT EXISTS collected (
+  player TEXT NOT NULL,
+  spot TEXT NOT NULL,
+  ts INTEGER NOT NULL,
+  PRIMARY KEY (player, spot)
+);
+
+CREATE TABLE IF NOT EXISTS diary (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  village TEXT NOT NULL,
+  player TEXT NOT NULL,
+  text TEXT NOT NULL,
+  ts INTEGER NOT NULL
+);

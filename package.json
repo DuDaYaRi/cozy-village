@@ -1,0 +1,19 @@
+{
+  "name": "cozy-village",
+  "private": true,
+  "version": "1.0.0",
+  "description": "포근한 마을 — 2인 협동 파스텔 마을 게임 (Cloudflare Workers + Durable Objects + D1)",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:local": "wrangler d1 migrations apply cozy-village-db --local",
+    "db:remote": "wrangler d1 migrations apply cozy-village-db --remote",
+    "check": "node --check src/worker.js && node --check src/hub.js && node --check src/game.js && node --check public/app.js",
+    "test:api": "node tests/api-test.mjs",
+    "test:e2e": "node tests/e2e-test.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

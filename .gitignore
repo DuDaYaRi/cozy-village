@@ -1,0 +1,9 @@
+node_modules
+.wrangler
+.dev.vars
+.wdev.log
+.wdev.pid
+tests/shots
+assets-src
+tests/demo-session.json
+tests/*.png

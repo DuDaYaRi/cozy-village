@@ -589,12 +589,16 @@ function drawGround(now) {
 }
 
 function objAnchor(o) {
+  const bottomFit = (spr, ox, oy) => ({
+    spr, x: ox * T + Math.round((o.w * T - spr.width) / 2),
+    y: (oy + o.h) * T - spr.height, w: spr.width, h: spr.height, sort: (oy + o.h) * T,
+  });
   switch (o.type) {
-    case 'house': return { spr: o.roof === 'blue' ? OBJS.houseBlue : OBJS.houseRed, x: o.x * T, y: o.y * T, w: o.w * T, h: o.h * T, sort: (o.y + o.h) * T };
-    case 'shop': return { spr: OBJS.shop, x: o.x * T, y: o.y * T, w: o.w * T, h: o.h * T, sort: (o.y + o.h) * T };
-    case 'npc-house': return { spr: OBJS.npcHouse, x: o.x * T, y: o.y * T, w: o.w * T, h: o.h * T, sort: (o.y + o.h) * T };
+    case 'house': return bottomFit(o.roof === 'blue' ? OBJS.houseBlue : OBJS.houseRed, o.x, o.y);
+    case 'shop': return bottomFit(OBJS.shop, o.x, o.y);
+    case 'npc-house': return bottomFit(OBJS.npcHouse, o.x, o.y);
     case 'bin': return { spr: OBJS.bin, x: o.x * T - 2, y: o.y * T - 4, w: 20, h: 20, sort: (o.y + 1) * T };
-    case 'tree': return { spr: Math.abs(o.x * 7 + o.y) % 5 === 0 ? OBJS.blossom : OBJS.tree, x: o.x * T - 8, y: o.y * T + T - 44, w: 32, h: 44, sort: (o.y + 1) * T };
+    case 'tree': return { spr: Math.abs(o.x * 7 + o.y) % 5 === 0 ? OBJS.blossom : OBJS.tree, x: o.x * T + 8 - 23, y: (o.y + 1) * T - 64, w: 46, h: 64, sort: (o.y + 1) * T };
     case 'rock': return { spr: OBJS.rock, x: o.x * T, y: o.y * T + 2, w: 16, h: 14, sort: (o.y + 1) * T };
     case 'bench': return { spr: OBJS.bench, x: o.x * T, y: o.y * T + 2, w: 32, h: 14, sort: (o.y + 1) * T };
     case 'lamp': return { spr: OBJS.lamp, x: o.x * T, y: o.y * T, w: 16, h: 16, sort: (o.y + 1) * T };
@@ -613,7 +617,7 @@ const OBSTACLE_ART = {
   weed: { spr: () => OBJS.weed, x: 0, y: 2, sort: 1 },
   branch: { spr: () => OBJS.branch, x: 0, y: 4, sort: 1 },
   stone: { spr: () => OBJS.rock, x: 0, y: 2, sort: 1 },
-  tree: { spr: () => OBJS.tree, x: -8, y: -28, sort: 1 },
+  tree: { spr: () => OBJS.tree, x: -15, y: -48, sort: 1 },
 };
 
 function drawObjects() {
@@ -629,7 +633,7 @@ function drawObjects() {
       if (!art) continue;
       drawList.push({
         spr: art.spr(), x: gx * T + (art.x || 0), y: gy * T + (art.y || 0),
-        w: kind === 'tree' ? 32 : 16, h: kind === 'tree' ? 44 : 16,
+        w: kind === 'tree' ? 46 : 16, h: kind === 'tree' ? 64 : 16,
         sort: (gy + 1) * T, kind: 'obs', gx, gy,
       });
     }
@@ -676,8 +680,8 @@ const CHAR_W = ART.CHAR_W || 24, CHAR_H = ART.CHAR_H || 36;
 
 function drawShadow(x, y) {
   ctx.fillStyle = 'rgba(0,0,0,0.22)';
-  ctx.fillRect(x - 6, y - 1, 12, 3);
-  ctx.fillRect(x - 4, y + 2, 8, 1);
+  ctx.fillRect(x - 8, y - 1, 16, 3);
+  ctx.fillRect(x - 5, y + 2, 10, 1);
 }
 
 function drawCharSprite(spr, x, y) {
@@ -718,12 +722,12 @@ function drawSwing(t) {
   const dirs = { down: 0, left: -Math.PI / 2, up: Math.PI, right: Math.PI / 2 };
   const base = dirs[p.dir] || 0;
   const ang = base - 1.4 + prog * 2.2;
-  const hx = p.x + (p.dir === 'left' ? -9 : p.dir === 'right' ? 9 : 7);
-  const hy = p.y - 15 + (p.dir === 'down' ? 2 : p.dir === 'up' ? -11 : -1);
+  const hx = p.x + (p.dir === 'left' ? -16 : p.dir === 'right' ? 16 : 12);
+  const hy = p.y - 28 + (p.dir === 'down' ? 4 : p.dir === 'up' ? -16 : -2);
   ctx.save();
   ctx.translate(Math.round(hx), Math.round(hy));
   ctx.rotate(ang);
-  ctx.drawImage(icon, -8, -8, 16, 16);
+  ctx.drawImage(icon, -10, -10, 20, 20);
   ctx.restore();
   // 타격 먼지
   if (prog > 0.55 && prog < 0.8) {
@@ -1315,7 +1319,7 @@ function updateLabels() {
   for (const n of G.npcs) {
     if (G.scene !== 'world') continue;
     if (n.bubble && tNow < n.bubbleAt) {
-      want.push({ id: 'd' + n.id, text: n.bubble, x: n.x, y: n.y - 38, bubble: true, dur: (n.bubbleAt - tNow) });
+      want.push({ id: 'd' + n.id, text: n.bubble, x: n.x, y: n.y, bubble: true, dur: (n.bubbleAt - tNow) });
     } else if (Math.hypot(n.x - G.player.x, n.y - G.player.y) < 74) {
       want.push({ id: 'n' + n.id, text: n.name, x: n.x, y: n.y });
     }
@@ -1335,7 +1339,7 @@ function updateLabels() {
     el.classList.toggle('bubble', !!w.bubble);
     el.textContent = w.text;
     const sx = (w.x - G.cam.x) * zoom;
-    const sy = (w.y - (w.bubble ? 52 : 38) - G.cam.y) * zoom;
+    const sy = (w.y - (w.bubble ? 72 : 56) - G.cam.y) * zoom;
     el.style.transform = `translate(${Math.round(sx)}px, ${Math.round(sy)}px) translate(-50%, -100%)`;
   }
 }
@@ -1640,7 +1644,7 @@ async function loadConfig() {
   CFG = data.config;
   TILES = ART.buildTiles();
   OBJS = ART.buildObjects();
-  CHARS = ART.buildChars();
+  CHARS = await ART.buildChars();
   ICONS = ART.buildIcons();
   CROP_ART = ART.buildCrops(CFG.crops);
 
@@ -1654,7 +1658,7 @@ function drawPreviews() {
     const g = c.getContext('2d');
     g.imageSmoothingEnabled = false;
     g.clearRect(0, 0, c.width, c.height);
-    g.drawImage(set.down[0], 0, 0, 48, 72);
+    g.drawImage(set.down[0], 16, 24, 32, 56, 0, 0, 32, 56);
   }
 }
 

@@ -12,7 +12,7 @@ page.on('pageerror', (e) => console.log('PAGEERROR', e.message));
 await page.goto(BASE, { waitUntil: 'networkidle' });
 const info = await page.evaluate(async () => {
   const ART = await import('/art.js?v=' + Date.now());
-  const CH = ART.buildChars();
+  const CH = await ART.buildChars();
   const W = ART.CHAR_W, H = ART.CHAR_H, S = 8;
   document.body.innerHTML = '';
   document.body.style.margin = '0';

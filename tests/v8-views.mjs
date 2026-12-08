@@ -14,7 +14,7 @@ page.on('pageerror', (e) => console.log('PAGEERROR', e.message));
 await page.goto(BASE, { waitUntil: 'networkidle' });
 await page.evaluate(async ({ scale }) => {
   const ART = await import('/art.js?v=' + Date.now());
-  const CH = ART.buildChars();
+  const CH = await ART.buildChars();
   const W = ART.CHAR_W, H = ART.CHAR_H;
   document.body.style.margin = '0';
   document.body.style.background = 'transparent';

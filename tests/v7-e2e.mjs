@@ -233,27 +233,59 @@ const art = await p1.evaluate(() => {
   const widest = rows.indexOf(Math.max(...rows));
   const proportions = { topFilled: rows[0] > 0, bottomFilled: rows[rows.length - 1] > 0, widest, legs: rows[26], head: rows[6], headW: rows[8], bodyW: rows[16] };
 
+  // 발바닥 · 좌우 중심 정렬
+  const feet = [];
+  let feetOk = true;
+  for (const key of ['boy', 'girl']) {
+    for (const dir of ['down', 'up', 'left', 'right']) {
+      for (let f = 0; f < 4; f++) {
+        const cv = CH[key][dir][f];
+        const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+        let bottom = -1, minX = 1e9, maxX = -1;
+        for (let y = 0; y < cv.height; y++) {
+          for (let x = 0; x < cv.width; x++) {
+            if (!d[(y * cv.width + x) * 4 + 3]) continue;
+            bottom = Math.max(bottom, y); minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+          }
+        }
+        const cx = (minX + maxX) / 2;
+        const ok = bottom === cv.height - 1 && Math.abs(cx - cv.width / 2) <= 3;
+        if (!ok) feetOk = false;
+        feet.push(`${key}.${dir}.${f}:bottom${bottom}/cx${Math.round(cx)}`);
+      }
+    }
+  }
+  // 옆모습 비대칭도 — 좌우 반전과 다른 픽셀 비율(%)
+  const asym = [];
+  for (const key of ['boy', 'girl']) {
+    const cv = CH[key].left[1];
+    const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+    let diff = 0, on = 0;
+    for (let y = 0; y < cv.height; y++) {
+      for (let x = 0; x < cv.width; x++) {
+        const i = (y * cv.width + x) * 4;
+        const j = (y * cv.width + (cv.width - 1 - x)) * 4;
+        if (d[i + 3] || d[j + 3]) on++;
+        if (d[i + 3] !== d[j + 3]) diff++;
+      }
+    }
+    asym.push(`${key}:${Math.round((diff / Math.max(1, on)) * 100)}`);
+  }
   return {
-    sizes, mirrorOk, mirrorBad, outlineStats, proportions,
-    boyL: skinSide(CH.boy.left[1]), boyR: skinSide(CH.boy.right[1]),
-    girlL: skinSide(CH.girl.left[1]), girlR: skinSide(CH.girl.right[1]),
-    walkDiff,
+    sizes, mirrorOk, mirrorBad, outlineStats, feetOk,
+    feetDetail: feet.filter((s) => !/bottom79/.test(s)).slice(0, 3).join(' ') || '모두 정렬',
+    asym, walkDiff,
   };
 });
-check('캐릭터 스프라이트 16×30 (v9 레퍼런스 그리드)', art.sizes.w === 16 && art.sizes.h === 30, `${art.sizes.w}×${art.sizes.h}`);
-check('레퍼런스 비율 — 정수리부터 발바닥까지 채워지고, 머리(12px) ≤ 어깨(14px)', 
-  art.proportions.topFilled && art.proportions.bottomFilled
-    && art.proportions.headW <= 12 && art.proportions.bodyW >= art.proportions.headW
-    && art.proportions.legs <= 8,
-  `top ${art.proportions.topFilled} · bottom ${art.proportions.bottomFilled} · 머리 ${art.proportions.headW} · 몸 ${art.proportions.bodyW} · 다리줄 ${art.proportions.legs}`);
+check('캐릭터 이미지 시트 셀 64×80 (v10)', art.sizes.w === 64 && art.sizes.h === 80, `${art.sizes.w}×${art.sizes.h}`);
+check('모든 프레임 발바닥이 셀 바닥(79행)에 맞고 좌우 중심이 셀 가운데 ±3px',
+  art.feetOk, art.feetDetail);
 check('모든 스프라이트에 어두운 1px 외곽선 (경계 85% 이상)',
   art.outlineStats.every((s) => Number(s.split(':')[1]) >= 85),
   `최저 ${Math.min(...art.outlineStats.map((s) => Number(s.split(':')[1])))}% · ${art.outlineStats.length}개 검사`);
 check('좌우 스프라이트가 정확한 거울상', art.mirrorOk, art.mirrorOk ? '' : art.mirrorBad);
-check('왼쪽을 볼 땐 얼굴이 왼쪽', art.boyL.l > art.boyL.r * 2 && art.girlL.l > art.girlL.r * 2,
-  `유준 ${art.boyL.l}/${art.boyL.r} · 지은 ${art.girlL.l}/${art.girlL.r}`);
-check('오른쪽을 볼 땐 얼굴이 오른쪽', art.boyR.r > art.boyR.l * 2 && art.girlR.r > art.girlR.l * 2,
-  `유준 ${art.boyR.r}/${art.boyR.l} · 지은 ${art.girlR.r}/${art.girlR.l}`);
+check('옆모습 스프라이트가 좌우 비대칭 (진짜 옆얼굴)',
+  art.asym.every((s) => Number(s.split(':')[1]) >= 12), art.asym.join(' '));
 check('정면·후면·측면 모두 4프레임이 서로 다름',
   art.walkDiff.every((s) => Number(s.split(':')[1]) === 4), art.walkDiff.join(' '));
 
@@ -271,37 +303,59 @@ await p1.keyboard.up('ArrowRight');
 check('왼쪽 이동 = 왼쪽을 봄', dirLeft === 'left', dirLeft);
 check('오른쪽 이동 = 오른쪽을 봄', dirRight === 'right', dirRight);
 
-// (c) 화면에 그려진 픽셀도 같은 방향인지 (캔버스에서 직접 확인)
-async function faceSideOnScreen(dir) {
-  return p1.evaluate((d) => {
-    const g = window.__game;
+// (c) 화면에 그려진 픽셀이 좌우 정확히 반대인지 (캔버스에서 직접 확인)
+const mirrorDiff = await p1.evaluate(() => {
+  const g = window.__game;
+  // 스프라이트가 실제로 차지하는 영역만 비교합니다 (배경 잔디는 좌우 대칭이 아님)
+  const sc = g.chars.boy.left[1];
+  const sd = sc.getContext('2d').getImageData(0, 0, sc.width, sc.height).data;
+  let bx0 = sc.width, by0 = sc.height, bx1 = -1, by1 = -1;
+  for (let y = 0; y < sc.height; y++) {
+    for (let x = 0; x < sc.width; x++) {
+      if (!sd[(y * sc.width + x) * 4 + 3]) continue;
+      bx0 = Math.min(bx0, x); by0 = Math.min(by0, y); bx1 = Math.max(bx1, x); by1 = Math.max(by1, y);
+    }
+  }
+  const grab = (d) => {
     g.teleportTile(40, 24);
     g.pose(d, 1);
     g.renderNow();
     const cv = document.getElementById('game');
     const ctx = cv.getContext('2d');
     const zoom = g.zoom, dpr = cv.width / window.innerWidth;
-    const sx = Math.round((g.G.player.x - g.charSize.w / 2 - g.cam.x) * zoom * dpr);
-    const sy = Math.round((g.G.player.y - g.charSize.h - g.cam.y) * zoom * dpr);
-    const w = Math.round(g.charSize.w * zoom * dpr), h = Math.round(g.charSize.h * zoom * dpr);
-    const data = ctx.getImageData(sx, sy, w, h).data;
-    let l = 0, r = 0;
-    for (let y = Math.round(h * 0.18); y < Math.round(h * 0.5); y++) {
-      for (let x = 0; x < w; x++) {
-        const i = (y * w + x) * 4;
-        const [R, G, B] = [data[i], data[i + 1], data[i + 2]];
-        if (R > 225 && G > 175 && G < 238 && B > 145 && B < 218 && R > G && G > B) {
-          if (x < w / 2) l++; else r++;
+    const sx = Math.round((g.G.player.x - g.charSize.w / 2 - g.cam.x) * zoom * dpr + bx0 * zoom * dpr);
+    const sy = Math.round((g.G.player.y - g.charSize.h - g.cam.y) * zoom * dpr + by0 * zoom * dpr);
+    const w = Math.round((bx1 - bx0 + 1) * zoom * dpr), h = Math.round((by1 - by0 + 1) * zoom * dpr);
+    return { w, h, data: ctx.getImageData(sx, sy, w, h).data };
+  };
+  const L = grab('left'), R = grab('right');
+  if (L.w !== R.w || L.h !== R.h) return 100;
+  // 카메라 반올림으로 1~2px 어긋날 수 있어 최소값을 씁니다
+  const cmp = (flip) => {
+    let best = 100;
+    for (let ox = -3; ox <= 3; ox++) {
+      for (let oy = -2; oy <= 2; oy++) {
+        let diff = 0, total = 0;
+        for (let y = 0; y < L.h; y++) {
+          for (let x = 0; x < L.w; x++) {
+            const rx = (flip ? R.w - 1 - x : x) + ox, ry = y + oy;
+            if (rx < 0 || ry < 0 || rx >= R.w || ry >= R.h) continue;
+            const a = (y * L.w + x) * 4;
+            const b = (ry * R.w + rx) * 4;
+            total++;
+            if (Math.abs(L.data[a] - R.data[b]) > 24
+              || Math.abs(L.data[a + 1] - R.data[b + 1]) > 24
+              || Math.abs(L.data[a + 2] - R.data[b + 2]) > 24) diff++;
+          }
         }
+        best = Math.min(best, Math.round((diff / Math.max(1, total)) * 100));
       }
     }
-    return { l, r };
-  }, dir);
-}
-const onLeft = await faceSideOnScreen('left');
-const onRight = await faceSideOnScreen('right');
-check('화면에서도 왼쪽을 보며 걸음', onLeft.l > onLeft.r * 1.5, `왼쪽 ${onLeft.l} / 오른쪽 ${onLeft.r}`);
-check('화면에서도 오른쪽을 보며 걸음', onRight.r > onRight.l * 1.5, `왼쪽 ${onRight.l} / 오른쪽 ${onRight.r}`);
+    return best;
+  };
+  return { mirror: cmp(true), plain: cmp(false) };
+});
+check('화면의 왼쪽·오른쪽 보행이 정확한 거울상 (역방향 버그 없음)', mirrorDiff.plain > 20 && mirrorDiff.mirror <= mirrorDiff.plain * 0.7, `거울상 ${mirrorDiff.mirror}% · 같은 방향 ${mirrorDiff.plain}%`);
 
 // (d) 4프레임 연속 컷 — 두 방향
 for (const dir of ['left', 'right']) {

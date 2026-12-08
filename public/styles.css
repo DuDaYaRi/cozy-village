@@ -82,7 +82,7 @@ button { font-family: inherit; font-weight: 700; color: inherit; cursor: pointer
   padding: 4px 4px 3px; border: 3px solid #b08d5e; background: #e2cda6;
 }
 .pick.on { border-color: var(--green-d); background: #cfe0b8; box-shadow: 0 0 0 2px #e8c24a; }
-.pick canvas { width: 36px; height: 54px; image-rendering: pixelated; }
+.pick canvas { width: 34px; height: 60px; image-rendering: pixelated; }
 .pick em { font-style: normal; font-size: 11px; }
 .pick-row.colors { gap: 12px; padding: 3px 0; }
 .dot {

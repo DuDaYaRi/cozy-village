@@ -15,7 +15,7 @@ await page.goto(BASE, { waitUntil: 'networkidle' });
 
 await page.evaluate(async ({ scale }) => {
   const ART = await import('/art.js?v=' + Date.now());
-  window.__CH = ART.buildChars();
+  window.__CH = await ART.buildChars();
   window.__W = ART.CHAR_W;
   window.__H = ART.CHAR_H;
   document.body.innerHTML = '';

@@ -252,29 +252,36 @@ function blob(g, cx, cy, r, color) {
   }
 }
 
-function drawTree(g, blossom) {
+function drawTree(g, blossom, S = 1) {
+  // 32×44 기준 도안을 S 배로 그립니다 (v10: 나무 46×64)
+  const q = (v) => Math.round(v * S);
+  const w = q(32), h = q(44);
+  const offX = Math.round((w - 32) / 2);
+  const offY = h - 44;
+  const px2 = (x, y, pw, ph, c) => px(g, x + offX, y + offY, pw, ph, c);
   const trunk = '#7a5230';
-  px(g, 13, 26, 7, 17, trunk);
-  px(g, 13, 26, 3, 17, '#8a6038');
-  px(g, 16, 26, 4, 17, '#6b4526');
-  px(g, 12, 40, 9, 3, '#5e3f24');
-  px(g, 9, 42, 15, 2, '#5e3f24');
+  px2(q(13), q(26), Math.max(4, q(7)), q(17), trunk);
+  px2(q(13), q(26), Math.max(2, q(3)), q(17), '#8a6038');
+  px2(q(16), q(26), Math.max(2, q(4)), q(17), '#6b4526');
+  px2(q(12), q(40), q(9), Math.max(2, q(3)), '#5e3f24');
+  px2(q(9), q(42), q(15), Math.max(2, q(2)), '#5e3f24');
   const leaf = blossom ? ['#c98da1', '#e3a3b6', '#f0bccb', '#f7d3dd'] : ['#356e2a', '#3f7f32', '#4f9a3d', '#63ad4a'];
-  for (const [x, y, r] of [[16, 15, 11], [7, 19, 8], [25, 19, 8], [13, 7, 8], [23, 25, 7], [8, 27, 6]]) {
-    blob(g, x, y, r, leaf[0]);
+  const blob2 = (cx, cy, rad, c) => blob(g, cx + offX, cy + offY, rad, c);
+  for (const [x, y, rad] of [[16, 15, 11], [7, 19, 8], [25, 19, 8], [13, 7, 8], [23, 25, 7], [8, 27, 6]]) {
+    blob2(q(x), q(y), q(rad), leaf[0]);
   }
-  for (const [x, y, r] of [[16, 14, 9], [7, 18, 6], [24, 18, 6], [13, 7, 6], [22, 24, 5]]) {
-    blob(g, x, y, r, leaf[1]);
+  for (const [x, y, rad] of [[16, 14, 9], [7, 18, 6], [24, 18, 6], [13, 7, 6], [22, 24, 5]]) {
+    blob2(q(x), q(y), q(rad), leaf[1]);
   }
-  for (const [x, y, r] of [[13, 11, 5], [6, 16, 3], [21, 14, 4], [22, 21, 3], [10, 23, 3]]) {
-    blob(g, x, y, r, leaf[2]);
+  for (const [x, y, rad] of [[13, 11, 5], [6, 16, 3], [21, 14, 4], [22, 21, 3], [10, 23, 3]]) {
+    blob2(q(x), q(y), q(rad), leaf[2]);
   }
-  px(g, 11, 6, 4, 2, leaf[3]);
-  px(g, 8, 13, 3, 2, leaf[3]);
-  px(g, 21, 12, 3, 2, leaf[3]);
-  px(g, 15, 20, 2, 2, leaf[3]);
-  px(g, 3, 33, 1, 1, leaf[1]);
-  px(g, 27, 30, 1, 1, leaf[1]);
+  px2(q(11), q(6), q(4), Math.max(1, q(2)), leaf[3]);
+  px2(q(8), q(13), q(3), Math.max(1, q(2)), leaf[3]);
+  px2(q(21), q(12), q(3), Math.max(1, q(2)), leaf[3]);
+  px2(q(15), q(20), Math.max(1, q(2)), Math.max(1, q(2)), leaf[3]);
+  px2(q(3), q(33), 1, 1, leaf[1]);
+  px2(q(27), q(30), 1, 1, leaf[1]);
 }
 
 function drawRock(g) {
@@ -339,63 +346,69 @@ function drawBed(g) {
 }
 
 function drawHouse(g, colors, wpx, hpx, doorX, shop) {
+  // 80px 기준 설계를 hpx 에 맞춰 키웁니다 (v10: 집 96×112, 주민 집 80×96)
+  const k = hpx / 80;
+  const r = (v) => Math.round(v * k);
   // 지붕
   const roofH = Math.round(hpx * 0.55);
-  for (let y = 6; y < roofH; y++) {
-    const t = (y - 6) / (roofH - 6);
+  for (let y = r(6); y < roofH; y++) {
+    const t = (y - r(6)) / (roofH - r(6));
     const half = Math.round((wpx * 0.28) + t * (wpx * 0.21));
     const x0 = Math.round(wpx / 2 - half);
     const x1 = Math.round(wpx / 2 + half);
     px(g, x0, y, x1 - x0, 1, colors.roof);
-    if (y % 5 === 0) px(g, x0, y, x1 - x0, 1, colors.roofDark);
+    if (y % Math.max(4, r(5)) === 0) px(g, x0, y, x1 - x0, 1, colors.roofDark);
   }
   // 지붕 테두리
-  px(g, 2, roofH - 3, wpx - 4, 3, colors.roofDark);
-  px(g, 2, roofH - 4, wpx - 4, 1, colors.roofLight);
+  px(g, 2, roofH - r(3), wpx - 4, r(3), colors.roofDark);
+  px(g, 2, roofH - r(4), wpx - 4, 1, colors.roofLight);
   // 굴뚝
-  px(g, 12, 0, 8, 10, '#9a6b5c');
-  px(g, 11, 0, 10, 2, '#7a4f42');
-  px(g, 14, 4, 4, 4, '#5e3f24');
+  px(g, r(12), 0, r(8), r(10), '#9a6b5c');
+  px(g, r(11), 0, r(10), r(2), '#7a4f42');
+  px(g, r(14), r(4), r(4), r(4), '#5e3f24');
   // 벽
   const wallY = roofH;
-  const wallH = hpx - wallY - 2;
+  const wallH = hpx - wallY - r(2);
   px(g, 3, wallY, wpx - 6, wallH, colors.wall);
-  px(g, 3, wallY, wpx - 6, 3, colors.wallDark);
-  for (let x = 6; x < wpx - 6; x += 12) px(g, x, wallY + 3, 1, wallH, colors.wallDark);
+  px(g, 3, wallY, wpx - 6, r(3), colors.wallDark);
+  for (let x = r(6); x < wpx - r(6); x += r(12)) px(g, x, wallY + r(3), 1, wallH, colors.wallDark);
   // 창문
+  const ww = r(14), wh = r(12);
   const win = (wx) => {
-    px(g, wx, wallY + 8, 14, 12, '#4a6b8a');
-    px(g, wx + 1, wallY + 9, 12, 10, '#9cc4d8');
-    px(g, wx + 6, wallY + 9, 2, 10, '#4a6b8a');
-    px(g, wx + 1, wallY + 13, 12, 2, '#4a6b8a');
-    px(g, wx + 2, wallY + 10, 4, 2, '#d8ecf4');
+    px(g, wx, wallY + r(8), ww, wh, '#4a6b8a');
+    px(g, wx + 1, wallY + r(8) + 1, ww - 2, wh - 2, '#9cc4d8');
+    px(g, wx + Math.round(ww / 2) - 1, wallY + r(8) + 1, 2, wh - 2, '#4a6b8a');
+    px(g, wx + 1, wallY + r(8) + Math.round(wh / 2) + 1, ww - 2, 2, '#4a6b8a');
+    px(g, wx + 2, wallY + r(8) + 2, r(4), 2, '#d8ecf4');
   };
-  win(8);
-  win(wpx - 24);
-  // 문
-  const dx = Math.round((doorX + 0.5) * 16 - 8);
-  const dy = hpx - Math.round(hpx * 0.32);
-  px(g, dx - 1, dy - 1, 19, hpx - dy + 1, colors.wallDark);
-  px(g, dx, dy, 17, hpx - dy, shop ? '#7a5230' : '#8a5f37');
-  px(g, dx + 1, dy + 2, 15, hpx - dy - 2, shop ? '#9a6b3f' : '#a3764a');
-  px(g, dx + 2, dy + 3, 6, 8, shop ? '#b98f61' : '#c8a06a');
-  px(g, dx + 10, dy + 3, 5, 8, shop ? '#b98f61' : '#c8a06a');
-  px(g, dx + 12, dy + 12, 2, 2, '#e8c24a');
+  win(r(8));
+  win(wpx - r(8) - ww);
+  // 문 — 사람이 드나들 수 있는 크기(문 높이 = hpx의 40%)
+  const dx = Math.round((doorX + 0.5) * 16 - r(8));
+  const dy = hpx - Math.round(hpx * 0.4);
+  const dw = r(17), dh = hpx - dy;
+  px(g, dx - 1, dy - 1, dw + 2, dh + 1, colors.wallDark);
+  px(g, dx, dy, dw, dh, shop ? '#7a5230' : '#8a5f37');
+  px(g, dx + 1, dy + 2, dw - 2, dh - 2, shop ? '#9a6b3f' : '#a3764a');
+  px(g, dx + 2, dy + 3, r(6), r(8), shop ? '#b98f61' : '#c8a06a');
+  px(g, dx + dw - r(7), dy + 3, r(5), r(8), shop ? '#b98f61' : '#c8a06a');
+  px(g, dx + dw - r(5), dy + dh - r(14), 2, 2, '#e8c24a');
   // 계단
-  px(g, dx - 2, hpx - 3, 21, 3, '#a5a294');
+  px(g, dx - r(2), hpx - r(3), dw + r(4), r(3), '#a5a294');
   if (shop) {
     // 차양
-    const ay = wallY + 3;
-    for (let x = 3; x < wpx - 3; x += 8) {
-      px(g, x, ay, 8, 6, (x / 8) % 2 ? '#e8e2d0' : '#c9574a');
+    const ay = wallY + r(3);
+    const stripe = r(8);
+    for (let x = 3; x < wpx - 3; x += stripe) {
+      px(g, x, ay, stripe, r(6), (Math.floor(x / stripe)) % 2 ? '#e8e2d0' : '#c9574a');
     }
-    px(g, 3, ay + 6, wpx - 6, 2, '#8a3f36');
+    px(g, 3, ay + r(6), wpx - 6, r(2), '#8a3f36');
     // 간판
-    px(g, wpx / 2 - 20, ay + 10, 40, 13, '#8a5f37');
-    px(g, wpx / 2 - 18, ay + 12, 36, 9, '#e8d5b0');
-    px(g, wpx / 2 - 12, ay + 14, 6, 5, '#4f9a3d');
-    px(g, wpx / 2 - 4, ay + 14, 8, 5, '#c79a5c');
-    px(g, wpx / 2 + 6, ay + 14, 6, 5, '#d94b46');
+    px(g, wpx / 2 - r(20), ay + r(10), r(40), r(13), '#8a5f37');
+    px(g, wpx / 2 - r(18), ay + r(12), r(36), r(9), '#e8d5b0');
+    px(g, wpx / 2 - r(12), ay + r(14), r(6), r(5), '#4f9a3d');
+    px(g, wpx / 2 - r(4), ay + r(14), r(8), r(5), '#c79a5c');
+    px(g, wpx / 2 + r(6), ay + r(14), r(6), r(5), '#d94b46');
   }
 }
 
@@ -594,10 +607,10 @@ function drawCropSprite(crop, stage, id) {
 }
 
 export function buildObjects() {
-  const tree = makeCanvas(32, 44);
-  drawTree(tree.getContext('2d'), false);
-  const blossom = makeCanvas(32, 44);
-  drawTree(blossom.getContext('2d'), true);
+  const tree = makeCanvas(46, 64);
+  drawTree(tree.getContext('2d'), false, 1.45);
+  const blossom = makeCanvas(46, 64);
+  drawTree(blossom.getContext('2d'), true, 1.45);
   const rock = makeCanvas(16, 14); drawRock(rock.getContext('2d'));
   const weed = makeCanvas(16, 14); drawWeed(weed.getContext('2d'));
   const branch = makeCanvas(16, 12); drawBranch(branch.getContext('2d'));
@@ -614,23 +627,23 @@ export function buildObjects() {
   const stall = makeCanvas(32, 32); drawStall(stall.getContext('2d'));
   const hay = makeCanvas(16, 15); drawHay(hay.getContext('2d'));
 
-  const houseRed = makeCanvas(96, 80);
+  const houseRed = makeCanvas(96, 112);
   drawHouse(houseRed.getContext('2d'), {
     roof: '#b0463c', roofDark: '#8a352d', roofLight: '#c9574a',
     wall: '#e8d5b0', wallDark: '#b08d5e',
-  }, 96, 80, 2, false);
-  const houseBlue = makeCanvas(96, 80);
+  }, 96, 112, 2, false);
+  const houseBlue = makeCanvas(96, 112);
   drawHouse(houseBlue.getContext('2d'), {
     roof: '#4a6fa8', roofDark: '#36527f', roofLight: '#5f86b8',
     wall: '#e8d5b0', wallDark: '#b08d5e',
-  }, 96, 80, 2, false);
-  const shop = makeCanvas(96, 80);
+  }, 96, 112, 2, false);
+  const shop = makeCanvas(96, 112);
   drawHouse(shop.getContext('2d'), {
     roof: '#7d6f9a', roofDark: '#5f5478', roofLight: '#9a8cb5',
     wall: '#e0c9a0', wallDark: '#a8895e',
-  }, 96, 80, 2, true);
-  const npcHouse = makeCanvas(80, 80);
-  drawNpcHouse(npcHouse.getContext('2d'), 80, 80, 2);
+  }, 96, 112, 2, true);
+  const npcHouse = makeCanvas(80, 96);
+  drawNpcHouse(npcHouse.getContext('2d'), 80, 96, 2);
 
   return {
     tree, blossom, rock, weed, branch, stump, bin, bed, lamp, bench, pot, sign, post, scarecrow, hay, fountain, stall,
@@ -638,17 +651,67 @@ export function buildObjects() {
   };
 }
 
-// ── 캐릭터 (v9 · 16×30 · 레퍼런스 픽셀 형태 1:1) ─────────────────────
+// ── 캐릭터 (v10 · IMG_2426 화풍 실제 이미지 시트) ────────────────────
+// 캐릭터는 코드로 찍지 않고, `images` 로 만든 3행(정면·후면·좌측)×4프레임 PNG 시트를
+// 그대로 잘라 씁니다. 시트는 셀 48×56, 발바닥 y=55 · 머리 중심 x=24 로 맞춰져 있고,
+// 우측(right)은 좌측 프레임을 좌우 반전해 만듭니다(방향이 어긋날 수 없게).
+export const CHAR_W = 64;
+export const CHAR_H = 80;
+
+const CHAR_FILES = { boy: 'yujun', girl: 'jieun', dal: 'dal', momo: 'momo', bori: 'bori' };
+const CHAR_DIRS = ['down', 'up', 'left'];
+
+function loadImage(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error(`이미지 로드 실패: ${src}`));
+    img.src = src;
+  });
+}
+
+function sliceSheet(img) {
+  const out = {};
+  for (let r = 0; r < CHAR_DIRS.length; r++) {
+    const frames = [];
+    for (let f = 0; f < 4; f++) {
+      const c = makeCanvas(CHAR_W, CHAR_H);
+      const g = c.getContext('2d');
+      g.imageSmoothingEnabled = false;
+      g.drawImage(img, f * CHAR_W, r * CHAR_H, CHAR_W, CHAR_H, 0, 0, CHAR_W, CHAR_H);
+      frames.push(c);
+    }
+    out[CHAR_DIRS[r]] = frames;
+  }
+  out.right = out.left.map(mirrorCanvas);   // 우측 = 좌측의 정확한 좌우 반전
+  return out;
+}
+
+export async function buildChars() {
+  const sets = {};
+  await Promise.all(Object.entries(CHAR_FILES).map(async ([key, file]) => {
+    try {
+      const img = await loadImage(`/assets/chars/${file}.png?v=10`);
+      sets[key] = sliceSheet(img);
+    } catch (err) {
+      console.warn('[chars] 시트 로드 실패, 코드 판으로 대체:', key, err);
+      sets[key] = buildCodeChar(key);
+    }
+  }));
+  return sets;
+}
+
+// ── 예비용 코드 판 (v9 · 16×30) — 시트 로드가 실패했을 때만 씁니다 ──────
 // IMG_2424(남자)·IMG_2425(여자) 레퍼런스의 픽셀 그리드를 그대로 옮긴 판입니다.
 //  · 남자: 머리 12px + 몸 14px (레퍼런스 윗줄 1·3·4번) — 얼굴 6px
 //  · 여자: 머리 16px + 몸 14px (레퍼런스 1·2·5번) — 얼굴 8px, 큰 눈
 //  · 목 1px · 다리 3px 두 줄 + 가운데 2px 틈 · 입 픽셀 없음 · 눈 2×2(흰자+눈동자)
 //  · 외곽선은 실루엣 바깥 1px에만 (v8처럼 한 겹 더 키우지 않습니다)
 // 좌표는 외곽선 안쪽 기준(y1~y28)이고, 외곽선이 바깥 1px을 채웁니다.
-export const CHAR_W = 16;
-export const CHAR_H = 30;
+export const CODE_CHAR_W = 16;
+export const CODE_CHAR_H = 30;
 
-const CW = CHAR_W, CH = CHAR_H;
+const CW = CODE_CHAR_W, CH = CODE_CHAR_H;
 const NECK = 11;        // 11 · 어깨 윗줄 + 목
 const SH = 11;          // 11 · 어깨
 const HEM = 20;         // 20 · 상의 밑단
@@ -1208,14 +1271,29 @@ export const LOOKS = {
   },
 };
 
-export function buildChars() {
-  return {
-    boy: makeChar(LOOKS.yujun),
-    girl: makeChar(LOOKS.jieun),
-    dal: makeChar(LOOKS.dal),
-    momo: makeChar(LOOKS.momo),
-    bori: makeChar(LOOKS.bori),
-  };
+export function buildCodeChar(key) {
+  const lookKey = key === 'boy' ? 'yujun' : key === 'girl' ? 'jieun' : key;
+  const raw = makeChar(LOOKS[lookKey] || LOOKS.yujun);
+  // 16×30 코드 판을 48×56 셀 가운데·바닥에 앉혀 시트 판과 같은 좌표계로 맞춥니다.
+  const out = {};
+  const ox = Math.round((CHAR_W - CODE_CHAR_W) / 2);
+  const oy = CHAR_H - CODE_CHAR_H;
+  for (const dir of ['down', 'up', 'left', 'right']) {
+    out[dir] = raw[dir].map((src) => {
+      const c = makeCanvas(CHAR_W, CHAR_H);
+      const g = c.getContext('2d');
+      g.imageSmoothingEnabled = false;
+      g.drawImage(src, ox, oy);
+      return c;
+    });
+  }
+  return out;
+}
+
+export function buildCharsFromCode() {
+  const out = {};
+  for (const key of Object.keys(CHAR_FILES)) out[key] = buildCodeChar(key);
+  return out;
 }
 
 // ── 도구 · 아이템 아이콘 ────────────────────────────────

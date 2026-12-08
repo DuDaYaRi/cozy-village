@@ -133,15 +133,28 @@ await page.evaluate(() => window.__game.clearSwing());
 await page.evaluate(async () => {
   const g = window.__game;
   await g.act('grant', { stamina: 1 });
-  g.teleportTile(20, 30);
+  const st = await g.refresh();
+  document.getElementById('toast').hidden = true;
+  const obs = new Set(st.obstacles.map((o) => o.gx + ',' + o.gy));
+  const plots = new Set(st.plots.map((pl) => pl.gx + ',' + pl.gy));
+  const cfg = g.CFG;
+  const ok = (gx, gy) => gx >= cfg.farm.x1 && gx <= cfg.farm.x2 && gy >= cfg.farm.y1 && gy <= cfg.farm.y2
+    && cfg.ground[gy][gx] === '.' && !obs.has(gx + ',' + gy) && !plots.has(gx + ',' + gy);
+  let spot = null;
+  for (let gy = cfg.farm.y1; gy <= cfg.farm.y2 && !spot; gy++) {
+    for (let gx = cfg.farm.x1; gx <= cfg.farm.x2 && !spot; gx++) {
+      if (ok(gx, gy) && ok(gx - 1, gy) && ok(gx + 1, gy) && ok(gx - 1, gy + 1) && ok(gx, gy + 1) && ok(gx + 1, gy + 1)) {
+        spot = { gx, gy };
+      }
+    }
+  }
+  if (spot) g.teleportTile(spot.gx, spot.gy);
   g.face('down');
   g.setTool('hoe');
-  await g.refresh();
-  document.getElementById('toast').hidden = true;
 });
 await page.waitForTimeout(350);
 await page.evaluate(() => window.__game.useTool());
-await page.waitForTimeout(250);
+await page.waitForTimeout(400);
 await cropAround(page, 'swing-impact', 150, 130);
 await page.waitForTimeout(600);
 
@@ -161,6 +174,10 @@ await page.evaluate(async () => {
   }
   await g.refresh();
   document.getElementById('toast').hidden = true;
+  g.teleportTile(16, 16);
+  g.face('down');
+  g.setTool('hoe');
+  await new Promise((r) => setTimeout(r, 120));
   g.showLevelUp(`농사 Lv.${g.state.me.farming.level}`, '기력 20% 절약', 'skill');
 });
 await page.waitForTimeout(420);

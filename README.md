@@ -8,7 +8,7 @@
 - **GitHub**: https://github.com/DuDaYaRi/cozy-village
 - **스크린샷(v12)**: `downloads/cozy-village-pixel-v7/`
   - `03-swing-down/up/left/right.png` 도구 스윙 **4방향 × 준비·휘두름·마무리** 연속 컷
-  - `04-swing-water.png` · `05-swing-scythe.png` 물뿌리개·낫 모션 · `07-impact.png` 타격 파편
+  - `04-swing-water.png` · `05-swing-scythe.png` 물뿌리개·낫 모션 · `07-multi-till.png` 한 번에 3칸 갈기
   - `06-highlight-steps.png` 타일 조준 **1칸 → 3칸 → 5칸 → 9칸** · `08-highlight-9-full.png` 인게임 9칸
   - `09-shop-tools.png` 도구 강화 상점 · `10-levelup.png` 농사 레벨업 배너 · `12-bag-skill.png` 가방의 스킬/등급
   - `11-morning-settlement.png` 아침 정산(품목·단가·소계·카운트업) · `01-farm-crops.png` 농장 전경

@@ -4,7 +4,7 @@ import { chromium } from '/workspace/downloads/kim-eundong-cf/node_modules/playw
 import fs from 'node:fs';
 
 const BASE = process.env.BASE || 'http://127.0.0.1:8787';
-const SHOT = process.env.SHOT || '/workspace/downloads/cozy-village-pixel-v7';
+const SHOT = process.env.SHOT || '/workspace/downloads/cozy-village-pixel-v7/_e2e';
 fs.mkdirSync(SHOT, { recursive: true });
 
 const results = [];

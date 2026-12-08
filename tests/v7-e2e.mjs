@@ -195,24 +195,23 @@ const art = await p1.evaluate(() => {
       walkDiff.push(`${dir}:${uniq.size}`);
     }
   }
-  // 1px 어두운 외곽선: 실루엣 경계(투명칸과 맞닿은 칸)가 어두운지
+  // 1px 어두운 외곽선: 실루엣 바깥 테두리(줄마다 양 끝 칸 + 첫 줄)가 어두운지
   const outlineStats = [];
   for (const key of ['boy', 'girl']) {
     for (const dir of ['down', 'up', 'left', 'right']) {
       for (const f of [0, 1, 3]) {
         const cv = CH[key][dir][f];
         const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
-        const at = (x, y) => (x < 0 || y < 0 || x >= cv.width || y >= cv.height ? 0 : d[(y * cv.width + x) * 4 + 3]);
+        const on = (x, y) => (x < 0 || y < 0 || x >= cv.width || y >= cv.height ? 0 : d[(y * cv.width + x) * 4 + 3]);
         let edge = 0, dark = 0;
         for (let y = 0; y < cv.height; y++) {
-          for (let x = 0; x < cv.width; x++) {
+          const xs = [];
+          for (let x = 0; x < cv.width; x++) if (on(x, y)) xs.push(x);
+          if (!xs.length) continue;
+          for (const x of [xs[0], xs[xs.length - 1]]) {
             const i = (y * cv.width + x) * 4;
-            if (!d[i + 3]) continue;
-            // 바닥(신발 밑창)은 밝은 색이라 뺍니다 — 좌우·위쪽 경계만 검사
-            const isEdge = !at(x - 1, y) || !at(x + 1, y) || !at(x, y - 1);
-            if (!isEdge) continue;
             edge++;
-            if (d[i] + d[i + 1] + d[i + 2] < 470) dark++;   // 부위별 가장 어두운 톤
+            if (d[i] + d[i + 1] + d[i + 2] < 470) dark++;
           }
         }
         outlineStats.push(`${key}.${dir}.${f}:${Math.round((dark / edge) * 100)}`);
@@ -232,7 +231,7 @@ const art = await p1.evaluate(() => {
   };
   const rows = prof(CH.boy.down[0]);
   const widest = rows.indexOf(Math.max(...rows));
-  const proportions = { topFilled: rows[0] > 0, bottomFilled: rows[31] > 0, widest, legs: rows[26], head: rows[6] };
+  const proportions = { topFilled: rows[0] > 0, bottomFilled: rows[rows.length - 1] > 0, widest, legs: rows[26], head: rows[6], headW: rows[8], bodyW: rows[16] };
 
   return {
     sizes, mirrorOk, mirrorBad, outlineStats, proportions,
@@ -241,10 +240,12 @@ const art = await p1.evaluate(() => {
     walkDiff,
   };
 });
-check('캐릭터 스프라이트 18×32', art.sizes.w === 18 && art.sizes.h === 32, `${art.sizes.w}×${art.sizes.h}`);
-check('스타듀밸리식 2등신 비율 (정수리 0 · 발바닥 31 · 가장 넓은 줄이 머리)', 
-  art.proportions.topFilled && art.proportions.bottomFilled && art.proportions.widest >= 2 && art.proportions.widest <= 10,
-  `top ${art.proportions.topFilled} · bottom ${art.proportions.bottomFilled} · 넓은 줄 ${art.proportions.widest}`);
+check('캐릭터 스프라이트 16×30 (v9 레퍼런스 그리드)', art.sizes.w === 16 && art.sizes.h === 30, `${art.sizes.w}×${art.sizes.h}`);
+check('레퍼런스 비율 — 정수리부터 발바닥까지 채워지고, 머리(12px) ≤ 어깨(14px)', 
+  art.proportions.topFilled && art.proportions.bottomFilled
+    && art.proportions.headW <= 12 && art.proportions.bodyW >= art.proportions.headW
+    && art.proportions.legs <= 8,
+  `top ${art.proportions.topFilled} · bottom ${art.proportions.bottomFilled} · 머리 ${art.proportions.headW} · 몸 ${art.proportions.bodyW} · 다리줄 ${art.proportions.legs}`);
 check('모든 스프라이트에 어두운 1px 외곽선 (경계 85% 이상)',
   art.outlineStats.every((s) => Number(s.split(':')[1]) >= 85),
   `최저 ${Math.min(...art.outlineStats.map((s) => Number(s.split(':')[1])))}% · ${art.outlineStats.length}개 검사`);

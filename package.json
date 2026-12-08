@@ -1,8 +1,8 @@
 {
   "name": "cozy-village",
   "private": true,
-  "version": "8.0.0",
-  "description": "포근한 마을 — 18×32 도트 2인 협동 농장 생활 게임 (Cloudflare Workers + Durable Objects + D1)",
+  "version": "9.0.0",
+  "description": "포근한 마을 — 16×30 도트 2인 협동 농장 생활 게임 (Cloudflare Workers + Durable Objects + D1)",
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
@@ -15,6 +15,8 @@
     "shots": "sh tests/run-local.sh tests/_capture.mjs",
     "shots:v8": "sh tests/run-local.sh tests/v8-capture.mjs",
     "sheet:v8": "sh tests/run-local.sh tests/v8-views.mjs",
+    "shots:v9": "sh tests/run-local.sh tests/v9-capture.mjs",
+    "sheet:v9": "sh tests/run-local.sh tests/v9-views.mjs",
     "icons": "python3 scripts/make_icons.py"
   },
   "devDependencies": {

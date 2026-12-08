@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="apple-mobile-web-app-title" content="포근한 마을" />
 <meta name="application-name" content="포근한 마을" />
-<meta name="app-version" content="9.0.0" />
+<meta name="app-version" content="12.0.0" />
 <meta name="format-detection" content="telephone=no" />
 <title>포근한 마을 · 도트 농장</title>
 <link rel="manifest" href="/manifest.webmanifest" />
@@ -82,6 +82,10 @@
           <span class="stamina-label">기력</span>
           <div class="stamina"><i id="stamina-fill"></i></div>
         </div>
+        <div class="farm-chip" id="farm-chip" title="농사 스킬">
+          <span class="farm-lv">🌱 Lv.0</span>
+          <i class="farm-bar"><b id="farm-xp-fill"></b></i>
+        </div>
       </div>
       <div class="top-right">
         <div class="coins"><span class="coin-dot"></span><b id="coins">0</b><i>G</i></div>
@@ -93,6 +97,7 @@
     </header>
 
     <div class="zone-chip" id="zone-chip" hidden></div>
+    <div class="levelup" id="levelup" hidden></div>
     <div class="friends" id="friends"></div>
     <div class="toast" id="toast" hidden></div>
 

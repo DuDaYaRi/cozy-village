@@ -1,4 +1,4 @@
-# 🌱 포근한 마을 v11 — IMG_2426 화풍 고밀도 도트 월드 + 2인 협동 농장
+# 🌱 포근한 마을 v12 — 도구 스윙·도구 강화·농사 스킬·아침 정산 연출 + 2인 협동 농장
 
 스타듀밸리 감성의 **픽셀 도트 2인 협동 농장 생활 게임**입니다.
 집은 각자 한 채씩, **넓은 농장 하나는 둘이 함께** 가꿉니다.
@@ -6,12 +6,14 @@
 
 - **실서버**: https://cozy-village.kim-eundong.workers.dev
 - **GitHub**: https://github.com/DuDaYaRi/cozy-village
-- **스크린샷(v11)**: `downloads/cozy-village-pixel-v6/`
-  - `01-farm-overview.png` 농장 전경 · `02-houses-bin.png` 집 두 채와 출하 상자
-  - `03-plaza-fountain.png` 광장·분수·주민 · `04-crops.png` 작물 밭(순무·감자·딸기·옥수수)
-  - `05-char-lineup.png` / `05b-char-lineup-strip.png` 유준·지은·달이·모모·보리 라인업
-  - `06-evening-plaza.png` 저녁 조명 · `07-mobile-landscape.png` 가로 모드
-  - `08-river-bridge.png` 강과 나무 다리 · `09-compare-IMG_2426.png` 레퍼런스 비교 컷
+- **스크린샷(v12)**: `downloads/cozy-village-pixel-v7/`
+  - `03-swing-down/up/left/right.png` 도구 스윙 **4방향 × 준비·휘두름·마무리** 연속 컷
+  - `04-swing-water.png` · `05-swing-scythe.png` 물뿌리개·낫 모션 · `07-impact.png` 타격 파편
+  - `06-highlight-steps.png` 타일 조준 **1칸 → 3칸 → 5칸 → 9칸** · `08-highlight-9-full.png` 인게임 9칸
+  - `09-shop-tools.png` 도구 강화 상점 · `10-levelup.png` 농사 레벨업 배너 · `12-bag-skill.png` 가방의 스킬/등급
+  - `11-morning-settlement.png` 아침 정산(품목·단가·소계·카운트업) · `01-farm-crops.png` 농장 전경
+  - `13-mobile-landscape.png` / `14-mobile-swing.png` / `15-mobile-morning.png` / `16-mobile-shop.png` 모바일 가로
+- **이전 스크린샷(v11)**: `downloads/cozy-village-pixel-v6/`
 - **이전 스크린샷**: `downloads/cozy-village-pixel-v5/` · 캐릭터 시트 확대 컷은 `downloads/cozy-village-pixel-v10/`
   - `07-lineup.png` / `08-lineup-strip.png` 유준·지은·주민 3명 라인업과 확대 띠
   - `walk-<dir>-0..3.png` 4방향 × 4프레임 보행 연속 컷
@@ -19,6 +21,13 @@
   - `05-village-npc.png` NPC가 걸어 다니는 마을 광장 · `npc-*.png` 주민 3명
   - `06-mobile-landscape.png` **가로 모드** 조이스틱·핫바·A 버튼
 
+> **v12는 성장·손맛 판입니다.** ① 도구를 쓰는 순간이 `준비→휘두름→마무리` 3프레임 스윙 + 도구별 궤적(내려치기·붓기·베기)
+> + 흙·나무·돌·물 파편 + 미세 반동 + 효과음으로 이어집니다(타격 순간에 서버 동작이 맞춰집니다). 캐릭터의 얼굴·체형은 v10 그대로이고,
+> `scripts/build_v12_action_sheets.py` 가 v10 시트의 실제 프레임만 조합해 `yujun-action.png`·`jieun-action.png`(3방향×3프레임)를 굽습니다.
+> ② 괭이·물뿌리개를 **기본 → 구리(1,200) → 철(3,000) → 금(7,000)** 으로 강화하면 한 번에 **1·3·5·9칸**을 일하고 조준 프레임도 그만큼 넓어집니다.
+> ③ 농사 스킬 Lv.1~5(기력 10%씩 절약, Lv.3·5 수확 보너스) ④ 06:00 정산이 품목 아이콘·단가·소계·카운트업·한 줄 요약으로 바뀌었습니다.
+> 운영 D1은 `migrations/0005_v12_tools_skills.sql` 로 **아무것도 지우지 않고** `tools`·`skills` 테이블만 더합니다.
+>
 > **v6는 전면 리빌드입니다.** 기존 데모 마을(`RGAQB`) 데이터는 쓰지 않고,
 > `migrations/0004_pixel_v1.sql`에서 구버전 테이블을 모두 지우고 새 스키마로 시작합니다.
 >
@@ -128,7 +137,7 @@ src/hub.js     Durable Object: 접속 중일 때만 흐르는 시계, 잠자기 
 src/worker.js  API: 마을 생성/입장, 상태, 밭갈기·심기·물주기·수확·개간·출하·구매·식사
 public/art.js  모든 도트 그래픽을 코드로 생성 (타일·캐릭터·도구·작물·건물)
 public/app.js  렌더러·이동/충돌·NPC 시뮬레이션·HUD·오디오·네트워킹
-migrations/0004_pixel_v1.sql  v6 스키마 (구버전 테이블 DROP 후 새로 생성)
+migrations/0004_pixel_v1.sql  v6 스키마 · migrations/0005_v12_tools_skills.sql  v12 도구·스킬 (데이터 보존)
 ```
 
 - **Cloudflare Workers + Static Assets + Durable Object + D1**.
@@ -144,7 +153,9 @@ npm install
 npm run db:local                  # 로컬 D1 마이그레이션
 npm run dev                       # http://127.0.0.1:8787
 
-npm run test:v7                   # API/D1 로직 41개 체크
+npm run test:v12                  # v12 API 43개 체크 (도구 강화·범위·농사 XP·마이그레이션 보존)
+npm run test:v12:e2e              # v12 브라우저 E2E 36개 체크 (스윙·하이라이트·상점·아침 정산·모바일 가로)
+npm run test:v7                   # API/D1 로직 41개 체크 (회귀)
 npm run test:v7:e2e               # 브라우저 E2E 50개 체크 (좌우 방향·보행·가로 모바일·2인·스크린샷)
 npm run shots                     # 스크린샷 재촬영
 

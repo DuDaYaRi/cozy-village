@@ -70,6 +70,125 @@ export const STAMINA_COST = {
   till: 2, water: 1, chop: 4, mine: 4, weed: 1, harvest: 1, plant: 0, ship: 0,
 };
 
+// ── v12 도구 업그레이드 ────────────────────────────────────
+// 기본 → 구리(1,200) → 철(3,000) → 금(7,000)
+// shape: single 1칸 · line3 가로 3칸 · line5 가로 5칸 · square9 3×3 9칸
+export const TOOL_GRADES = [
+  { lv: 0, name: '기본', color: '#9a8f80' },
+  { lv: 1, name: '구리', color: '#c9803e' },
+  { lv: 2, name: '철', color: '#a9b6c4' },
+  { lv: 3, name: '금', color: '#e8c24a' },
+];
+
+export const TOOL_LEVELS = {
+  hoe: [
+    { lv: 0, stamina: 2, shape: 'single', coins: 0, label: '1칸' },
+    { lv: 1, stamina: 2, shape: 'line3', coins: 1200, label: '가로 3칸' },
+    { lv: 2, stamina: 3, shape: 'line5', coins: 3000, label: '가로 5칸' },
+    { lv: 3, stamina: 5, shape: 'square9', coins: 7000, label: '3×3 9칸' },
+  ],
+  water: [
+    { lv: 0, stamina: 1, shape: 'single', coins: 0, label: '1칸' },
+    { lv: 1, stamina: 2, shape: 'line3', coins: 1200, label: '가로 3칸' },
+    { lv: 2, stamina: 3, shape: 'line5', coins: 3000, label: '가로 5칸' },
+    { lv: 3, stamina: 5, shape: 'square9', coins: 7000, label: '3×3 9칸' },
+  ],
+};
+
+export const TOOL_KINDS = ['hoe', 'water'];
+export const TOOL_NAMES = { hoe: '괭이', water: '물뿌리개' };
+
+/** 도구 등급(0~3)에 맞는 한 번 사용 범위를 돌려줍니다. fx/fy 는 바라보는 앞 칸. */
+export function toolTiles(shape, fx, fy, dir) {
+  const front = { gx: fx, gy: fy };
+  if (shape === 'single' || !shape) return [front];
+  const vertical = dir === 'up' || dir === 'down';
+  if (shape === 'line3') {
+    const out = [];
+    for (const d of [-1, 0, 1]) out.push(vertical ? { gx: fx + d, gy: fy } : { gx: fx, gy: fy + d });
+    return out;
+  }
+  if (shape === 'line5') {
+    const out = [];
+    for (const d of [-2, -1, 0, 1, 2]) out.push(vertical ? { gx: fx + d, gy: fy } : { gx: fx, gy: fy + d });
+    return out;
+  }
+  if (shape === 'square9') {
+    const out = [];
+    const fwd = dir === 'up' ? -1 : dir === 'down' ? 1 : 0;
+    for (let depth = 0; depth < 3; depth++) {
+      for (const side of [-1, 0, 1]) {
+        out.push(vertical ? { gx: fx + side, gy: fy + fwd * depth } : { gx: fx + fwd * depth, gy: fy + side });
+      }
+    }
+    return out;
+  }
+  return [front];
+}
+
+export function toolSpec(tool, level) {
+  const list = TOOL_LEVELS[tool] || TOOL_LEVELS.hoe;
+  return list[Math.max(0, Math.min(list.length - 1, Number(level) || 0))];
+}
+
+// ── v12 농사 스킬 ─────────────────────────────────────────
+// XP: 밭 갈기 +2 · 심기 +1 · 물주기 +1 · 수확 +4 (칸마다)
+// 누적 임계값 40 / 120 / 260 / 480 / 800 → Lv.1~Lv.5
+// 매 레벨 기력 10% 절약(최대 50%), Lv.3·5 에 수확 보너스.
+export const FARMING = {
+  name: '농사',
+  maxLevel: 5,
+  thresholds: [40, 120, 260, 480, 800],
+  xp: { till: 2, plant: 1, water: 1, harvest: 4 },
+};
+
+export function farmingLevel(xp) {
+  let lv = 0;
+  for (const t of FARMING.thresholds) if ((Number(xp) || 0) >= t) lv++;
+  return lv;
+}
+
+export function farmingSave(level) {
+  return Math.min(0.5, Math.max(0, Number(level) || 0) * 0.1);
+}
+
+export function farmingBonusChance(level) {
+  const lv = Number(level) || 0;
+  if (lv >= 5) return 0.2;
+  if (lv >= 3) return 0.1;
+  return 0;
+}
+
+export function farmingRewardText(level) {
+  const lv = Number(level) || 0;
+  const pct = Math.min(50, Math.max(0, lv) * 10);
+  const bonus = Math.round(farmingBonusChance(lv) * 100);
+  if (!lv) return '기력 절약 없음';
+  return bonus ? `기력 ${pct}% 절약 · 수확 보너스 ${bonus}%` : `기력 ${pct}% 절약`;
+}
+
+/** 기력 소모: 도구 등급 비용에서 농사 레벨만큼 깎습니다(최소 1). */
+export function staminaForTool(tool, toolLevel, farmLevel) {
+  const spec = toolSpec(tool, toolLevel);
+  return Math.max(1, Math.floor(spec.stamina * (1 - farmingSave(farmLevel))));
+}
+
+// 다음 레벨까지 남은 XP / 진행률
+export function farmingProgress(xp) {
+  const x = Math.max(0, Number(xp) || 0);
+  const lv = farmingLevel(x);
+  const next = FARMING.thresholds[lv];
+  const prev = lv > 0 ? FARMING.thresholds[lv - 1] : 0;
+  return {
+    level: lv,
+    xp: x,
+    next: next ?? null,
+    need: next == null ? 0 : next - x,
+    base: prev,
+    pct: next == null ? 100 : Math.round(((x - prev) / (next - prev)) * 100),
+  };
+}
+
 export const START_COINS = 320;
 
 // ── 마을 주민과 시간대별 일과 ──────────────────────────────
@@ -364,6 +483,18 @@ export function publicConfig() {
     villagers: VILLAGERS,
     tools: TOOLS,
     staminaCost: STAMINA_COST,
+    toolGrades: TOOL_GRADES,
+    toolLevels: TOOL_LEVELS,
+    toolNames: TOOL_NAMES,
+    farming: {
+      name: FARMING.name,
+      maxLevel: FARMING.maxLevel,
+      thresholds: FARMING.thresholds,
+      xp: FARMING.xp,
+      rewards: Array.from({ length: FARMING.maxLevel }, (_, i) => ({
+        level: i + 1, text: farmingRewardText(i + 1),
+      })),
+    },
     startCoins: START_COINS,
     startItems: START_ITEMS,
     interiors: buildInteriors(),

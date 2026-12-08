@@ -34,6 +34,11 @@ const G = {
   seed: 'seed-turnip',
   swing: 0,
   swingDur: 0.34,
+  swingTool: null,
+  swingDir: 'down',
+  swingHitAt: 0,
+  impactAt: 0,
+  fx: [],
   peers: new Map(),
   npcs: [],
   walkPath: [],
@@ -45,6 +50,19 @@ const G = {
   dream: false,
   blockedPopupAt: 0,
 };
+
+// ── v12 도구별 스윙 ────────────────────────────────────────
+//  kind: chop(내려치기) · pour(물 붓기) · sweep(베기) · toss(뿌리기) · grab(수확)
+const SWING = {
+  hoe:     { dur: 0.44, kind: 'chop',  hit: 0.52 },
+  water:   { dur: 0.58, kind: 'pour',  hit: 0.46 },
+  axe:     { dur: 0.46, kind: 'chop',  hit: 0.54 },
+  pickaxe: { dur: 0.50, kind: 'chop',  hit: 0.56 },
+  scythe:  { dur: 0.38, kind: 'sweep', hit: 0.48 },
+  seeds:   { dur: 0.32, kind: 'toss',  hit: 0.40 },
+  hand:    { dur: 0.30, kind: 'grab',  hit: 0.44 },
+};
+const swingOf = (tool) => SWING[tool] || SWING.hoe;
 
 const CLK = { day: 1, minuteAt: 360, at: 0, running: false, synced: false };
 
@@ -97,9 +115,13 @@ function connectWS() {
       for (const p of m.peers || []) G.peers.set(p.id, { ...p, rx: p.x, ry: p.y });
       applyClock(m.clock);
     } else if (m.t === 'pos') {
-      const p = G.peers.get(m.p.id) || { ...m.p, rx: m.p.x, ry: m.p.y, online: true };
+      const prev = G.peers.get(m.p.id);
+      const p = prev || { ...m.p, rx: m.p.x, ry: m.p.y, online: true };
+      const wasSwing = !!p.swinging;
       Object.assign(p, m.p);
       p.online = true;
+      p.swinging = !!m.p.swing;
+      if (p.swinging && !wasSwing) p.swingAt = performance.now();
       G.peers.set(p.id, p);
     } else if (m.t === 'join') {
       if (m.player.id !== S?.me.id) {
@@ -170,6 +192,7 @@ function refreshStateSoon() {
 }
 
 function applyState(st) {
+  const prev = S;
   S = st;
   OBS = obstaclesMap();
   PLOT_MAP = new Map(st.plots.map((p) => [key(p.gx, p.gy), p]));
@@ -178,6 +201,13 @@ function applyState(st) {
     G.player.x = spawn.x; G.player.y = spawn.y;
     G.player.placed = true;
   }
+  // 농사 레벨업 축하 배너 (처음 상태를 받을 때는 띄우지 않습니다)
+  const nowLv = st.me?.farming?.level ?? 0;
+  if (G.stateReady && prev && nowLv > (prev.me?.farming?.level ?? 0)) {
+    const reward = (CFG.farming.rewards[nowLv - 1] || {}).text || '';
+    showLevelUp(`농사 Lv.${nowLv}`, reward);
+  }
+  G.stateReady = true;
   renderHUD();
 }
 
@@ -238,6 +268,17 @@ const SFX = {
   ui: () => tone(660, 0.05, 'square', 0.03),
   error: () => tone(180, 0.12, 'sawtooth', 0.03),
   sleep: () => { tone(392, 0.5, 'sine', 0.03, 262); setTimeout(() => tone(330, 0.6, 'sine', 0.025, 196), 220); },
+  swing: () => noise(0.07, 2600, 0.022, 'highpass'),
+  thunk: () => { noise(0.1, 420, 0.07); tone(96, 0.11, 'sine', 0.06, 62); },
+  splash: () => { noise(0.3, 2200, 0.05, 'highpass'); setTimeout(() => noise(0.22, 1500, 0.03, 'highpass'), 90); },
+  coin: () => { tone(1180, 0.05, 'square', 0.025); setTimeout(() => tone(1560, 0.05, 'square', 0.02), 55); },
+  levelup: () => {
+    [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.16, 'triangle', 0.05), i * 85));
+  },
+  upgrade: () => {
+    noise(0.12, 900, 0.05);
+    [392, 523, 659].forEach((f, i) => setTimeout(() => tone(f, 0.12, 'square', 0.035), 60 + i * 80));
+  },
 };
 function sfx(name) { if (!muted && SFX[name]) SFX[name](); }
 
@@ -694,10 +735,17 @@ function drawCharSprite(spr, x, y) {
 function drawMe(t) {
   const p = G.player;
   const set = CHARS[p.lookKey || 'boy'];
-  const f = charFrame(p.anim, p.moving);
+  const af = actionFrame();
+  let spr, dip = 0;
+  if (af != null && set.action) {
+    spr = set.action[p.dir][af];
+    const pr = swingProgress();
+    dip = pr > 0.4 && pr < 0.82 ? 1 : 0;   // 내려치는 순간 1px 내려앉는 무게
+  } else {
+    spr = set[p.dir][charFrame(p.anim, p.moving)];
+  }
   drawShadow(p.x, p.y);
-  const spr = set[p.dir][f];
-  drawCharSprite(spr, p.x, p.y);
+  drawCharSprite(spr, p.x, p.y + dip);
   drawSwing(t);
 }
 
@@ -707,7 +755,17 @@ function drawPeer(peer, t) {
   peer.rx = lerp(peer.rx, peer.x, 0.25);
   peer.ry = lerp(peer.ry, peer.y, 0.25);
   drawShadow(peer.rx, peer.ry);
-  drawCharSprite(set[peer.dir] ? set[peer.dir][f] : set.down[0], peer.rx, peer.ry);
+  const swinging = peer.swing && t - (peer.swingAt || 0) < 480;
+  if (swinging && set.action && set.action[peer.dir]) {
+    const k = clamp((t - (peer.swingAt || 0)) / 440, 0, 1);
+    drawCharSprite(set.action[peer.dir][k < 0.35 ? 0 : k < 0.7 ? 1 : 2], peer.rx, peer.ry);
+    drawToolArc({
+      tool: peer.tool || 'hoe', dir: peer.dir || 'down', prog: k,
+      x: peer.rx, y: peer.ry, trail: false,
+    });
+  } else {
+    drawCharSprite(set[peer.dir] ? set[peer.dir][f] : set.down[0], peer.rx, peer.ry);
+  }
 }
 
 function drawNpc(n, t) {
@@ -717,47 +775,259 @@ function drawNpc(n, t) {
   drawCharSprite(set[n.dir][f], n.x, n.y);
 }
 
-function drawSwing(t) {
-  if (G.swing <= 0) return;
-  const p = G.player;
-  const prog = 1 - G.swing / G.swingDur;
-  const icon = ICONS[G.tool] || ICONS.hoe;
-  const dirs = { down: 0, left: -Math.PI / 2, up: Math.PI, right: Math.PI / 2 };
-  const base = dirs[p.dir] || 0;
-  const ang = base - 1.4 + prog * 2.2;
-  const hx = p.x + (p.dir === 'left' ? -14 : p.dir === 'right' ? 14 : 11);
-  const hy = p.y - 24 + (p.dir === 'down' ? 2 : p.dir === 'up' ? -12 : 0);
+// ── 스윙 진행도 ─────────────────────────────────────────
+function swingProgress() {
+  if (G.swingDur <= 0) return 1;
+  return clamp(1 - G.swing / G.swingDur, 0, 1);
+}
+function actionFrame() {
+  if (G.swing <= 0) return null;
+  const p = swingProgress();
+  return p < 0.34 ? 0 : p < 0.74 ? 1 : 2;
+}
+const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+// 타격 시점(hit)에 이미 목표 방향(0.86)에 닿도록 앞쪽에 힘을 싣는 곡선.
+// 남은 구간은 14%만 더 따라 나가 '휙 내려치고 살짝 파고드는' 느낌을 냅니다.
+function swingEase(p, hit = 0.52) {
+  if (p <= hit) return 0.86 * (1 - Math.pow(1 - p / hit, 2.2));
+  return 0.86 + 0.14 * ((p - hit) / Math.max(0.001, 1 - hit));
+}
+
+// 방향별 기준 각도(도) — 화면 좌표(오른쪽 0°, 아래 90°)
+const FACE_ANGLE = { right: 0, down: 90, left: 180, up: -90 };
+
+function swingShape(tool, kind) {
+  // len: 손까지 거리 · extra: 종류별로 더 크게 따라 나가는 각도
+  if (kind === 'chop') return { len: 24, extra: 0, size: 24 };
+  if (kind === 'pour') return { len: 22, extra: 26, size: 22 };
+  if (kind === 'sweep') return { len: 27, extra: 48, size: 24 };
+  if (kind === 'toss') return { len: 19, extra: 8, size: 18 };
+  return { len: 19, extra: 6, size: 18 };
+}
+
+// 방향별 궤적 — 앞 방향(face) 기준 상대 각도.
+// s: 젖히는 쪽, e: 내려치는 쪽. s>0 이면 반시계로 돌아갑니다(좌·상).
+const ARCS = {
+  down: { s: -140, e: 12 },
+  up: { s: 140, e: -12 },
+  left: { s: 130, e: -12 },
+  right: { s: -130, e: 12 },
+};
+
+function pivotFor(dir, x, y) {
+  if (dir === 'down') return { x, y: y - 24 };
+  if (dir === 'up') return { x, y: y - 38 };   // 위를 볼 땐 머리 위로 들 수 있게 어깨를 기준으로
+  if (dir === 'left') return { x: x - 4, y: y - 26 };
+  return { x: x + 4, y: y - 26 };
+}
+
+function drawToolArc({ tool, dir, prog, x, y, trail = true }) {
+  const spec = swingOf(tool);
+  const shape = swingShape(tool, spec.kind);
+  const face = FACE_ANGLE[dir] ?? 90;
+  const arc = ARCS[dir] || ARCS.down;
+  const dirSign = arc.s > 0 ? -1 : 1;
+  const a0 = (face + arc.s) * Math.PI / 180;
+  const a1 = (face + arc.e + shape.extra * dirSign) * Math.PI / 180;
+  const pv = pivotFor(dir, x, y);
+  const icon = ICONS[tool] || ICONS.hoe;
+  const e = swingEase(clamp(prog, 0, 1), spec.hit);
+  const ang = a0 + (a1 - a0) * e;
+  const len = shape.len;
+  const hx = pv.x + Math.cos(ang) * len;
+  const hy = pv.y + Math.sin(ang) * len;
+
+  // 궤적(swoosh) — 방금 지나온 호를 옅은 조각으로 남깁니다.
+  if (trail && prog > 0.06 && prog < 0.94) {
+    const steps = 11;
+    const band = 9;
+    for (let i = 0; i < steps; i++) {
+      const k = clamp(e - (i + 1) * 0.030, 0, 1);
+      if (k <= 0.02) continue;
+      const aa = a0 + (a1 - a0) * k;
+      const al = (1 - i / steps) * 0.34;
+      ctx.fillStyle = `rgba(255,250,225,${al.toFixed(3)})`;
+      const sx = pv.x + Math.cos(aa) * len;
+      const sy = pv.y + Math.sin(aa) * len;
+      const mx = pv.x + Math.cos(aa) * (len + band);
+      const my = pv.y + Math.sin(aa) * (len + band);
+      ctx.fillRect(Math.round(sx) - 1, Math.round(sy) - 1, 3, 3);
+      ctx.fillRect(Math.round(mx) - 1, Math.round(my) - 1, 3, 3);
+    }
+  }
+
+  // 손 — 도구를 쥔 자리를 몸과 이어 줍니다.
+  ctx.fillStyle = '#f2c49a';
+  ctx.fillRect(Math.round(hx) - 1, Math.round(hy) - 1, 3, 3);
+  ctx.fillStyle = 'rgba(60,40,25,0.55)';
+  ctx.fillRect(Math.round(hx) - 1, Math.round(hy) + 2, 3, 1);
+
+  // 도구 아이콘은 손잡이 끝이 손에 오도록 45° 돌려 그립니다(아이콘 기본 대각선 = 오른쪽 위).
+  const sz = shape.size || 20;
+  // 아이콘마다 '날이 나가는 쪽'이 다릅니다: 괭이는 왼쪽 아래, 도끼·곡괭이·낫·물뿌리개는 오른쪽 위.
+  const toolSide = tool === 'hoe' ? 3 * Math.PI / 4 : -Math.PI / 4;
   ctx.save();
   ctx.translate(Math.round(hx), Math.round(hy));
-  ctx.rotate(ang);
-  ctx.drawImage(icon, -10, -10, 20, 20);
+  ctx.rotate(ang - toolSide);
+  ctx.drawImage(icon, 0, -sz / 2, sz, sz);
   ctx.restore();
-  // 타격 먼지
-  if (prog > 0.55 && prog < 0.8) {
-    const tg = targetTile();
-    ctx.fillStyle = 'rgba(255,255,255,0.5)';
-    ctx.fillRect(tg.gx * T + 4, tg.gy * T + 10, 3, 2);
-    ctx.fillRect(tg.gx * T + 9, tg.gy * T + 12, 2, 2);
+  return { hx, hy, ang };
+}
+
+function drawSwing() {
+  if (G.swing <= 0) return;
+  const prog = swingProgress();
+  const p = G.player;
+  drawToolArc({ tool: G.swingTool || G.tool, dir: G.swingDir || p.dir, prog, x: p.x, y: p.y });
+}
+
+// ── 파편 · 물방울 ────────────────────────────────────────
+const FX_COLORS = {
+  dirt: ['#7a5230', '#96683f', '#5d3d24', '#a8784a'],
+  wood: ['#b9854a', '#8a5f37', '#d8ab6a'],
+  stone: ['#b9b6ad', '#8f8d86', '#d8d5cb'],
+  water: ['#8fd6f5', '#5fb4e0', '#c9ecfb'],
+  leaf: ['#6aa84f', '#8fbf6a', '#4d7f38'],
+  harvest: ['#ffd76a', '#f0a53a', '#fff3c0'],
+  seed: ['#e8d08a', '#c9b06a'],
+};
+
+function spawnBurst(x, y, kind, n = 7, spread = 2.4) {
+  const colors = FX_COLORS[kind] || FX_COLORS.dirt;
+  for (let i = 0; i < n; i++) {
+    if (G.fx.length > 90) break;
+    G.fx.push({
+      x: x + (Math.random() - 0.5) * spread * 6,
+      y: y + (Math.random() - 0.5) * 3,
+      vx: (Math.random() - 0.5) * 34,
+      vy: -Math.random() * 26 - 4,
+      g: kind === 'water' ? 120 : 90,
+      t: 0,
+      life: 0.34 + Math.random() * 0.42,
+      c: colors[(Math.random() * colors.length) | 0],
+      s: Math.random() < 0.35 ? 2 : 1,
+    });
   }
+}
+
+/** 바라보는 칸(들)에 도구별 파편을 뿌립니다. */
+function impactFx(tiles, kind) {
+  for (const t of tiles || []) {
+    const cx = t.gx * T + 8, cy = t.gy * T + 11;
+    if (kind === 'water') {
+      spawnBurst(cx, cy - 6, 'water', 6, 2.6);
+      spawnBurst(cx, cy, 'water', 3, 1.4);
+    } else if (kind === 'harvest') {
+      spawnBurst(cx, cy - 4, 'harvest', 7, 1.8);
+    } else if (kind === 'seed') {
+      spawnBurst(cx, cy - 2, 'seed', 4, 1.2);
+    } else {
+      spawnBurst(cx, cy, kind, 5, 2.2);
+    }
+  }
+}
+
+function updateFx(dt) {
+  for (const p of G.fx) {
+    p.t += dt;
+    p.vy += p.g * dt;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+  }
+  G.fx = G.fx.filter((p) => p.t < p.life);
+}
+
+function drawFx() {
+  for (const p of G.fx) {
+    const a = clamp(1 - p.t / p.life, 0, 1);
+    ctx.globalAlpha = a;
+    ctx.fillStyle = p.c;
+    ctx.fillRect(Math.round(p.x), Math.round(p.y), p.s, p.s);
+  }
+  ctx.globalAlpha = 1;
 }
 
 function drawTarget() {
   if (G.hideTarget) return;
   if (G.scene === 'world' && (modalOpen() || G.sleeping)) return;
   const tg = targetTile();
+  const useArea = G.scene === 'world' && (G.tool === 'hoe' || G.tool === 'water');
+  const shape = useArea ? areaShape(G.tool) : 'single';
+  const tiles = areaTiles(shape, tg.gx, tg.gy, G.player.dir);
   const action = targetActionInfo();
-  const x = tg.gx * T, y = tg.gy * T;
-  ctx.fillStyle = action ? 'rgba(255,240,170,0.16)' : 'rgba(255,255,255,0.10)';
-  ctx.fillRect(x, y, T, T);
-  ctx.strokeStyle = action ? 'rgba(255,228,120,0.95)' : 'rgba(255,255,255,0.6)';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(x + 0.5, y + 0.5, T - 1, T - 1);
-  // 모서리 표시
-  ctx.fillStyle = action ? '#ffe478' : 'rgba(255,255,255,0.85)';
-  ctx.fillRect(x, y, 3, 1); ctx.fillRect(x, y, 1, 3);
-  ctx.fillRect(x + T - 3, y, 3, 1); ctx.fillRect(x + T - 1, y, 1, 3);
-  ctx.fillRect(x, y + T - 1, 3, 1); ctx.fillRect(x, y + T - 3, 1, 3);
-  ctx.fillRect(x + T - 3, y + T - 1, 3, 1); ctx.fillRect(x + T - 1, y + T - 3, 1, 3);
+  const multi = tiles.length > 1;
+  let minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
+  for (const t of tiles) {
+    const ok = tileReady(t, G.tool);
+    const x = t.gx * T, y = t.gy * T;
+    minX = Math.min(minX, x); minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x + T); maxY = Math.max(maxY, y + T);
+    ctx.fillStyle = ok ? 'rgba(255,240,170,0.20)' : multi ? 'rgba(120,140,120,0.14)' : 'rgba(255,255,255,0.08)';
+    ctx.fillRect(x, y, T, T);
+    ctx.strokeStyle = ok ? 'rgba(255,228,120,0.9)' : 'rgba(255,255,255,0.42)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 0.5, y + 0.5, T - 1, T - 1);
+    if (!multi) {
+      ctx.fillStyle = ok ? '#ffe478' : 'rgba(255,255,255,0.85)';
+      ctx.fillRect(x, y, 3, 1); ctx.fillRect(x, y, 1, 3);
+      ctx.fillRect(x + T - 3, y, 3, 1); ctx.fillRect(x + T - 1, y, 1, 3);
+      ctx.fillRect(x, y + T - 1, 3, 1); ctx.fillRect(x, y + T - 3, 1, 3);
+      ctx.fillRect(x + T - 3, y + T - 1, 3, 1); ctx.fillRect(x + T - 1, y + T - 3, 1, 3);
+    }
+  }
+  // 3칸·5칸·9칸은 전체를 한 덩어리로 보이게 바깥 테두리를 한 번 더
+  if (multi) {
+    ctx.strokeStyle = action ? 'rgba(255,232,140,0.95)' : 'rgba(255,255,255,0.55)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(minX + 1, minY + 1, maxX - minX - 2, maxY - minY - 2);
+  }
+}
+
+// ── 도구 범위 ──────────────────────────────────────────
+function toolLevel(tool) {
+  const t = S?.me?.tools || {};
+  return Number(t[tool] || 0);
+}
+function areaShape(tool) {
+  const list = CFG.toolLevels && CFG.toolLevels[tool];
+  if (!list) return 'single';
+  const lv = toolLevel(tool);
+  return (list[Math.min(lv, list.length - 1)] || list[0]).shape;
+}
+/** 서버(src/world.js)의 toolTiles 와 같은 규칙입니다. */
+function areaTiles(shape, fx, fy, dir) {
+  const front = { gx: fx, gy: fy };
+  if (shape === 'single' || !shape) return [front];
+  const vertical = dir === 'up' || dir === 'down';
+  if (shape === 'line3' || shape === 'line5') {
+    const r = shape === 'line3' ? 1 : 2;
+    const out = [];
+    for (let d = -r; d <= r; d++) out.push(vertical ? { gx: fx + d, gy: fy } : { gx: fx, gy: fy + d });
+    return out;
+  }
+  if (shape === 'square9') {
+    const fwd = dir === 'up' ? -1 : dir === 'down' ? 1 : 0;
+    const out = [];
+    for (let depth = 0; depth < 3; depth++) {
+      for (const side of [-1, 0, 1]) {
+        out.push(vertical ? { gx: fx + side, gy: fy + fwd * depth } : { gx: fx + fwd * depth, gy: fy + side });
+      }
+    }
+    return out;
+  }
+  return [front];
+}
+/** 이 칸에 지금 도구를 쓸 수 있는가(하이라이트 밝기용) */
+function tileReady(t, tool) {
+  if (G.scene !== 'world') return false;
+  if (!inFarmTile(t.gx, t.gy)) return false;
+  if (solidAt(t.gx, t.gy)) return false;
+  const k = key(t.gx, t.gy);
+  if (OBS.has(k)) return false;
+  const plot = PLOT_MAP.get(k);
+  if (tool === 'hoe') return !plot;
+  if (tool === 'water') return !!plot && !!plot.item && !plot.watered;
+  return false;
 }
 
 function drawDust() {
@@ -792,6 +1062,7 @@ function render(t) {
   drawGround(t);
   drawTarget();
   drawObjects();
+  drawFx();
   drawDust();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   drawAmbient(minute);
@@ -864,76 +1135,130 @@ function currentSeedList() {
   return out;
 }
 
+function startSwing(tool) {
+  const spec = swingOf(tool);
+  G.swingDur = spec.dur;
+  G.swing = spec.dur;
+  G.swingTool = tool;
+  G.swingDir = G.player.dir;
+  sfx('swing');
+}
+
+/** 스윙이 타격 지점에 닿는 순간에 실제 동작을 보냅니다(모션과 결과가 따로 놀지 않게). */
+function swingThen(tool, fn) {
+  if (G.pending) { const old = G.pending; G.pending = null; try { old.fn(); } catch { /* noop */ } }
+  startSwing(tool);
+  const spec = swingOf(tool);
+  G.pending = { at: performance.now() + spec.dur * spec.hit * 1000, fn };
+}
+
+function frontTiles() {
+  const tg = targetTile();
+  const shape = (G.tool === 'hoe' || G.tool === 'water') ? areaShape(G.tool) : 'single';
+  return areaTiles(shape, tg.gx, tg.gy, G.player.dir);
+}
+
 async function useTool() {
   if (!S || G.sleeping || modalOpen()) return;
-  G.swing = G.swingDur;
+  // 스윙 초반에는 입력을 삼켜 모션이 뚝 끊기지 않게 합니다.
+  if (G.swing > 0 && swingProgress() < 0.38) return;
+  const tool = G.tool;
   const tg = targetTile();
   const k = key(tg.gx, tg.gy);
 
-  // 1) 장애물
+  // 1) 장애물 — 도구가 맞아야 합니다
   if (G.scene === 'world' && OBS.has(k)) {
     const kind = OBS.get(k);
     const need = { weed: 'scythe', branch: 'scythe', stone: 'pickaxe', tree: 'axe' }[kind];
-    if (need && G.tool !== need) {
+    if (need && tool !== need) {
       const name = { scythe: '낫', pickaxe: '곡괭이', axe: '도끼' }[need];
       sfx('error');
       toast(`이건 ${name}이 필요해요`);
       return;
     }
-    sfx(kind === 'tree' ? 'chop' : kind === 'stone' ? 'pick' : 'scythe');
-    const res = await action('clear', { gx: tg.gx, gy: tg.gy });
-    if (res?.cleared) {
-      toast(`${itemName(res.cleared.item)} ${res.cleared.qty}개를 얻었어요`);
-      if (res.cleared.kind === 'tree') sfx('chop');
-    }
+    swingThen(tool, async () => {
+      if (kind === 'tree') sfx('chop');
+      else if (kind === 'stone') sfx('pick');
+      else sfx('scythe');
+      const res = await action('clear', { gx: tg.gx, gy: tg.gy });
+      if (res?.cleared) {
+        impactFx([tg], kind === 'tree' ? 'wood' : kind === 'stone' ? 'stone' : 'leaf');
+        toast(`${itemName(res.cleared.item)} ${res.cleared.qty}개를 얻었어요`);
+        if (res.cleared.kind === 'tree') sfx('chop');
+      }
+    });
     return;
   }
 
   // 2) 밭
   if (G.scene === 'world') {
-    const plot = PLOT_MAP.get(key(tg.gx, tg.gy));
+    const plot = PLOT_MAP.get(k);
     if (plot) {
       if (plot.ready) {
-        if (G.tool !== 'hand') { toast('수확은 손으로 해요 (7번)'); sfx('error'); return; }
-        sfx('harvest');
-        const res = await action('harvest', { gx: tg.gx, gy: tg.gy });
-        if (res?.harvested) toast(`${res.harvested.name}을(를) 수확했어요!`);
+        if (tool !== 'hand') { toast('수확은 손으로 해요 (7번)'); sfx('error'); return; }
+        swingThen(tool, async () => {
+          sfx('harvest');
+          const res = await action('harvest', { gx: tg.gx, gy: tg.gy });
+          if (res?.harvested) {
+            impactFx([tg], 'harvest');
+            const bonus = res.harvested.bonus ? ' (보너스 +1!)' : '';
+            toast(`${res.harvested.name}을(를) 수확했어요!${bonus}`);
+          }
+        });
         return;
       }
       if (plot.item) {
-        if (G.tool !== 'water') { toast('물뿌리개로 물을 줄 수 있어요 (2번)'); return; }
+        if (tool !== 'water') { toast('물뿌리개로 물을 줄 수 있어요 (2번)'); return; }
         if (plot.watered) { toast('오늘은 이미 물을 줬어요'); return; }
-        sfx('water');
-        await action('water', { gx: tg.gx, gy: tg.gy });
+        const tiles = frontTiles();
+        swingThen(tool, async () => {
+          sfx('splash');
+          const res = await action('water', { gx: tg.gx, gy: tg.gy, dir: G.player.dir });
+          if (res?.applied) {
+            impactFx(res.tiles || [tg], 'water');
+            if (res.applied > 1) toast(`${res.applied}칸에 물을 줬어요`);
+          }
+        });
         return;
       }
-      if (G.tool === 'seeds') {
+      if (tool === 'seeds') {
         const seeds = currentSeedList();
         if (!seeds.length) { toast('가방에 씨앗이 없어요. 잡화점에서 사요'); sfx('error'); return; }
-        if (seeds.length === 1 || G.seed === seeds[0]) {
-          if (G.seed && S.inventory[G.seed]) { await plant(G.seed, tg.gx, tg.gy); return; }
+        if (seeds.length === 1 || G.seed === seeds[0] || (G.seed && S.inventory[G.seed])) {
+          if (G.seed && S.inventory[G.seed]) { plant(G.seed, tg.gx, tg.gy); return; }
         }
         openSeedPicker((seed) => plant(seed, tg.gx, tg.gy));
         return;
       }
-      if (G.tool === 'hoe') { toast('이미 갈아 둔 밭이에요'); return; }
+      if (tool === 'hoe') { toast('이미 갈아 둔 밭이에요'); return; }
       toast('씨앗을 심으려면 씨앗을 골라요 (6번)');
       return;
     }
-    if (G.tool === 'hoe' && inFarmTile(tg.gx, tg.gy) && !solidAt(tg.gx, tg.gy)) {
-      sfx('hoe');
-      await action('till', { gx: tg.gx, gy: tg.gy });
+    if (tool === 'hoe' && inFarmTile(tg.gx, tg.gy) && !solidAt(tg.gx, tg.gy)) {
+      swingThen(tool, async () => {
+        sfx('hoe');
+        const res = await action('till', { gx: tg.gx, gy: tg.gy, dir: G.player.dir });
+        if (res?.applied) {
+          impactFx(res.tiles || [tg], 'dirt');
+          if (res.applied > 1) toast(`${res.applied}칸을 갈았어요`);
+        }
+      });
       return;
     }
-    if (G.tool === 'water') { sfx('water'); return; }
+    if (tool === 'water') {
+      // 갈아만 두고 아무것도 안 심은 칸 등 — 물뿌리개를 헛휘두름
+      swingThen(tool, () => { sfx('water'); impactFx([tg], 'water'); });
+      return;
+    }
   }
-  sfx('swing' in SFX ? 'swing' : 'hoe');
+  swingThen(tool, () => sfx('swing'));
 }
 
 async function plant(seed, gx, gy) {
-  sfx('hoe');
+  startSwing('seeds');
   const res = await action('plant', { gx, gy, seed });
   if (res?.ok) {
+    impactFx([{ gx, gy }], 'seed');
     const nm = (CFG.items[seed] || {}).name || '씨앗';
     toast(`${nm}을(를) 심었어요`);
     if ((S.inventory?.[seed] || 0) <= 0) {
@@ -1108,23 +1433,66 @@ function onNewDay(day, reason) {
 }
 
 let shownMorning = 0;
+
+function morningSummary(rep) {
+  if (!rep || !rep.items.length) return '어제는 상자에 넣어 둔 게 없었어요. 오늘 첫 수확을 노려 봐요.';
+  const list = [...rep.items].sort((a, b) => b.qty - a.qty);
+  const top = list[0];
+  const others = list.length - 1;
+  const nm = itemName(top.item);
+  const rest = others > 0 ? ` 외 ${others}가지` : '';
+  return `${nm} ${top.qty}개${rest}를 출하해 ${(rep.total || 0).toLocaleString()}동화를 받았어요.`;
+}
+
 function showMorning(day, from) {
   if (shownMorning === day) return;
   shownMorning = day;
-  const st = S;
-  const rep = st?.report;
-  const lines = [];
-  if (rep && rep.items.length) {
-    for (const it of rep.items) lines.push(`${itemName(it.item)} ×${it.qty} → ${it.coins} G`);
-  }
+  const rep = S?.report;
+  const items = rep?.items || [];
+  const total = rep?.total || 0;
+  const rows = items.map((it) => {
+    const unit = it.qty ? Math.round(it.coins / it.qty) : 0;
+    return `<div class="m-row">
+        <canvas class="ic" width="32" height="32" data-icon="${it.item}"></canvas>
+        <div class="m-nm">${itemName(it.item)}<small>${unit} G × ${it.qty}</small></div>
+        <div class="m-sub">${it.coins.toLocaleString()} G</div>
+      </div>`;
+  }).join('');
+  const farmLv = S?.me?.farming?.level ?? 0;
   $('#morning-title').textContent = `${day}일차 아침이 밝았어요`;
   $('#morning-body').innerHTML = `
-    <p class="small">어제 출하 상자 정산</p>
-    <div class="big">${rep ? rep.total : 0} G</div>
-    <div class="lines">${lines.length ? lines.join('<br>') : '어제는 상자에 넣어 둔 게 없어요'}</div>
-    <p class="small">기력이 가득 찼어요. 오늘도 천천히 가꿔 봐요.</p>`;
+    <div class="m-hero">
+      <span class="m-sun"></span>
+      <div class="m-hero-txt">
+        <em>어제의 출하 정산</em>
+        <div class="m-total"><b id="m-count">0</b><i>G</i></div>
+      </div>
+    </div>
+    ${rows ? `<div class="m-list">${rows}</div>` : '<div class="m-empty">어제는 상자에 넣어 둔 게 없어요</div>'}
+    <div class="m-line">${morningSummary(rep)}</div>
+    <div class="m-foot"><span>기력이 가득 찾어요</span><span class="m-chip">🌱 농사 Lv.${farmLv}</span></div>`;
   $('#morning').hidden = false;
-  sfx('harvest');
+  paintModalIcons();
+  countUp($('#m-count'), total);
+  if (total > 0) sfx('harvest');
+}
+
+function countUp(el, total, ms = 780) {
+  if (!el) return;
+  const start = performance.now();
+  let lastTick = 0;
+  const step = (t) => {
+    const k = clamp((t - start) / ms, 0, 1);
+    const e = 1 - Math.pow(1 - k, 3);
+    el.textContent = Math.round(total * e).toLocaleString();
+    if (k < 1) {
+      if (total > 0 && t - lastTick > 90) { lastTick = t; if (total > 60) sfx('coin'); }
+      requestAnimationFrame(step);
+    } else {
+      el.textContent = total.toLocaleString();
+    }
+  };
+  requestAnimationFrame(step);
 }
 
 // ── 모달: 상점 · 가방 · 출하 ─────────────────────────────
@@ -1135,7 +1503,7 @@ function openModal(html) {
 function closeModal() { $('#modal').hidden = true; }
 function icon(img, cls = '') { return `<canvas class="ic ${cls}" width="32" height="32" data-icon="${img}"></canvas>`; }
 function paintModalIcons() {
-  for (const c of document.querySelectorAll('#modal-body canvas.ic, #hotbar canvas, .char-prev')) {
+  for (const c of document.querySelectorAll('#modal-body canvas.ic, #morning-body canvas.ic, #hotbar canvas, .char-prev')) {
     const g = c.getContext('2d');
     g.imageSmoothingEnabled = false;
     const id = c.dataset.icon;
@@ -1148,22 +1516,73 @@ function paintModalIcons() {
 
 function itemName(id) { return (CFG.items[id] || {}).name || id; }
 
-function openShop() {
+let shopTab = 'goods';
+function openShop(tab) {
+  if (tab) shopTab = tab;
   sfx('ui');
-  const rows = CFG.shopStock.map((id) => {
+  const tabs = `<div class="shop-tabs">
+      <button data-shop-tab="goods" class="${shopTab === 'goods' ? 'on' : ''}">🌱 씨앗·간식</button>
+      <button data-shop-tab="tools" class="${shopTab === 'tools' ? 'on' : ''}">🔨 도구 강화</button>
+    </div>`;
+  const body = shopTab === 'tools' ? toolShopHTML() : goodsShopHTML();
+  openModal(`<h2>달이의 잡화점</h2>
+    <p>가진 동화: <b>${S.me.coins} G</b></p>
+    ${tabs}
+    ${body}
+    <button class="close" data-close>나가기</button>`);
+  paintModalIcons();
+}
+
+function goodsShopHTML() {
+  return CFG.shopStock.map((id) => {
     const meta = CFG.items[id];
     const have = S.inventory[id] || 0;
+    const can = S.me.coins >= meta.price;
     return `<div class="row">${icon(id)}
       <div class="nm">${meta.name}<small>가지고 있음 ${have}개</small></div>
       <div class="price">${meta.price} G</div>
-      <button data-buy="${id}" data-qty="1">1개</button>
-      <button data-buy="${id}" data-qty="5" class="ghost">5개</button></div>`;
+      <button data-buy="${id}" data-qty="1" ${can ? '' : 'disabled'}>1개</button>
+      <button data-buy="${id}" data-qty="5" class="ghost" ${can ? '' : 'disabled'}>5개</button></div>`;
   }).join('');
-  openModal(`<h2>달이의 잡화점</h2>
-    <p>씨앗과 간식을 팔아요. 가진 동화: <b>${S.me.coins} G</b></p>
-    ${rows}
-    <button class="close" data-close>나가기</button>`);
-  paintModalIcons();
+}
+
+function toolCostNow(tool) {
+  const lv = toolLevel(tool);
+  return (S?.me?.staminaCost || {})[tool] ?? (CFG.toolLevels[tool][lv] || {}).stamina ?? 1;
+}
+
+function toolShopHTML() {
+  const rows = ['hoe', 'water'].map((tool) => {
+    const lv = toolLevel(tool);
+    const list = CFG.toolLevels[tool];
+    const cur = list[lv];
+    const next = list[lv + 1];
+    const grade = (CFG.toolGrades || [])[lv] || { name: '기본', color: '#9a8f80' };
+    const iconId = tool === 'water' ? 'water' : 'hoe';
+    const head = `<div class="nm">${CFG.toolNames[tool]} <b style="color:${grade.color}">${grade.name}</b>` +
+      (next ? ` → <b style="color:${(CFG.toolGrades[lv + 1] || {}).color}">${(CFG.toolGrades[lv + 1] || {}).name}</b>` : '') +
+      `<small>지금 ${cur.label} · 기력 ${toolCostNow(tool)}</small>` +
+      (next ? `<small>강화하면 ${next.label} · 기력 ${next.stamina}</small>` : '<small>최고 등급이에요</small>') +
+      `</div>`;
+    if (!next) {
+      return `<div class="row tool-row">${icon(iconId)}${head}<div class="price">MAX</div></div>`;
+    }
+    const can = S.me.coins >= next.coins;
+    return `<div class="row tool-row">${icon(iconId)}${head}
+      <div class="price">${next.coins.toLocaleString()} G</div>
+      <button data-upgrade="${tool}" ${can ? '' : 'disabled'}>강화</button></div>`;
+  }).join('');
+
+  const f = S.me.farming || { level: 0, xp: 0, pct: 0, need: 0, next: null };
+  const rewards = (CFG.farming.rewards || []).map((r) =>
+    `<li class="${r.level <= f.level ? 'got' : ''}">Lv.${r.level} — ${r.text}</li>`).join('');
+  return `<div class="tool-list">${rows}</div>
+    <h3>🌱 농사 스킬</h3>
+    <div class="skill-box">
+      <div class="skill-head"><b>Lv.${f.level}</b><span>${f.next == null ? '최고 레벨' : `다음까지 ${f.need} XP`}</span></div>
+      <div class="skill-bar"><i style="width:${f.pct}%"></i></div>
+      <ul class="skill-rewards">${rewards}</ul>
+    </div>`;
 }
 
 function openBin() {
@@ -1191,7 +1610,18 @@ function openBag() {
     return `<div class="row">${icon(id)}<div class="nm">${itemName(id)} ×${qty}
       <small>${meta.stamina ? '기력 회복' : '출하 ' + meta.price + ' G'}</small></div>${eat}</div>`;
   }).join('');
+  const f = S.me.farming || { level: 0, pct: 0, need: 0, next: null };
+  const grades = ['hoe', 'water'].map((tool) => {
+    const lv = toolLevel(tool);
+    const g = (CFG.toolGrades || [])[lv] || { name: '기본', color: '#9a8f80' };
+    return `<span class="grade-pill" style="--gc:${g.color}">${CFG.toolNames[tool]} <b>${g.name}</b> · 기력 ${toolCostNow(tool)}</span>`;
+  }).join('');
   openModal(`<h2>가방</h2><p>동화 <b>${S.me.coins} G</b> · 기력 <b>${S.me.stamina}</b>/100</p>
+    <div class="skill-box compact">
+      <div class="skill-head"><b>🌱 농사 Lv.${f.level}</b><span>${f.next == null ? '최고 레벨' : `다음까지 ${f.need} XP`}</span></div>
+      <div class="skill-bar"><i style="width:${f.pct}%"></i></div>
+      <div class="grade-row">${grades}</div>
+    </div>
     ${rows || '<div class="empty">가방이 비었어요.</div>'}
     <button class="close" data-close>닫기</button>`);
   paintModalIcons();
@@ -1255,9 +1685,22 @@ function renderHUD() {
     const on = b.dataset.tool === G.tool;
     b.classList.toggle('on', on);
     b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    if (b.dataset.tool === 'hoe' || b.dataset.tool === 'water') {
+      const lv = toolLevel(b.dataset.tool);
+      const g = (CFG.toolGrades || [])[lv];
+      b.classList.toggle('upgraded', lv > 0);
+      b.style.setProperty('--grade', g ? g.color : '#8a6a44');
+      b.dataset.grade = g ? g.name : '';
+    }
   }
   const toolChip = $('#tool-chip');
-  if (toolChip) toolChip.innerHTML = `<b>${(TOOL_META[G.tool] || {}).name || ''}</b>`;
+  if (toolChip) {
+    const nm = (TOOL_META[G.tool] || {}).name || '';
+    const lv = (G.tool === 'hoe' || G.tool === 'water') ? toolLevel(G.tool) : 0;
+    const g = (CFG.toolGrades || [])[lv];
+    toolChip.innerHTML = `<b>${nm}</b>${lv > 0 ? ` · ${g.name}` : ''}`;
+  }
+  renderFarmChip();
   // 씨앗 개수 표시
   const seedSlot = document.querySelector('#hotbar .slot[data-tool="seeds"]');
   if (seedSlot) {
@@ -1285,6 +1728,36 @@ function renderHUD() {
   const zone = zoneName();
   if (zone) { chip.hidden = false; chip.textContent = zone; } else chip.hidden = true;
   updateLabels();
+}
+
+function renderFarmChip() {
+  const el = document.getElementById('farm-chip');
+  if (!el || !S?.me?.farming) return;
+  const f = S.me.farming;
+  const lv = el.querySelector('.farm-lv');
+  if (lv) lv.textContent = `🌱 Lv.${f.level}`;
+  const fill = el.querySelector('#farm-xp-fill');
+  if (fill) fill.style.width = `${f.pct}%`;
+  el.dataset.level = String(f.level);
+  el.classList.toggle('max', f.next == null);
+  el.title = f.next == null
+    ? `농사 Lv.${f.level} · 최고 레벨`
+    : `농사 Lv.${f.level} · 다음 레벨까지 ${f.need} XP`;
+}
+
+let levelUpTimer = null;
+function showLevelUp(title, sub, variant = 'skill') {
+  const el = document.getElementById('levelup');
+  if (!el) return;
+  el.className = `levelup ${variant}`;
+  el.innerHTML = `<span class="lv-icon">${variant === 'tool' ? '🔨' : '🌱'}</span>` +
+    `<b>${title}</b><em>${sub || ''}</em>`;
+  el.hidden = false;
+  void el.offsetWidth;
+  el.classList.add('pop');
+  sfx(variant === 'tool' ? 'upgrade' : 'levelup');
+  clearTimeout(levelUpTimer);
+  levelUpTimer = setTimeout(() => { el.hidden = true; }, 2500);
 }
 
 function zoneName() {
@@ -1360,6 +1833,7 @@ function tickHud() {
 
 let toastTimer = null;
 function toast(msg, ms = 2600) {
+  window.__toastTimer = toastTimer;
   const el = $('#toast');
   el.textContent = msg;
   el.hidden = false;
@@ -1462,6 +1936,24 @@ function setupInput() {
     if (close) { closeModal(); return; }
     const copy = e.target.closest('[data-copy]');
     if (copy) { navigator.clipboard?.writeText(session.v); toast('초대 코드를 복사했어요'); return; }
+    const tabBtn = e.target.closest('[data-shop-tab]');
+    if (tabBtn) { openShop(tabBtn.dataset.shopTab); return; }
+    const up = e.target.closest('[data-upgrade]');
+    if (up) {
+      const tool = up.dataset.upgrade;
+      up.disabled = true;
+      const res = await action('upgrade', { tool });
+      if (res?.upgraded) {
+        const to = res.upgraded.to;
+        const g = (CFG.toolGrades || [])[to] || { name: '' };
+        const lvl = CFG.toolLevels[tool][to] || {};
+        showLevelUp(`${CFG.toolNames[tool]} ${g.name} 강화!`, `${lvl.label || ''} · 기력 ${lvl.stamina}`, 'tool');
+        toast(`${CFG.toolNames[tool]}를 ${g.name}로 바꿨어요`);
+        paintModalIcons();
+      }
+      openShop('tools');
+      return;
+    }
     const buy = e.target.closest('[data-buy]');
     if (buy) {
       const res = await action('buy', { item: buy.dataset.buy, qty: Number(buy.dataset.qty) });
@@ -1624,7 +2116,13 @@ function loop(t) {
     else if (!G.poseLock) { G.player.moving = false; G.player.anim += dt; }
     updateNPCs(dt);
     updateDust(dt);
-    if (G.swing > 0) G.swing = Math.max(0, G.swing - dt);
+    updateFx(dt);
+    if (G.swing > 0 && !G.freezeSwing) G.swing = Math.max(0, G.swing - dt);
+    if (G.pending && performance.now() >= G.pending.at) {
+      const job = G.pending;
+      G.pending = null;
+      try { job.fn(); } catch (e) { /* noop */ }
+    }
     setCamera(dt);
     render(t);
     tickHud();
@@ -1783,6 +2281,21 @@ async function boot() {
     charSize: { w: CHAR_W, h: CHAR_H },
     clockMinute, tileOfFeet, targetTile, findPath,
     setTool, useTool, interact, anyAction, openShop, openBin, openBag, trySleep,
+    openShopTab: (t) => openShop(t),
+    areaTiles, areaShape, toolLevel, frontTiles, swingProgress,
+    get swing() { return { active: G.swing > 0, prog: swingProgress(), tool: G.swingTool, dir: G.swingDir, dur: G.swingDur }; },
+    get fx() { return G.fx.length; },
+    showMorning, showLevelUp, countUp, impactFx,
+    upgrade: (tool) => action('upgrade', { tool }),
+    setSwing(tool, dir, prog = 0.5, freeze = true) {
+      const spec = swingOf(tool);
+      G.swingTool = tool; G.swingDir = dir; G.player.dir = dir;
+      G.swingDur = spec.dur;
+      G.swing = spec.dur * (1 - prog);
+      G.freezeSwing = freeze;
+    },
+    clearSwing() { G.swing = 0; G.freezeSwing = false; },
+    swingTable: SWING,
     teleport(x, y) { G.player.x = x; G.player.y = y; G.walkPath = []; G.cam.init = false; sendPos(true); },
     teleportTile(gx, gy) { G.player.x = gx * T + 8; G.player.y = gy * T + 12; G.walkPath = []; G.cam.init = false; sendPos(true); },
     face(dir) { G.player.dir = dir; },

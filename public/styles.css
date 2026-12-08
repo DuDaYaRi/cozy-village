@@ -238,6 +238,98 @@ button { font-family: inherit; font-weight: 700; color: inherit; cursor: pointer
 .morning .lines { font-size: 12px; line-height: 1.9; font-weight: 600; color: #3a2c20; }
 .morning .small { font-size: 10px; color: #8a6f52; margin-top: 6px; }
 
+/* ── v12 농사 스킬 칩 ───────────────────────────────── */
+.farm-chip {
+  display: flex; align-items: center; gap: 5px; background: var(--paper); padding: 4px 8px;
+  border: 3px solid var(--wood-d); box-shadow: 0 3px 0 rgba(0, 0, 0, 0.35); font-size: 11px;
+  white-space: nowrap;
+}
+.farm-chip .farm-lv { color: #3d5a2e; font-size: 11px; }
+.farm-chip .farm-bar { display: block; width: 34px; height: 6px; background: #4a3a2a; box-shadow: inset 0 0 0 1px #2a2119; }
+.farm-chip .farm-bar b { display: block; height: 100%; width: 0%; background: linear-gradient(#a8e06a, #4f8f3a); transition: width 0.3s; }
+.farm-chip.max .farm-bar b { background: linear-gradient(#ffe27a, #e8c24a); }
+
+/* ── 레벨업 · 강화 배너 ──────────────────────────────── */
+.levelup {
+  position: absolute; left: 50%; top: 96px; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 8px; padding: 9px 16px;
+  background: rgba(42, 33, 25, 0.92); color: #fffaf0;
+  border: 3px solid var(--gold); box-shadow: 0 4px 0 rgba(0, 0, 0, 0.4);
+  z-index: 19; white-space: nowrap; pointer-events: none;
+}
+.levelup .lv-icon { font-size: 18px; }
+.levelup b { font-size: 14px; color: var(--gold); letter-spacing: 0.5px; }
+.levelup em { font-style: normal; font-size: 11px; color: #f3e6c8; }
+.levelup.tool b { color: #ffd98a; }
+.levelup.pop { animation: lvpop 0.42s cubic-bezier(0.2, 1.6, 0.5, 1); }
+@keyframes lvpop {
+  0% { transform: translateX(-50%) scale(0.7); opacity: 0; }
+  60% { transform: translateX(-50%) scale(1.06); opacity: 1; }
+  100% { transform: translateX(-50%) scale(1); opacity: 1; }
+}
+
+/* ── 상점 탭 · 도구 강화 · 스킬 박스 ─────────────────── */
+.shop-tabs { display: flex; gap: 6px; margin: 8px 0 10px; }
+.shop-tabs button {
+  flex: 1; padding: 8px 4px; font-size: 12px; background: #d9c39a; border: 3px solid #b08d5e;
+  box-shadow: 0 3px 0 #b08d5e;
+}
+.shop-tabs button.on { background: var(--green); color: #fff; border-color: var(--green-d); box-shadow: 0 3px 0 var(--green-d); }
+.modal .tool-row .nm small { line-height: 1.45; }
+.skill-box {
+  margin-top: 10px; padding: 9px 10px; background: #f7ebd2; border: 2px solid #d0b98f;
+}
+.skill-box.compact { margin: 4px 0 10px; }
+.skill-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; color: #3d5a2e; }
+.skill-head span { font-size: 10px; color: #8a5f37; }
+.skill-bar { height: 8px; margin: 6px 0 4px; background: #4a3a2a; box-shadow: inset 0 0 0 1px #2a2119; }
+.skill-bar i { display: block; height: 100%; background: linear-gradient(#a8e06a, #4f8f3a); }
+.skill-rewards { margin: 6px 0 0; padding-left: 15px; font-size: 10px; line-height: 1.7; color: #8a6f52; font-weight: 600; }
+.skill-rewards li.got { color: #3d5a2e; }
+.skill-rewards li.got::marker { content: '✔ '; }
+.grade-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 7px; }
+.grade-pill {
+  font-size: 10px; padding: 3px 8px; background: #fff6e0; border: 2px solid var(--gc, #b08d5e); color: #5e3f24;
+}
+.grade-pill b { color: var(--gc, #5e3f24); }
+.slot.upgraded::before {
+  content: ''; position: absolute; top: 2px; right: 2px; width: 5px; height: 5px;
+  background: var(--grade, #8a6a44); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
+}
+
+/* ── 아침 정산 (v12) ─────────────────────────────────── */
+.morning { text-align: center; }
+.m-hero {
+  display: flex; align-items: center; justify-content: center; gap: 12px;
+  padding: 8px 6px 10px; border-bottom: 2px dashed #d0b98f; margin-bottom: 8px;
+}
+.m-sun {
+  width: 26px; height: 26px; flex: none; border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #ffeeb0 0%, #f2c04a 55%, #e0912e 100%);
+  box-shadow: 0 0 0 3px #f6e2a6, 0 3px 0 rgba(0, 0, 0, 0.12);
+}
+.m-hero-txt { text-align: left; }
+.m-hero-txt em { font-style: normal; font-size: 10px; color: #8a6f52; letter-spacing: 1px; }
+.m-total { display: flex; align-items: baseline; gap: 4px; }
+.m-total b { font-size: 30px; line-height: 1.05; color: #b9852a; text-shadow: 0 2px 0 #f3dfa6; }
+.m-total i { font-style: normal; font-size: 13px; color: #8a6a1e; }
+.m-list { max-height: 40vh; overflow: auto; margin-bottom: 6px; }
+.m-row {
+  display: flex; align-items: center; gap: 8px; padding: 4px 3px;
+  border-bottom: 1px dashed #e0cba4;
+}
+.m-row canvas { width: 24px; height: 24px; image-rendering: pixelated; flex: none; }
+.m-nm { flex: 1; text-align: left; font-size: 12px; color: #3a2c20; }
+.m-nm small { display: block; font-size: 9px; color: #8a5f37; font-weight: 600; }
+.m-sub { font-size: 12px; color: #8a6a1e; white-space: nowrap; }
+.m-empty { font-size: 12px; color: #8a6f52; padding: 10px 0; }
+.m-line { margin: 8px 0 4px; font-size: 11px; line-height: 1.5; color: #3a2c20; font-weight: 600; }
+.m-foot {
+  display: flex; justify-content: center; align-items: center; gap: 8px; margin-top: 6px;
+  font-size: 10px; color: #8a6f52;
+}
+.m-chip { padding: 2px 8px; background: #e7f0d6; border: 2px solid #9ab47a; color: #3d5a2e; }
+
 /* ── 모바일 조작 ─────────────────────────────── */
 #hud > .mobile-pad { pointer-events: none; }
 .mobile-pad { position: absolute; inset: auto 0 0 0; height: 210px; pointer-events: none; }
@@ -400,4 +492,59 @@ html.is-mobile .toast { bottom: 210px; }
 .rotate-box button {
   padding: 8px 14px; font-size: 12px; background: #d9c39a;
   border: 3px solid var(--wood-d); box-shadow: 0 3px 0 #b08d5e;
+}
+
+/* ── v12: 모바일 가로 모드 보정 (스킬 칩 · 배너 · 아침 정산) ───── */
+@media (orientation: landscape) and (max-height: 560px) and (pointer: coarse) {
+  .farm-chip { padding: 1px 5px; gap: 4px; }
+  .farm-chip .farm-lv { font-size: 9px; }
+  .farm-chip .farm-bar { width: 20px; height: 5px; }
+  .levelup { top: 40px; padding: 6px 11px; gap: 6px; }
+  .levelup .lv-icon { font-size: 14px; }
+  .levelup b { font-size: 12px; }
+  .levelup em { font-size: 9px; }
+  .modal-wrap.morning-wrap { padding: 6px; }
+  .modal.morning { max-height: 96dvh; padding: 9px 12px 8px; }
+  .morning h2 { font-size: 14px; margin-bottom: 3px; }
+  .m-hero { padding: 4px 4px 6px; gap: 9px; margin-bottom: 5px; }
+  .m-sun { font-size: 22px; }
+  .m-total b { font-size: 22px; }
+  .m-list { max-height: 30vh; }
+  .m-row { padding: 2px 2px; gap: 6px; }
+  .m-row canvas { width: 20px; height: 20px; }
+  .m-nm { font-size: 10px; }
+  .m-nm small { font-size: 8px; }
+  .m-sub { font-size: 10px; }
+  .m-line { font-size: 10px; margin: 5px 0 2px; }
+  .m-foot { font-size: 9px; margin-top: 3px; }
+  .morning .primary { padding: 8px; font-size: 13px; }
+  .shop-tabs { margin: 5px 0 7px; gap: 5px; }
+  .shop-tabs button { padding: 6px 4px; font-size: 11px; }
+  .modal .row { padding: 4px 3px; }
+}
+
+/* ── v12: 모바일 가로 모달 압축 (상점 스크롤 최소화) ─────────── */
+@media (orientation: landscape) and (max-height: 560px) and (pointer: coarse) {
+  .modal { max-height: 94dvh; padding: 8px 12px 9px; }
+  .modal h2 { font-size: 15px; margin-bottom: 3px; }
+  .modal p { margin-bottom: 5px; font-size: 11px; }
+  .modal h3 { margin: 7px 0 4px; font-size: 12px; }
+  .modal .tool-row .nm small { font-size: 8px; line-height: 1.35; }
+  .skill-box { margin-top: 6px; padding: 6px 8px; }
+  .skill-rewards { font-size: 9px; line-height: 1.45; margin-top: 3px; }
+  .skill-bar { height: 6px; margin: 4px 0 2px; }
+  .modal .close { margin-top: 8px; padding: 7px; font-size: 12px; }
+}
+@media (orientation: landscape) and (max-height: 560px) and (pointer: coarse) {
+  .skill-rewards { display: grid; grid-template-columns: 1fr 1fr; column-gap: 10px; row-gap: 0; padding-left: 13px; }
+  .modal .tool-row { padding: 4px 3px; }
+  .modal .tool-row .nm { font-size: 11px; }
+}
+@media (orientation: landscape) and (max-height: 560px) and (pointer: coarse) {
+  .modal h2 { font-size: 14px; margin: 0 0 1px; }
+  .modal p { font-size: 10px; margin: 0 0 3px; }
+  .shop-tabs { margin: 3px 0 5px; gap: 5px; }
+  .shop-tabs button { padding: 5px 3px; font-size: 10px; border-width: 2px; }
+  .skill-box { margin-top: 4px; padding: 5px 7px; }
+  .skill-head { font-size: 11px; }
 }

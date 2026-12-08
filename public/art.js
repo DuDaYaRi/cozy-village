@@ -748,6 +748,7 @@ export const CHAR_W = 64;
 export const CHAR_H = 80;
 
 const CHAR_FILES = { boy: 'yujun', girl: 'jieun', dal: 'dal', momo: 'momo', bori: 'bori' };
+const CHAR_ACTION_FILES = { boy: 'yujun-action', girl: 'jieun-action' };
 const CHAR_DIRS = ['down', 'up', 'left'];
 
 function loadImage(src) {
@@ -759,11 +760,11 @@ function loadImage(src) {
   });
 }
 
-function sliceSheet(img) {
+function sliceSheet(img, framesPerRow = 4) {
   const out = {};
   for (let r = 0; r < CHAR_DIRS.length; r++) {
     const frames = [];
-    for (let f = 0; f < 4; f++) {
+    for (let f = 0; f < framesPerRow; f++) {
       const c = makeCanvas(CHAR_W, CHAR_H);
       const g = c.getContext('2d');
       g.imageSmoothingEnabled = false;
@@ -776,6 +777,25 @@ function sliceSheet(img) {
   return out;
 }
 
+// v12 — 도구 사용 3프레임(준비 · 휘두름 · 마무리).
+// 3행 × 3프레임 시트를 읽고, 우측은 좌측의 정확한 거울상으로 만듭니다.
+function sliceAction(img) {
+  const out = {};
+  for (let r = 0; r < CHAR_DIRS.length; r++) {
+    const frames = [];
+    for (let f = 0; f < 3; f++) {
+      const c = makeCanvas(CHAR_W, CHAR_H);
+      const g = c.getContext('2d');
+      g.imageSmoothingEnabled = false;
+      g.drawImage(img, f * CHAR_W, r * CHAR_H, CHAR_W, CHAR_H, 0, 0, CHAR_W, CHAR_H);
+      frames.push(c);
+    }
+    out[CHAR_DIRS[r]] = frames;
+  }
+  out.right = out.left.map(mirrorCanvas);
+  return out;
+}
+
 export async function buildChars() {
   const sets = {};
   await Promise.all(Object.entries(CHAR_FILES).map(async ([key, file]) => {
@@ -785,6 +805,15 @@ export async function buildChars() {
     } catch (err) {
       console.warn('[chars] 시트 로드 실패, 코드 판으로 대체:', key, err);
       sets[key] = buildCodeChar(key);
+    }
+  }));
+  // 도구 사용 액션 시트 (v12). 없으면 보행 프레임을 그대로 씁니다.
+  await Promise.all(Object.entries(CHAR_ACTION_FILES).map(async ([key, file]) => {
+    try {
+      const img = await loadImage(`/assets/chars/${file}.png?v=12`);
+      if (sets[key]) sets[key].action = sliceAction(img);
+    } catch (err) {
+      console.warn('[chars] 액션 시트 로드 실패, 보행 프레임으로 대체:', key, err.message);
     }
   }));
   return sets;

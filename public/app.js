@@ -722,8 +722,8 @@ function drawSwing(t) {
   const dirs = { down: 0, left: -Math.PI / 2, up: Math.PI, right: Math.PI / 2 };
   const base = dirs[p.dir] || 0;
   const ang = base - 1.4 + prog * 2.2;
-  const hx = p.x + (p.dir === 'left' ? -16 : p.dir === 'right' ? 16 : 12);
-  const hy = p.y - 28 + (p.dir === 'down' ? 4 : p.dir === 'up' ? -16 : -2);
+  const hx = p.x + (p.dir === 'left' ? -14 : p.dir === 'right' ? 14 : 11);
+  const hy = p.y - 24 + (p.dir === 'down' ? 2 : p.dir === 'up' ? -12 : 0);
   ctx.save();
   ctx.translate(Math.round(hx), Math.round(hy));
   ctx.rotate(ang);

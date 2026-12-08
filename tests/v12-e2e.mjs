@@ -255,10 +255,13 @@ check('상단에 농사 레벨 칩', !skill.hidden && /Lv\./.test(skill.chip || 
 const levelUp = await p1.evaluate(async () => {
   const g = window.__game;
   let seen = false;
-  for (let i = 0; i < 14 && !seen; i++) {
+  for (let i = 0; i < 24 && !seen; i++) {
     await g.act('grant', { stamina: 1 });
-    const r = await g.act('till', { gx: 24, gy: 17 + (i % 8), dir: 'down' });
+    const gx = 8 + (i % 10);
+    const gy = 14 + Math.floor(i / 10) * 2;
+    const r = await g.act('till', { gx, gy, dir: 'down' });
     await new Promise((res) => setTimeout(res, 60));
+    if (r?.ok || g.state.me.farming.level >= 1) seen = seen || g.state.me.farming.level >= 1;
     if (g.state.me.farming.level >= 1) seen = true;
   }
   await g.refresh();

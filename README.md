@@ -1,4 +1,4 @@
-# 🌱 포근한 마을 v10 — IMG_2426 화풍 실제 도트 이미지 시트 2인 협동 농장
+# 🌱 포근한 마을 v11 — IMG_2426 화풍 고밀도 도트 월드 + 2인 협동 농장
 
 스타듀밸리 감성의 **픽셀 도트 2인 협동 농장 생활 게임**입니다.
 집은 각자 한 채씩, **넓은 농장 하나는 둘이 함께** 가꿉니다.
@@ -6,7 +6,13 @@
 
 - **실서버**: https://cozy-village.kim-eundong.workers.dev
 - **GitHub**: https://github.com/DuDaYaRi/cozy-village
-- **스크린샷**: `downloads/cozy-village-pixel-v5/` · 캐릭터 시트 확대 컷은 `downloads/cozy-village-pixel-v10/`
+- **스크린샷(v11)**: `downloads/cozy-village-pixel-v6/`
+  - `01-farm-overview.png` 농장 전경 · `02-houses-bin.png` 집 두 채와 출하 상자
+  - `03-plaza-fountain.png` 광장·분수·주민 · `04-crops.png` 작물 밭(순무·감자·딸기·옥수수)
+  - `05-char-lineup.png` / `05b-char-lineup-strip.png` 유준·지은·달이·모모·보리 라인업
+  - `06-evening-plaza.png` 저녁 조명 · `07-mobile-landscape.png` 가로 모드
+  - `08-river-bridge.png` 강과 나무 다리 · `09-compare-IMG_2426.png` 레퍼런스 비교 컷
+- **이전 스크린샷**: `downloads/cozy-village-pixel-v5/` · 캐릭터 시트 확대 컷은 `downloads/cozy-village-pixel-v10/`
   - `07-lineup.png` / `08-lineup-strip.png` 유준·지은·주민 3명 라인업과 확대 띠
   - `walk-<dir>-0..3.png` 4방향 × 4프레임 보행 연속 컷
   - `01-farm.png` 도트 농장 전경 · `02-house-door.png` 집 문과 캐릭터 키
@@ -19,6 +25,14 @@
 > **v8은 캐릭터 리뉴얼입니다.** 24×36 → **18×32 도트**(4방향 × 4프레임)로 스타듀밸리식 2등신 비율에 맞추고,
 > 부위마다 어두운 1px 외곽선과 3단 명암, 세로 2px 눈, 자연스러운 앞머리·옆머리 결을 넣었습니다.
 > 유준·지은과 주민 3명(달이·모모·보리) 모두 같은 규칙으로 다시 그렸고, 4프레임 보행과 좌우 방향은 그대로입니다.
+>
+> **v11은 월드 그래픽 전체를 고밀도 도트로 올린 판입니다.** `scripts/build_v11_world.py` 가
+> `attachments/2026-12-08/IMG_2426-*.jpg` 의 잔디·디딤돌·목재·지붕 색을 팔레트로 삼아 타일 16×16 ·
+> 집 96×112 · 나무 46×64 · 소품 · 작물 4단계 · 아이콘을 **게임에서 쓰는 실제 픽셀 크기로 한 칸씩** 찍어
+> `public/assets/world/**.png` 로 굽습니다(AI 이미지를 축소하면 디테일이 뭉개져서 타일·소품은 직접 찍었습니다).
+> 무봉제 타일은 경계를 넘는 도형을 반대편에 이어 붙여 만들고, 실루엣 바깥 1px 외곽선은 v10 캐릭터와 같은
+> 따뜻한 진갈색입니다. 주민 3명(달이·모모·보리)은 `images` 로 새 시트를 뽑아(`scripts/build_v11_char_sheets.py`)
+> 유준·지은과 같은 밀도로 다시 구웠습니다.
 >
 > **v10은 캐릭터를 실제 이미지 시트로 바꾼 판입니다.** `attachments/2026-12-08/IMG_2426-*.jpg` 의 화풍을
 > 레퍼런스로 `images` 도구로 3행(정면·후면·좌측) × 4프레임 스프라이트 시트 PNG를 뽑아
@@ -35,8 +49,9 @@
 
 ## 1. 무엇이 들어 있나
 
-### 🎨 도트 엔진 (외부 이미지 파일 0개)
-- 타일·소품·집은 `public/art.js`에서 **코드로 그려 캔버스에 굽습니다** (타일 16×16, 집 96×112, 나무 46×64).
+### 🎨 도트 엔진 (v11: PNG 에셋 + 코드 판 폴백)
+- 타일·소품·집·작물·아이콘은 `public/assets/world/**.png` 를 읽어 그립니다(타일 16×16, 집 96×112, 나무 46×64).
+  PNG 로드에 실패하면 `public/art.js` 의 코드 판 그림이 그대로 남습니다.
 - **캐릭터는 이미지 시트**입니다. `public/assets/chars/{yujun,jieun,dal,momo,bori}.png` — 셀 64×80, 3행(정면·후면·좌측)×4프레임, 우측은 좌측의 정확한 좌우 반전입니다.
 - `ctx.imageSmoothingEnabled = false` + 정수 배율 확대(`zoom` 2~6배)로 **칼같이 선명한 픽셀**을 유지합니다.
 - 잔디·들꽃·마른풀·흙길·광장 돌·물(2프레임 파도)·모래·다리·절벽·집안 마루/벽지·갈아 놓은 밭/젖은 밭.

@@ -209,7 +209,7 @@ function wallPaper(g, r) {
   px(g, 0, 12, T, 1, '#8b6039');
 }
 
-export function buildTiles() {
+function buildTilesCode() {
   return {
     grass: [tile(grass, 11), tile(grass, 23), tile(grass, 37)],
     flowers: tile(grassFlower, 51),
@@ -606,7 +606,7 @@ function drawCropSprite(crop, stage, id) {
   return c;
 }
 
-export function buildObjects() {
+function buildObjectsCode() {
   const tree = makeCanvas(46, 64);
   drawTree(tree.getContext('2d'), false, 1.45);
   const blossom = makeCanvas(46, 64);
@@ -651,6 +651,95 @@ export function buildObjects() {
   };
 }
 
+// ── v11 월드 에셋 (실제 픽셀 아트 PNG) ─────────────────────
+// `scripts/build_v11_world.py` 가 게임 크기 그대로 찍어 둔 PNG 를 읽어 씁니다.
+// 로드에 실패한 자리는 코드 판(v9) 그림이 그대로 남습니다.
+const WORLD_VERSION = 'v11';
+const WORLD_BASE = '/assets/world/';
+const WORLD_TILES = {
+  grass: ['tiles/grass0.png', 'tiles/grass1.png', 'tiles/grass2.png', 'tiles/grass3.png', 'tiles/grass4.png'],
+  flowers: ['tiles/flowers.png'],
+  dry: ['tiles/dry.png'],
+  path: ['tiles/path0.png', 'tiles/path1.png', 'tiles/path2.png', 'tiles/path3.png'],
+  plaza: ['tiles/plaza0.png'],
+  plazaB: ['tiles/plaza1.png'],
+  water: ['tiles/water0.png', 'tiles/water1.png'],
+  sand: ['tiles/sand.png'],
+  bridge: ['tiles/bridge.png'],
+  cliff: ['tiles/cliff.png'],
+  floor: ['tiles/floor.png'],
+  wall: ['tiles/wall.png'],
+  tilled: ['tiles/tilled.png'],
+  watered: ['tiles/watered.png'],
+};
+const WORLD_OBJS = {
+  tree: 'objs/tree.png', blossom: 'objs/blossom.png',
+  rock: 'objs/rock.png', weed: 'objs/weed.png', branch: 'objs/branch.png', stump: 'objs/stump.png',
+  bin: 'objs/bin.png', bed: 'objs/bed.png', lamp: 'objs/lamp.png', bench: 'objs/bench.png',
+  pot: 'objs/pot.png', sign: 'objs/sign.png', post: 'objs/post.png',
+  scarecrow: 'objs/scarecrow.png', hay: 'objs/hay.png',
+  fountain: 'objs/fountain.png', stall: 'objs/stall.png',
+  houseRed: 'objs/house_red.png', houseBlue: 'objs/house_blue.png',
+  shop: 'objs/shop.png', npcHouse: 'objs/npc_house.png',
+};
+const WORLD_ICONS = ['hoe', 'water', 'axe', 'pickaxe', 'scythe', 'seeds', 'hand', 'wood',
+  'stone', 'fiber', 'bread', 'coffee', 'turnip', 'potato', 'strawberry', 'corn'];
+
+function worldUrl(rel) { return `${WORLD_BASE}${rel}?v=${WORLD_VERSION}`; }
+
+function toCanvas(img) {
+  const c = makeCanvas(img.width, img.height);
+  const g = c.getContext('2d');
+  g.imageSmoothingEnabled = false;
+  g.drawImage(img, 0, 0);
+  return c;
+}
+
+async function loadWorldImage(rel) {
+  try {
+    return toCanvas(await loadImage(worldUrl(rel)));
+  } catch (err) {
+    console.warn('[world] 에셋 로드 실패, 코드 판 유지:', rel, err.message);
+    return null;
+  }
+}
+
+export async function buildTiles() {
+  const set = buildTilesCode();
+  await Promise.all(Object.entries(WORLD_TILES).map(async ([key, list]) => {
+    const imgs = await Promise.all(list.map(loadWorldImage));
+    if (imgs.every(Boolean)) set[key] = imgs.length === 1 ? imgs[0] : imgs;
+  }));
+  return set;
+}
+
+export async function buildObjects() {
+  const set = buildObjectsCode();
+  await Promise.all(Object.entries(WORLD_OBJS).map(async ([key, rel]) => {
+    const img = await loadWorldImage(rel);
+    if (img) set[key] = img;
+  }));
+  return set;
+}
+
+export async function buildIcons() {
+  const set = buildIconsCode();
+  await Promise.all(WORLD_ICONS.map(async (id) => {
+    const img = await loadWorldImage(`icons/${id}.png`);
+    if (img) set[id] = img;
+  }));
+  return set;
+}
+
+export async function buildCrops(crops) {
+  const set = buildCropsCode(crops);
+  await Promise.all(Object.keys(crops).map(async (id) => {
+    const imgs = await Promise.all([0, 1, 2, 3].map((st) => loadWorldImage(`crops/${id}_${st}.png`)));
+    if (imgs.every(Boolean)) set[id] = imgs;
+  }));
+  return set;
+}
+
 // ── 캐릭터 (v10 · IMG_2426 화풍 실제 이미지 시트) ────────────────────
 // 캐릭터는 코드로 찍지 않고, `images` 로 만든 3행(정면·후면·좌측)×4프레임 PNG 시트를
 // 그대로 잘라 씁니다. 시트는 셀 48×56, 발바닥 y=55 · 머리 중심 x=24 로 맞춰져 있고,
@@ -691,7 +780,7 @@ export async function buildChars() {
   const sets = {};
   await Promise.all(Object.entries(CHAR_FILES).map(async ([key, file]) => {
     try {
-      const img = await loadImage(`/assets/chars/${file}.png?v=10`);
+      const img = await loadImage(`/assets/chars/${file}.png?v=11`);
       sets[key] = sliceSheet(img);
     } catch (err) {
       console.warn('[chars] 시트 로드 실패, 코드 판으로 대체:', key, err);
@@ -1297,7 +1386,7 @@ export function buildCharsFromCode() {
 }
 
 // ── 도구 · 아이템 아이콘 ────────────────────────────────
-export function buildIcons() {
+function buildIconsCode() {
   const out = {};
   const mk = (fn) => {
     const c = makeCanvas(16, 16);
@@ -1425,7 +1514,7 @@ export function buildIcons() {
   return out;
 }
 
-export function buildCrops(crops) {
+function buildCropsCode(crops) {
   const out = {};
   for (const [id, meta] of Object.entries(crops)) {
     out[id] = [0, 1, 2, 3].map((s) => drawCropSprite(meta, s, id));

@@ -1,8 +1,8 @@
 {
   "name": "cozy-village",
   "private": true,
-  "version": "10.0.0",
-  "description": "포근한 마을 — IMG_2426 화풍 도트 이미지 시트 2인 협동 농장 생활 게임 (Cloudflare Workers + Durable Objects + D1)",
+  "version": "11.0.0",
+  "description": "포근한 마을 — IMG_2426 화풍 고밀도 도트 2인 협동 농장 생활 게임 (Cloudflare Workers + Durable Objects + D1)",
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
@@ -18,6 +18,9 @@
     "shots:v9": "sh tests/run-local.sh tests/v9-capture.mjs",
     "sheet:v9": "sh tests/run-local.sh tests/v9-views.mjs",
     "shots:v10": "sh tests/run-local.sh tests/v10-capture.mjs",
+    "shots:v11": "sh tests/run-local.sh tests/v11-capture.mjs",
+    "world:v11": "python3 scripts/build_v11_world.py",
+    "chars:v11": "python3 scripts/build_v11_char_sheets.py",
     "lineup:v10": "sh tests/run-local.sh tests/v10-lineup.mjs",
     "chars:v10": "python3 scripts/build_v10_char_sheets.py",
     "icons": "python3 scripts/make_icons.py"

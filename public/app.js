@@ -553,7 +553,10 @@ function drawGround(now) {
       let spr;
       if (ch === '.') {
         const h = ((x * 73856093) ^ (y * 19349663)) >>> 0;
-        spr = TILES.grass[h % 3];
+        spr = TILES.grass[h % TILES.grass.length];
+      } else if (ch === ':') {
+        const h = ((x * 19349663) ^ (y * 73856093)) >>> 0;
+        spr = TILES.path[h % TILES.path.length];
       } else spr = tileSprite(ch, now);
       ctx.drawImage(spr, x * T, y * T);
       // 농장 밭 표시
@@ -1642,11 +1645,11 @@ async function loadConfig() {
   const res = await fetch('/api/config');
   const data = await res.json();
   CFG = data.config;
-  TILES = ART.buildTiles();
-  OBJS = ART.buildObjects();
+  TILES = await ART.buildTiles();
+  OBJS = await ART.buildObjects();
   CHARS = await ART.buildChars();
-  ICONS = ART.buildIcons();
-  CROP_ART = ART.buildCrops(CFG.crops);
+  ICONS = await ART.buildIcons();
+  CROP_ART = await ART.buildCrops(CFG.crops);
 
   buildCollision();
   initNPCs();
@@ -1805,6 +1808,11 @@ async function boot() {
     renderNow: () => render(performance.now()),
     itemName, OBS,
     get tile() { return T; },
+    get TILES() { return TILES; },
+    get OBJS() { return OBJS; },
+    get ICONS() { return ICONS; },
+    get CROP_ART() { return CROP_ART; },
+    get CHARS() { return CHARS; },
   };
 }
 

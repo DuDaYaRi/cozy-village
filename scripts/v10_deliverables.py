@@ -10,7 +10,7 @@ SHOTS = ROOT.parent.parent / 'downloads' / 'cozy-village-pixel-v5'
 CHARS = ROOT / 'public' / 'assets' / 'chars'
 REF = ROOT.parent.parent / 'attachments' / '2026-12-08' / 'IMG_2426-d09aaa398fd14ae28c084129b6295fda.jpg'
 
-LABELS = {'yujun': '유준', 'jieun': '지은', 'dal': '달이', 'momo': '모모', 'bori': '보리'}
+LABELS = {'yujun': 'YUJUN', 'jieun': 'JIEUN', 'dal': 'DALI', 'momo': 'MOMO', 'bori': 'BORI'}
 S = 5
 PAD = 10
 HEAD = 30
@@ -36,7 +36,7 @@ def sheet_cut(key):
     bg.alpha_composite(big)
     canvas.paste(bg.convert('RGB'), (PAD, PAD + HEAD))
     d = ImageDraw.Draw(canvas)
-    d.text((PAD + 4, 6), f'{LABELS[key]} — {w}×{h} 시트 (정면·후면·좌측 4프레임)', fill=(40, 30, 20), font=font(20))
+    d.text((PAD + 4, 6), f'{LABELS[key]}  -  {w}x{h} sprite sheet  (down / up / left, 4 walk frames)', fill=(40, 30, 20), font=font(20))
     out = OUT / f'sheet-{key}.png'
     canvas.save(out)
     print(out)
@@ -57,8 +57,8 @@ def compare():
     canvas.paste(rc, (PAD, PAD + HEAD))
     canvas.paste(sc, (PAD * 2 + rc.width, PAD + HEAD))
     d = ImageDraw.Draw(canvas)
-    d.text((PAD + 4, 6), 'IMG_2426 (레퍼런스 화풍)', fill=(40, 30, 20), font=font(20))
-    d.text((PAD * 2 + rc.width + 4, 6), 'v10 인게임 — 유준·지은', fill=(40, 30, 20), font=font(20))
+    d.text((PAD + 4, 6), 'IMG_2426  (reference pixel style)', fill=(40, 30, 20), font=font(20))
+    d.text((PAD * 2 + rc.width + 4, 6), 'v10 in-game  -  YUJUN & JIEUN', fill=(40, 30, 20), font=font(20))
     out = OUT / 'compare-IMG_2426.png'
     canvas.save(out)
     print(out)

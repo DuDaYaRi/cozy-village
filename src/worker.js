@@ -310,7 +310,7 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
 
-    if (path === '/health') return json({ ok: true, service: 'cozy-village', version: 'v9-pixel' });
+    if (path === '/health') return json({ ok: true, service: 'cozy-village', version: 'v10-pixel' });
     if (path === '/api/config') return json({ ok: true, config: publicConfig() });
 
     const hubFor = (village) => env.VILLAGE_HUB.get(env.VILLAGE_HUB.idFromName(village));

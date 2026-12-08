@@ -39,7 +39,7 @@ const box = await page.evaluate(({ gx, gy }) => {
   };
 }, info);
 await page.screenshot({
-  path: `${SHOT}/02-house-door.png`,
+  path: `${SHOT}/04-door-height.png`,
   clip: { x: Math.max(0, box.x), y: Math.max(0, box.y), width: box.w, height: box.h },
 });
 console.log('saved');

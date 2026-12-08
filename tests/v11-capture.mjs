@@ -71,17 +71,18 @@ await page.screenshot({ path: `${SHOT}/01-farm-overview.png` });
 // ── 02 작물 밭 — 네 작물을 한 줄에 ──
 await page.evaluate(async () => {
   const g = window.__game;
-  const rows = [['turnip', 13], ['potato', 14], ['strawberry', 15], ['corn', 16]];
+  const rows = [['turnip', 21], ['potato', 22], ['strawberry', 23], ['corn', 24]];
   for (const [crop, gy] of rows) {
-    for (let gx = 19; gx <= 22; gx++) {
+    for (let gx = 18; gx <= 21; gx++) {
       await g.act('clear', { gx, gy });
       await g.act('till', { gx, gy });
       await g.act('plant', { gx, gy, seed: `seed-${crop}` });
     }
   }
   await g.act('growall');
-  g.teleportTile(20, 19);
-  g.face('down');
+  await g.act('water', { gx: 20, gy: 25 });
+  g.teleportTile(20, 26);
+  g.face('up');
 });
 await page.waitForTimeout(800);
 await page.screenshot({ path: `${SHOT}/04-crops.png` });
@@ -118,11 +119,11 @@ await page.evaluate(async () => {
   g.G.hideTarget = true;
   g.G.player.moving = false;
   const peer = {
-    id: 'peer1', character: 'girl', x: px + 40, y: py, rx: px + 40, ry: py,
+    id: 'peer1', character: 'girl', x: px + 36, y: py, rx: px + 36, ry: py,
     dir: 'down', moving: false, online: true, scene: 'world',
   };
   g.G.peers.set('peer1', peer);
-  const spots = [['dal', px - 44], ['momo', px + 84], ['bori', px + 128]];
+  const spots = [['dal', px - 72], ['momo', px + 72], ['bori', px + 108]];
   for (const [id, x] of spots) {
     const n = g.npcs.find((v) => v.id === id);
     if (!n) continue;
@@ -139,9 +140,9 @@ const box = await page.evaluate(() => {
   const cv = document.getElementById('game');
   const zoom = g.zoom, dpr = cv.width / window.innerWidth;
   return {
-    x: (g.G.player.x - 100 - g.cam.x) * zoom * dpr,
+    x: (g.G.player.x - 80 - g.cam.x) * zoom * dpr,
     y: (g.G.player.y - 60 - g.cam.y) * zoom * dpr,
-    w: 200 * zoom * dpr,
+    w: 224 * zoom * dpr,
     h: 62 * zoom * dpr,
   };
 });

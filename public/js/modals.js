@@ -1,0 +1,166 @@
+// 포근한 마을 — 모달: 상점 · 가방 · 출하 상자 · 씨앗 고르기 · 도움말 · 초대
+import { $ } from './core.js';
+import { CFG, ICONS, S } from './state.js';
+import { session } from './net.js';
+import { sfx } from './audio.js';
+import { toolLevel } from './tools.js';
+import { currentSeedList } from './interact.js';
+
+// ── 모달: 상점 · 가방 · 출하 ─────────────────────────────
+export function openModal(html) {
+  $('#modal-body').innerHTML = html;
+  $('#modal').hidden = false;
+}
+export function closeModal() { $('#modal').hidden = true; }
+export function icon(img, cls = '') { return `<canvas class="ic ${cls}" width="32" height="32" data-icon="${img}"></canvas>`; }
+export function paintModalIcons() {
+  for (const c of document.querySelectorAll('#modal-body canvas.ic, #morning-body canvas.ic, #hotbar canvas, .char-prev')) {
+    const g = c.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    const id = c.dataset.icon;
+    if (id && ICONS[id]) {
+      g.clearRect(0, 0, c.width, c.height);
+      g.drawImage(ICONS[id], 0, 0, c.width, c.height);
+    }
+  }
+}
+
+export function itemName(id) { return (CFG.items[id] || {}).name || id; }
+
+export let shopTab = 'goods';
+export function openShop(tab) {
+  if (tab) shopTab = tab;
+  sfx('ui');
+  const tabs = `<div class="shop-tabs">
+      <button data-shop-tab="goods" class="${shopTab === 'goods' ? 'on' : ''}">🌱 씨앗·간식</button>
+      <button data-shop-tab="tools" class="${shopTab === 'tools' ? 'on' : ''}">🔨 도구 강화</button>
+    </div>`;
+  const body = shopTab === 'tools' ? toolShopHTML() : goodsShopHTML();
+  openModal(`<h2>달이의 잡화점</h2>
+    <p>가진 동화: <b>${S.me.coins} G</b></p>
+    ${tabs}
+    ${body}
+    <button class="close" data-close>나가기</button>`);
+  paintModalIcons();
+}
+
+export function goodsShopHTML() {
+  return CFG.shopStock.map((id) => {
+    const meta = CFG.items[id];
+    const have = S.inventory[id] || 0;
+    const can = S.me.coins >= meta.price;
+    return `<div class="row">${icon(id)}
+      <div class="nm">${meta.name}<small>가지고 있음 ${have}개</small></div>
+      <div class="price">${meta.price} G</div>
+      <button data-buy="${id}" data-qty="1" ${can ? '' : 'disabled'}>1개</button>
+      <button data-buy="${id}" data-qty="5" class="ghost" ${can ? '' : 'disabled'}>5개</button></div>`;
+  }).join('');
+}
+
+export function toolCostNow(tool) {
+  const lv = toolLevel(tool);
+  return (S?.me?.staminaCost || {})[tool] ?? (CFG.toolLevels[tool][lv] || {}).stamina ?? 1;
+}
+
+export function toolShopHTML() {
+  const rows = ['hoe', 'water'].map((tool) => {
+    const lv = toolLevel(tool);
+    const list = CFG.toolLevels[tool];
+    const cur = list[lv];
+    const next = list[lv + 1];
+    const grade = (CFG.toolGrades || [])[lv] || { name: '기본', color: '#9a8f80' };
+    const iconId = tool === 'water' ? 'water' : 'hoe';
+    const head = `<div class="nm">${CFG.toolNames[tool]} <b style="color:${grade.color}">${grade.name}</b>` +
+      (next ? ` → <b style="color:${(CFG.toolGrades[lv + 1] || {}).color}">${(CFG.toolGrades[lv + 1] || {}).name}</b>` : '') +
+      `<small>지금 ${cur.label} · 기력 ${toolCostNow(tool)}</small>` +
+      (next ? `<small>강화하면 ${next.label} · 기력 ${next.stamina}</small>` : '<small>최고 등급이에요</small>') +
+      `</div>`;
+    if (!next) {
+      return `<div class="row tool-row">${icon(iconId)}${head}<div class="price">MAX</div></div>`;
+    }
+    const can = S.me.coins >= next.coins;
+    return `<div class="row tool-row">${icon(iconId)}${head}
+      <div class="price">${next.coins.toLocaleString()} G</div>
+      <button data-upgrade="${tool}" ${can ? '' : 'disabled'}>강화</button></div>`;
+  }).join('');
+
+  const f = S.me.farming || { level: 0, xp: 0, pct: 0, need: 0, next: null };
+  const rewards = (CFG.farming.rewards || []).map((r) =>
+    `<li class="${r.level <= f.level ? 'got' : ''}">Lv.${r.level} — ${r.text}</li>`).join('');
+  return `<div class="tool-list">${rows}</div>
+    <h3>🌱 농사 스킬</h3>
+    <div class="skill-box">
+      <div class="skill-head"><b>Lv.${f.level}</b><span>${f.next == null ? '최고 레벨' : `다음까지 ${f.need} XP`}</span></div>
+      <div class="skill-bar"><i style="width:${f.pct}%"></i></div>
+      <ul class="skill-rewards">${rewards}</ul>
+    </div>`;
+}
+
+export function openBin() {
+  sfx('ui');
+  const sellable = Object.entries(S.inventory).filter(([id, qty]) => qty > 0 && CFG.items[id] && !CFG.items[id].seed);
+  const rows = sellable.map(([id, qty]) => `<div class="row">${icon(id)}
+    <div class="nm">${itemName(id)} ×${qty}<small>개당 ${CFG.items[id].price} G</small></div>
+    <div class="price">${CFG.items[id].price * qty} G</div>
+    <button data-ship="${id}" data-qty="1">1개</button>
+    <button data-ship="${id}" data-qty="${qty}" class="ghost">전부</button></div>`).join('');
+  const pending = (S.shipments || []).map((s) => `${itemName(s.item)} ×${s.qty}`).join(', ');
+  openModal(`<h2>출하 상자</h2>
+    <p>넣어 둔 물건은 <b>내일 아침 6시</b>에 정산돼요. 오늘 넣은 것: ${pending || '없음'} (${S.shipmentTotal || 0} G)</p>
+    ${rows || '<div class="empty">출하할 수 있는 물건이 없어요. 농장에서 작물을 거두거나 나무를 베어 보세요.</div>'}
+    <button class="close" data-close>닫기</button>`);
+  paintModalIcons();
+}
+
+export function openBag() {
+  sfx('ui');
+  const items = Object.entries(S.inventory).filter(([, q]) => q > 0);
+  const rows = items.map(([id, qty]) => {
+    const meta = CFG.items[id] || { name: id, price: 0 };
+    const eat = meta.stamina ? `<button data-eat="${id}">먹기 +${meta.stamina}</button>` : '';
+    return `<div class="row">${icon(id)}<div class="nm">${itemName(id)} ×${qty}
+      <small>${meta.stamina ? '기력 회복' : '출하 ' + meta.price + ' G'}</small></div>${eat}</div>`;
+  }).join('');
+  const f = S.me.farming || { level: 0, pct: 0, need: 0, next: null };
+  const grades = ['hoe', 'water'].map((tool) => {
+    const lv = toolLevel(tool);
+    const g = (CFG.toolGrades || [])[lv] || { name: '기본', color: '#9a8f80' };
+    return `<span class="grade-pill" style="--gc:${g.color}">${CFG.toolNames[tool]} <b>${g.name}</b> · 기력 ${toolCostNow(tool)}</span>`;
+  }).join('');
+  openModal(`<h2>가방</h2><p>동화 <b>${S.me.coins} G</b> · 기력 <b>${S.me.stamina}</b>/100</p>
+    <div class="skill-box compact">
+      <div class="skill-head"><b>🌱 농사 Lv.${f.level}</b><span>${f.next == null ? '최고 레벨' : `다음까지 ${f.need} XP`}</span></div>
+      <div class="skill-bar"><i style="width:${f.pct}%"></i></div>
+      <div class="grade-row">${grades}</div>
+    </div>
+    ${rows || '<div class="empty">가방이 비었어요.</div>'}
+    <button class="close" data-close>닫기</button>`);
+  paintModalIcons();
+}
+
+export function openSeedPicker(cb) {
+  const seeds = currentSeedList();
+  const rows = seeds.map((id) => `<div class="row">${icon('seeds')}
+    <div class="nm">${itemName(id)} ×${S.inventory[id]}<small>${CFG.crops[CFG.items[id].seed].growDays}일</small></div>
+    <button data-seed="${id}">심기</button></div>`).join('');
+  openModal(`<h2>무엇을 심을까요?</h2>${rows}<button class="close" data-close>취소</button>`);
+  paintModalIcons();
+  openSeedPicker.cb = cb;
+}
+
+export function openHelp() {
+  openModal(`<h2>조작 방법</h2>
+    <p><b>PC</b> · WASD/방향키 이동 · Space 도구 사용 · E 상호작용 · 1~7 도구 · 클릭 이동/사용 · M 소리 · Enter 채팅</p>
+    <p><b>모바일</b> · 왼쪽 조이스틱 이동 · A 버튼 도구/대화 · 아래 핫바로 도구 전환</p>
+    <p><b>농사</b> · 괭이로 밭을 갈고 → 씨앗을 심고 → 매일 물을 주면 자라요 → 손으로 수확 → 출하 상자에 넣으면 다음 날 아침 정산!</p>
+    <p><b>기력</b> · 도구를 쓸 때마다 줄어요. 빵이나 커피를 먹거나 침대에서 자면 회복돼요.</p>
+    <button class="close" data-close>알겠어요</button>`);
+}
+
+export function openInvite() {
+  openModal(`<h2>초대 코드</h2>
+    <p>친구에게 이 코드를 보내면 같은 농장에서 함께 살 수 있어요.</p>
+    <div class="big" style="font-size:34px;letter-spacing:8px;text-align:center;color:#3d5a2e">${session?.v || '-----'}</div>
+    <button class="close" data-copy>코드 복사</button>
+    <button class="close" data-close>닫기</button>`);
+}

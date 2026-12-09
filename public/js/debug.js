@@ -1,0 +1,78 @@
+// 포근한 마을 — 테스트·디버그 훅 (window.__game). E2E 테스트가 이 객체로 게임을 조작합니다.
+import { CLK, G, SWING, T, swingOf } from './core.js';
+import { CFG, CHARS, CROP_ART, ICONS, OBJS, OBS, S, TILES, applyState } from './state.js';
+import { zoom } from './view.js';
+import { api, applyClock, clockMinute, sendPos } from './net.js';
+import { findPath, sceneGround, targetTile, tileOfFeet } from './map.js';
+import { edgeComposite } from './ground.js';
+import { CHAR_H, CHAR_W, swingProgress } from './actors.js';
+import { impactFx } from './fx.js';
+import { render } from './render.js';
+import { areaShape, areaTiles, toolLevel } from './tools.js';
+import { action, anyAction, frontTiles, interact, setTool, useTool } from './interact.js';
+import { countUp, enterHouse, showMorning, trySleep } from './days.js';
+import { itemName, openBag, openBin, openShop } from './modals.js';
+import { showLevelUp } from './hud.js';
+
+/** 브라우저 콘솔과 Playwright 테스트에서 쓰는 window.__game 을 답니다. */
+export function installDebugHooks() {
+  window.__game = {
+    G, CFG, CLK, get cfg() { return CFG; },
+    get state() { return S; },
+    get npcs() { return G.npcs; },
+    get peers() { return [...G.peers.values()]; },
+    get chars() { return CHARS; },
+    get zoom() { return zoom; },
+    get cam() { return G.cam; },
+    charSize: { w: CHAR_W, h: CHAR_H },
+    clockMinute, tileOfFeet, targetTile, findPath,
+    setTool, useTool, interact, anyAction, openShop, openBin, openBag, trySleep,
+    openShopTab: (t) => openShop(t),
+    areaTiles, areaShape, toolLevel, frontTiles, swingProgress,
+    get swing() { return { active: G.swing > 0, prog: swingProgress(), tool: G.swingTool, dir: G.swingDir, dur: G.swingDur }; },
+    get fx() { return G.fx.length; },
+    showMorning, showLevelUp, countUp, impactFx,
+    upgrade: (tool) => action('upgrade', { tool }),
+    setSwing(tool, dir, prog = 0.5, freeze = true) {
+      const spec = swingOf(tool);
+      G.swingTool = tool; G.swingDir = dir; G.player.dir = dir;
+      G.swingDur = spec.dur;
+      G.swing = spec.dur * (1 - prog);
+      G.freezeSwing = freeze;
+    },
+    clearSwing() { G.swing = 0; G.freezeSwing = false; },
+    swingTable: SWING,
+    teleport(x, y) { G.player.x = x; G.player.y = y; G.walkPath = []; G.cam.init = false; sendPos(true); },
+    teleportTile(gx, gy) { G.player.x = gx * T + 8; G.player.y = gy * T + 12; G.walkPath = []; G.cam.init = false; sendPos(true); },
+    face(dir) { G.player.dir = dir; },
+    pose(dir, frame) {
+      G.poseLock = true;
+      G.hideTarget = true;
+      G.player.dir = dir;
+      G.player.moving = true;
+      G.player.anim = frame + 0.2;
+      G.walkPath = [];
+    },
+    unpose() { G.poseLock = false; G.hideTarget = false; G.player.moving = false; },
+    act: (type, payload) => action(type, payload),
+    __edge: (gx, gy) => edgeComposite(gx, gy, sceneGround()[gy][gx]),
+    refresh: async () => { const st = await api('/api/state'); if (st.ok) applyState(st); return st; },
+    setClock: async (minute, day) => {
+      const res = await api('/api/debug/clock', { body: { minute, day } });
+      if (res.clock) applyClock(res.clock);
+      return res;
+    },
+    joinHouse(slot) { enterHouse(slot); },
+    sleep: trySleep,
+    scene(s) { G.scene = s; G.cam.init = false; },
+    renderNow: () => render(performance.now()),
+    itemName,
+    get OBS() { return OBS; },
+    get tile() { return T; },
+    get TILES() { return TILES; },
+    get OBJS() { return OBJS; },
+    get ICONS() { return ICONS; },
+    get CROP_ART() { return CROP_ART; },
+    get CHARS() { return CHARS; },
+  };
+}

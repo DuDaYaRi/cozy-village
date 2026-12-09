@@ -1,5 +1,5 @@
 // 포근한 마을 v12 — 도구 업그레이드 · 범위 · 농사 스킬 · 기존 데이터 보존 API 테스트
-// 사용: sh tests/run-local.sh tests/v12-api.mjs
+// 사용: sh tests/run-local.sh tests/api.mjs
 const BASE = process.env.BASE || 'http://127.0.0.1:8787';
 const results = [];
 function check(name, ok, extra = '') {

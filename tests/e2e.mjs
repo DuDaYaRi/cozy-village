@@ -1,10 +1,10 @@
 // 포근한 마을 v12 — 브라우저 E2E (도구 스윙 연출 · 범위 하이라이트 · 도구 강화 · 농사 스킬 · 아침 정산 · 모바일 가로)
-// 사용: sh tests/run-local.sh tests/v12-e2e.mjs
-import { chromium } from '/workspace/downloads/kim-eundong-cf/node_modules/playwright/index.mjs';
+// 사용: sh tests/run-local.sh tests/e2e.mjs
+import { chromium } from './lib/playwright.mjs';
 import fs from 'node:fs';
 
 const BASE = process.env.BASE || 'http://127.0.0.1:8787';
-const SHOT = process.env.SHOT || '/workspace/downloads/cozy-village-pixel-v7/_e2e';
+const SHOT = process.env.SHOT || new URL('./shots/e2e', import.meta.url).pathname;
 fs.mkdirSync(SHOT, { recursive: true });
 
 const results = [];

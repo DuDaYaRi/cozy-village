@@ -24,7 +24,7 @@
 > **v12의 1px 흔들기 액션 시트를 버리고** 4방향 실제 동작 모션으로 다시 만들었습니다.
 > ① `images` 로 뽑은 **3행(정면·후면·좌측) × 3프레임(준비→타격→마무리)** 동작 원본을 `scripts/build_v16_action_sheets.py` 가 게임 규격(셀 64×80, 발바닥 y=79)으로 옮깁니다.
 > ② **생김새 유지**: 몸 색은 보행 시트 팔레트로 다시 매핑하고, **머리·얼굴은 보행 시트의 실제 픽셀을 1:1로 떼어 붙입니다**(리샘플링 없음). 키는 '발바닥~머리카락 위'로 재서 보행과 같게 맞춥니다.
-> ③ **도구가 손에 붙습니다**: `public/app.js` 의 `ACTION_HAND`(프레임별 주먹 좌표·도구 각도)로 손잡이 끝을 주먹에 맞추고, 프레임 사이를 이어 그려 궤적(swoosh)도 손을 따라갑니다.
+> ③ **도구가 손에 붙습니다**: `public/js/actors.js` 의 `ACTION_HAND`(프레임별 주먹 좌표·도구 각도)로 손잡이 끝을 주먹에 맞추고, 프레임 사이를 이어 그려 궤적(swoosh)도 손을 따라갑니다.
 > 괭이·도끼·곡괭이·낫은 머리 위로 들어 내려치고, 물뿌리개·씨앗·손도 같은 손 동작 위에서 자연스럽게 이어집니다. 우측은 좌측의 정확한 좌우 반전.
 > ④ 배경·광장·조약돌·게임 로직·D1은 무변경입니다.
 > ⑤ **(12/09 보완) 머리는 하나만**: 생성 그림의 머리(머리카락·얼굴·눈·입)를 목선 위에서 **완전히 지운 뒤**
@@ -32,7 +32,7 @@
 > **들어올린 팔(살색+소매)만 남기고**, 얼굴 자리에는 번짐을 막는 구역을 둡니다. 머리를 붙이기 전 몸통에만
 > 잔여 밝은 픽셀 제거(`despeckle`)를 걸어 머리카락 위 흰 점도 없앴습니다. 좌·우 마무리에서 얼굴이 둘로 보이던 문제,
 > 정면 1~3프레임의 눈 주변 잔상·흰 점이 모두 사라졌습니다(비교 시트·4방향 컷 직접 확인).
-> 비교 시트는 `scripts/v16_deliverables.py` 로 다시 만들 수 있습니다(액션 시트 → `tests/v16-capture.mjs` → 이 스크립트).
+> 비교 시트는 `scripts/v16_deliverables.py` 로 다시 만들 수 있습니다(액션 시트 → `OUT=/workspace/downloads/cozy-village-tool-motion npm run shots` → 이 스크립트).
 >
 > **v15는 좁은 돌길만 작은 조약돌로 바꾼 판입니다.** "마을 광장 돌길은 그대로 두고, 집의 돌길은 더 작은 돌로. 큰 돌로 한 줄을 이으니까 돌이 잘려서 이상해"라는 요청에 맞춰
 > **광장 타일·주인공 캐릭터·건물·게임 로직·API·D1 무변경**으로 `path` 시트 한 장만 교체했습니다.
@@ -149,10 +149,36 @@ src/world.js   지도·타일·오브젝트·작물·주민 일과·초기 장�
 src/day.js     하루 마감: 출하 정산 · 작물 성장 · 기력 회복
 src/hub.js     Durable Object: 접속 중일 때만 흐르는 시계, 잠자기 합의, 위치/채팅 브로드캐스트
 src/worker.js  API: 마을 생성/입장, 상태, 밭갈기·심기·물주기·수확·개간·출하·구매·식사
-public/art.js  모든 도트 그래픽을 코드로 생성 (타일·캐릭터·도구·작물·건물)
-public/app.js  렌더러·이동/충돌·NPC 시뮬레이션·HUD·오디오·네트워킹
+public/art.js  PNG 에셋 로더 + 로드 실패 시 코드로 그리는 폴백 그림
+public/js/     클라이언트 (ES 모듈, 진입점 main.js)
+  core.js        공용 상수·도우미·런타임 상태 G·시계 CLK (다른 모듈을 가져오지 않는 맨 아래 모듈)
+  state.js       서버 설정 CFG·에셋·서버 상태 S/OBS/PLOT_MAP, applyState·loadConfig
+  view.js        캔버스·확대 배율·화면 크기·세로 안내
+  net.js         REST API·세션·웹소켓·시계 동기화
+  audio.js       Web Audio 효과음·음소거
+  map.js         충돌 지도·장면 정보·BFS 길찾기
+  npc.js         주민 일과 이동
+  player.js      플레이어 이동·먼지·카메라
+  ground.js      바닥 렌더링(주기 시트·데칼·v14 경계 자동 타일링)
+  actors.js      오브젝트·캐릭터·도구 스윙(ACTION_HAND) 그리기
+  fx.js          타격 파편·물방울
+  render.js      조준 하이라이트·시간대 색조·프레임 합성
+  tools.js       도구 등급·사용 범위(서버 toolTiles 와 같은 규칙)
+  interact.js    도구 사용·서버 동작 요청·대화
+  days.js        집·잠자기·새 날·아침 정산 화면
+  modals.js      상점·가방·출하 상자·씨앗·도움말·초대
+  hud.js         핫바·상단 정보·레벨업 배너·이름표·토스트·채팅
+  input.js       키보드·탭·조이스틱·A 버튼
+  debug.js       테스트용 window.__game 훅
+  main.js        메인 루프와 시작
 migrations/0004_pixel_v1.sql  v6 스키마 · migrations/0005_v12_tools_skills.sql  v12 도구·스킬 (데이터 보존)
+scripts/       에셋 생성 파이프라인 (지난 버전 생성기·실험은 scripts/archive/)
+tests/         api.mjs · e2e.mjs · capture.mjs (지난 버전 테스트·캡처는 tests/archive/)
 ```
+
+**클라이언트 모듈 규칙**: 다른 모듈의 `let` 값은 읽기만 합니다(ES 모듈 바인딩은 가져온 쪽에서 바꿀 수 없음).
+값을 바꾸는 함수는 그 값을 선언한 모듈에 둡니다 — 예: `S`·`OBS` 는 `state.js` 의 `applyState`, 세션은 `net.js` 의 `saveSession`/`restoreSession`.
+최상위 초기화 코드는 `core.js`·`art.js`·자기 모듈 값만 써야 모듈 평가 순서와 상관없이 안전합니다.
 
 - **Cloudflare Workers + Static Assets + Durable Object + D1**.
 - 상태는 D1, 실시간 시계·위치·채팅은 마을별 Durable Object.
@@ -167,15 +193,20 @@ npm install
 npm run db:local                  # 로컬 D1 마이그레이션
 npm run dev                       # http://127.0.0.1:8787
 
-npm run test:v12                  # v12 API 43개 체크 (도구 강화·범위·농사 XP·마이그레이션 보존)
-npm run test:v12:e2e              # v12 브라우저 E2E 36개 체크 (스윙·하이라이트·상점·아침 정산·모바일 가로)
-npm run test:v7                   # API/D1 로직 41개 체크 (회귀)
-npm run test:v7:e2e               # 브라우저 E2E 50개 체크 (좌우 방향·보행·가로 모바일·2인·스크린샷)
-npm run shots                     # 스크린샷 재촬영
+npm run check                     # 모든 JS 문법 검사
+npm test                          # API 43개 체크 (도구 강화·범위·농사 XP·마이그레이션 보존)
+npm run test:e2e                  # 브라우저 E2E 36개 체크 (스윙·하이라이트·상점·아침 정산·모바일 가로)
+npm run test:all                  # 위 세 가지 모두
+npm run shots                     # 4방향 도구 모션 캡처 (tests/shots/capture)
+
+npm run art:world                 # 월드 에셋 굽기 (art:path · art:chars · art:actions · art:npc-tone · art:icons)
 
 npm run db:remote                 # 운영 D1 마이그레이션
 npm run deploy                    # Cloudflare Worker 배포
 ```
+
+테스트는 `tests/run-local.sh` 가 `TEST_MODE=1` 로컬 서버를 띄워 돌립니다. 브라우저 테스트는 Playwright 를
+프로젝트 `node_modules` 또는 전역 설치(`NODE_PATH`)에서 찾고(`tests/lib/playwright.mjs`), 스크린샷은 `tests/shots/` 에 남깁니다.
 
 E2E가 확인하는 것: 프리셋 유준/지은, 도트 농장 입장, 장애물 개간, 밭 갈기·심기·물주기, 작물 성장·수확,
 출하 정산과 아침 화면, 접속 중 시계 진행, 도구 휘두르기,

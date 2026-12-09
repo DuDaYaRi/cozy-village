@@ -19,8 +19,8 @@ from pathlib import Path
 
 from PIL import Image
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / 'scripts'))
+ROOT = Path(__file__).resolve().parents[2]  # scripts/archive/ → 저장소 루트
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # 같은 archive/ 의 v11_artlib
 from v11_artlib import (  # noqa: E402
     OUTLINE, GRASS, GRASS_DRY, PATH_GAP, STONE, PLAZA, WOOD, ROOF_RED, ROOF_BLUE,
     ROOF_PURPLE, CREAM, BRICK, WATER, SAND, SOIL, STONE_GREY,

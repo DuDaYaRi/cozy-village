@@ -20,7 +20,7 @@ const act = (s, type, payload = {}) => post('/api/action', { ...auth(s), type, p
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const health = await (await fetch(BASE + '/health')).json();
-check('버전 v16-cozy', health.version === 'v16-cozy', health.version);
+check('버전 v17-feel', health.version === 'v17-feel', health.version);
 
 // ── 1. 마을 만들기 · 새 필드 ───────────────────────
 const created = await post('/api/village/create', { name: '유준', character: 'boy', shirt: 'blue' });
@@ -63,6 +63,23 @@ function freeRowSync(n, plots) {
   return null;
 }
 let curPlots = [];
+/** 금 괭이(아래 방향)는 (gx-1..gx+1) × (gy..gy+2) 3×3 을 갑니다 — 9칸이 모두 빈 자리를 찾습니다. */
+async function freeBlock() {
+  const st = await get('/api/state', s1);
+  const obs = new Set(st.obstacles.map((o) => o.gx + ',' + o.gy));
+  const used = new Set((st.plots || []).map((p) => p.gx + ',' + p.gy));
+  for (let gy = 15; gy <= 28; gy++) for (let gx = 7; gx <= 26; gx++) {
+    let ok = true;
+    for (let dy = 0; dy < 3 && ok; dy++) for (let dx = -1; dx <= 1 && ok; dx++) {
+      const x = gx + dx, y = gy + dy;
+      if (C.ground[y][x] !== '.' || obs.has(x + ',' + y) || used.has(x + ',' + y)) ok = false;
+      if (Math.abs(x - 29) < 3 && Math.abs(y - 24) < 3) ok = false;
+    }
+    if (ok) return { gx, gy };
+  }
+  return null;
+}
+
 async function freeRow(n) {
   const st = await get('/api/state', s1);
   curPlots = st.plots || [];
@@ -93,14 +110,15 @@ check('없는 도구 강화 거부', badTool.ok === false && badTool.error === '
 
 // ── 4. 3×3 범위 밭 갈기 ────────────────────────────
 const beforeStam = (await get('/api/state', s1)).me.stamina;
-const till9 = await act(s1, 'till', { gx: row2.gx, gy: row2.gy, dir: 'down' });
-check('금 괭이 한 번에 9칸', till9.ok && till9.applied >= 6, `applied ${till9.applied}`);
+const block = await freeBlock();
+const till9 = await act(s1, 'till', { gx: block.gx, gy: block.gy, dir: 'down' });
+check('금 괭이 한 번에 9칸', till9.ok && till9.applied === 9, `applied ${till9.applied}`);
 check('넓은 범위도 기력은 한 번만 (5)', beforeStam - till9.state.me.stamina === 5, `${beforeStam} → ${till9.state.me.stamina}`);
 check('3×3는 앞 칸 기준 3줄', new Set(till9.tiles.map((t) => t.gy)).size >= 2, JSON.stringify(till9.tiles.slice(0, 4)));
 check('갈린 칸마다 밭이 생김', till9.state.plots.length === till9.applied, `${till9.state.plots.length}칸`);
 
 // 같은 자리를 다시 갈면 거부
-const again = await act(s1, 'till', { gx: row2.gx, gy: row2.gy, dir: 'down' });
+const again = await act(s1, 'till', { gx: block.gx, gy: block.gy, dir: 'down' });
 check('이미 간 밭은 already_tilled', again.ok === false && (again.error === 'already_tilled' || again.error === 'blocked'), again.error);
 
 // ── 5. 물뿌리개 업그레이드 · 3칸 물주기 ────────────
@@ -172,7 +190,7 @@ const r3 = await freeRow(1);
 const till1 = await act(s2, 'till', { gx: r3.gx, gy: r3.gy });
 check('기본 괭이 1칸 (회귀)', till1.ok && till1.applied === 1, `applied ${till1.applied}`);
 const clr = st0.obstacles[0];
-const cleared = await act(s1, 'clear', { gx: clr.gx, gy: clr.gy });
+const cleared = await act(s1, 'clear', { gx: clr.gx, gy: clr.gy, tool: { weed: 'scythe', branch: 'scythe', stone: 'pickaxe', tree: 'axe' }[clr.kind] });
 check('장애물 개간 (회귀)', cleared.ok && cleared.state.obstacles.length === st0.obstacles.length - 1);
 const ship = await act(s1, 'ship', { item: 'turnip', qty: 1 });
 check('출하 (회귀)', ship.ok === false || ship.ok === true);

@@ -25,6 +25,9 @@ export function setupInput() {
     if (e.key === ' ' || e.code === 'Space') {
       e.preventDefault();
       if (!$('#intro').hidden) return;
+      // 누르고 있으면 main 루프가 스윙이 끝날 때마다 이어서 씁니다(OS 키 반복은 무시).
+      if (e.repeat) return;
+      G.useHeld = true;
       useTool();
       return;
     }
@@ -42,8 +45,9 @@ export function setupInput() {
   });
   window.addEventListener('keyup', (e) => {
     if (KEY[e.key]) keys.delete(KEY[e.key]);
+    if (e.key === ' ' || e.code === 'Space') G.useHeld = false;
   });
-  window.addEventListener('blur', () => keys.clear());
+  window.addEventListener('blur', () => { keys.clear(); G.useHeld = false; });
 
   // 핫바 — 손가락이 닿는 즉시 반응 (click 지연 없이)
   const onHotbar = (e) => {
@@ -227,5 +231,16 @@ export function setupJoystick() {
 
 export function setupActionButton() {
   const btn = $('#action-btn');
-  btn.addEventListener('pointerdown', (e) => { e.preventDefault(); sfx('ui'); anyAction(); });
+  btn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    try { btn.setPointerCapture(e.pointerId); } catch { /* noop */ }
+    sfx('ui');
+    anyAction();
+    // 도구를 휘둘렀다면 누르고 있는 동안 계속 씁니다(문·대화·상자를 열었을 땐 반복하지 않음).
+    G.useHeld = G.swing > 0;
+  });
+  const release = () => { G.useHeld = false; };
+  btn.addEventListener('pointerup', release);
+  btn.addEventListener('pointercancel', release);
+  btn.addEventListener('lostpointercapture', release);
 }

@@ -174,6 +174,56 @@ export function updateLabels() {
   }
 }
 
+// ── 획득 팝업 ───────────────────────────────────────────
+// 얻은 자리 위로 "아이콘 +1 나뭇가지" 가 떠올랐다 사라집니다. 이름표와 같은 화면 좌표 계산을 씁니다.
+const POPUP_LIFE = 1.1;
+// 캐릭터 시트 셀은 80px 이지만 그려진 머리 꼭대기는 발에서 약 46px 위입니다.
+const HEAD_H = 46;
+const popups = [];
+let popupLayer = null;
+export function pickupPopup(item, qty, _at, note = '') {
+  if (!popupLayer) {
+    popupLayer = document.createElement('div');
+    popupLayer.className = 'label-layer pickup-layer';
+    $('#hud').appendChild(popupLayer);
+  }
+  const el = document.createElement('div');
+  el.className = 'pickup';
+  const ic = ICONS[(CFG.items[item] || {}).icon || item];
+  if (ic) {
+    const c = document.createElement('canvas');
+    c.width = 16; c.height = 16;
+    const g = c.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    g.drawImage(ic, 0, 0, 16, 16);
+    el.appendChild(c);
+  }
+  const name = (CFG.items[item] || {}).name || item;
+  el.appendChild(document.createTextNode(`+${qty} ${name}${note ? ' ' + note : ''}`));
+  popupLayer.appendChild(el);
+  // 얻은 사람 머리 위에서 떠오릅니다(타일 위에 띄우면 캐릭터 머리와 겹쳐 잘 안 보여요).
+  const x = Math.round(G.player.x), y = Math.round(G.player.y - HEAD_H);
+  const t0 = performance.now();
+  const stack = popups.filter((p) => t0 - p.t0 < 700).length;
+  popups.push({ el, x, y, t0, stack });
+  updatePopups();
+}
+export function updatePopups() {
+  const tNow = performance.now();
+  for (let i = popups.length - 1; i >= 0; i--) {
+    const p = popups[i];
+    const age = (tNow - p.t0) / 1000;
+    if (age > POPUP_LIFE) { p.el.remove(); popups.splice(i, 1); continue; }
+    // 처음 0.15초에 톡 튀어 오르고, 그 뒤엔 천천히 떠오릅니다.
+    const pop = Math.min(1, age / 0.15);
+    const rise = 2 + 6 * pop + age * 8 + p.stack * 9;
+    const sx = (p.x - G.cam.x) * zoom, sy = (p.y - rise - G.cam.y) * zoom;
+    const scale = 0.7 + 0.3 * pop;
+    p.el.style.transform = `translate(${Math.round(sx)}px, ${Math.round(sy)}px) translate(-50%, -100%) scale(${scale.toFixed(2)})`;
+    p.el.style.opacity = String(age < 0.75 ? 1 : Math.max(0, 1 - (age - 0.75) / (POPUP_LIFE - 0.75)));
+  }
+}
+
 export function tickHud() {
   if (!S) return;
   $('#coins').textContent = S.me.coins;
@@ -183,6 +233,7 @@ export function tickHud() {
   const h12 = hh % 12 === 0 ? 12 : hh % 12;
   $('#clock-time').textContent = `${ampm} ${h12}:${String(mm).padStart(2, '0')}`;
   updateLabels();
+  updatePopups();
 }
 
 export let toastTimer = null;

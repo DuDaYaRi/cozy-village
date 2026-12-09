@@ -12,6 +12,19 @@ export let PLOT_MAP = new Map();
 
 export let OBS = new Map();
 
+/**
+ * 서버 응답을 기다리지 않고 화면에 먼저 반영합니다(즉시 반응).
+ * mutate(S) 로 상태를 고친 뒤 장애물·밭 지도를 다시 만듭니다.
+ * 서버 응답이 오면 applyState 가 진짜 값으로 덮고, 실패하면 새로 받아 되돌립니다.
+ */
+export function predict(mutate) {
+  if (!S) return;
+  mutate(S);
+  OBS = obstaclesMap();
+  PLOT_MAP = new Map(S.plots.map((p) => [key(p.gx, p.gy), p]));
+  renderHUD();
+}
+
 export function applyState(st) {
   const prev = S;
   S = st;

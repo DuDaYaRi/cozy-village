@@ -266,10 +266,11 @@ const levelUp = await p1.evaluate(async () => {
   }
   await g.refresh();
   const el = document.getElementById('levelup');
-  return { seen, level: g.state.me.farming.level, banner: !el.hidden, text: el.textContent, fill: document.getElementById('farm-xp-fill')?.style.width };
+  return { seen, level: g.state.me.farming.level, pct: g.state.me.farming.pct, banner: !el.hidden, text: el.textContent, fill: document.getElementById('farm-xp-fill')?.style.width };
 });
 check('농사 XP 로 레벨업', levelUp.seen && levelUp.level >= 1, `Lv.${levelUp.level}`);
-check('레벨업 배너 + XP 바 갱신', levelUp.fill && levelUp.fill !== '0%', levelUp.fill);
+// XP 가 레벨 경계(40 등)에 딱 맞으면 0% 가 맞는 값이라, 상태의 진행도와 같은지 봅니다.
+check('레벨업 배너 + XP 바 갱신', levelUp.banner && levelUp.fill === `${levelUp.pct}%`, `${levelUp.fill} (상태 ${levelUp.pct}%)`);
 
 // ── 7. 아침 정산 모달 ────────────────────────────
 const morning = await p1.evaluate(async () => {

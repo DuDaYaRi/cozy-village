@@ -1,8 +1,8 @@
 {
   "name": "cozy-village",
   "private": true,
-  "version": "16.0.0",
-  "description": "포근한 마을 v16 — 주인공 4방향 도구 사용 모션(준비·타격·마무리) 실제 동작으로 교체 + v15 좁은 돌길·v14 경계 타일링·코지 톤·도구 스윙·농사 스킬 2인 협동 농장 생활 게임",
+  "version": "17.0.0",
+  "description": "포근한 마을 v17 — 즉시 반응 조작감(타격 순간 반영·획득 팝업·입력 기억·길게 누르기)과 원자적 서버 동작으로 경합 버그 수정, 2인 협동 농장 생활 게임",
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
@@ -10,8 +10,8 @@
     "db:local": "wrangler d1 migrations apply cozy-village-db --local",
     "db:remote": "wrangler d1 migrations apply cozy-village-db --remote",
     "check": "for f in src/*.js public/*.js public/js/*.js; do node --check \"$f\" || exit 1; done",
-    "test": "sh tests/run-local.sh tests/api.mjs",
-    "test:e2e": "sh tests/run-local.sh tests/e2e.mjs",
+    "test": "sh tests/run-local.sh tests/api.mjs && sh tests/run-local.sh tests/race.mjs",
+    "test:e2e": "sh tests/run-local.sh tests/e2e.mjs && sh tests/run-local.sh tests/feel.mjs",
     "test:all": "npm run check && npm test && npm run test:e2e",
     "shots": "sh tests/run-local.sh tests/capture.mjs",
     "art:world": "python3 scripts/build_cozy_world.py",

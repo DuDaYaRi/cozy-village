@@ -1,7 +1,7 @@
 // 포근한 마을 v9 — Cloudflare Worker (API + D1 + Durable Object)
 // 픽셀 도트 2인 협동 농장 생활 게임. 공용 농장 하나를 둘이 함께 가꿉니다.
 import {
-  CROPS, ITEMS, SHOP_STOCK, START_ITEMS, START_COINS, STAMINA_COST,
+  CROPS, ITEMS, SHOP_STOCK, START_ITEMS, START_COINS, STAMINA_COST, CLOCK,
   TILE, FARM, HOUSES, SPAWN, SPAWN2, initialObstacles, publicConfig, farmGroundOk, groundAt,
   TOOL_KINDS, TOOL_LEVELS, TOOL_NAMES, FARMING,
   toolTiles, toolSpec, staminaForTool, farmingLevel, farmingBonusChance,
@@ -38,64 +38,94 @@ async function auth(env, q) {
 }
 
 // ── v12 도구 · 스킬 ───────────────────────────────────────
-async function readProgress(env, pid) {
+function progressFrom(toolRows, skillRows) {
   const tools = { hoe: 0, water: 0 };
   const skills = { farming: { xp: 0, level: 0 } };
-  try {
-    const [t, s] = await Promise.all([
-      env.DB.prepare('SELECT tool, level FROM tools WHERE player = ?').bind(pid).all(),
-      env.DB.prepare('SELECT skill, xp, level FROM skills WHERE player = ?').bind(pid).all(),
-    ]);
-    for (const r of t.results || []) if (TOOL_KINDS.includes(r.tool)) tools[r.tool] = Number(r.level) || 0;
-    for (const r of s.results || []) if (r.skill === 'farming') skills.farming = { xp: Number(r.xp) || 0, level: Number(r.level) || 0 };
-    // 행이 없으면(마이그레이션 전에 만들어진 플레이어) 기본값을 채워 둡니다.
-    if (!(t.results || []).length || !(s.results || []).length) {
-      await Promise.all([
-        ...TOOL_KINDS.map((k) => env.DB.prepare('INSERT OR IGNORE INTO tools (player, tool, level, updated) VALUES (?,?,?,?)').bind(pid, k, 0, Date.now()).run()),
-        env.DB.prepare('INSERT OR IGNORE INTO skills (player, skill, xp, level, updated) VALUES (?,?,?,?,?)').bind(pid, 'farming', 0, 0, Date.now()).run(),
-      ]);
-    }
-  } catch (err) {
-    // 0005 마이그레이션이 아직 적용되지 않은 환경에서도 게임은 돌아가야 합니다.
-    console.warn('[v12] tools/skills 읽기 실패', err && err.message);
-  }
+  for (const r of toolRows || []) if (TOOL_KINDS.includes(r.tool)) tools[r.tool] = Number(r.level) || 0;
+  for (const r of skillRows || []) if (r.skill === 'farming') skills.farming = { xp: Number(r.xp) || 0, level: Number(r.level) || 0 };
   return { tools, skills };
 }
 
-async function gainFarmingXp(env, pid, amount, cur) {
-  const n = Math.max(0, Math.floor(Number(amount) || 0));
-  if (!n) return { ...cur, gained: 0, leveledUp: false };
-  const xp = cur.xp + n;
-  const level = farmingLevel(xp);
-  if (level !== cur.level) {
-    await env.DB.prepare('UPDATE skills SET xp = ?, level = ?, updated = ? WHERE player = ? AND skill = ?')
-      .bind(xp, level, Date.now(), pid, 'farming').run();
-  } else {
-    await env.DB.prepare('UPDATE skills SET xp = ?, updated = ? WHERE player = ? AND skill = ?')
-      .bind(xp, Date.now(), pid, 'farming').run();
+/** 마이그레이션 전에 만들어진 플레이어처럼 행이 없으면 기본값 행을 채워 둡니다. */
+async function ensureProgressRows(env, pid, toolRows, skillRows) {
+  if ((toolRows || []).length && (skillRows || []).length) return;
+  await env.DB.batch([
+    ...TOOL_KINDS.map((k) => env.DB.prepare('INSERT OR IGNORE INTO tools (player, tool, level, updated) VALUES (?,?,?,?)').bind(pid, k, 0, Date.now())),
+    env.DB.prepare('INSERT OR IGNORE INTO skills (player, skill, xp, level, updated) VALUES (?,?,?,?,?)').bind(pid, 'farming', 0, 0, Date.now()),
+  ]);
+}
+
+async function readProgress(env, pid) {
+  try {
+    const [t, s] = await env.DB.batch([
+      env.DB.prepare('SELECT tool, level FROM tools WHERE player = ?').bind(pid),
+      env.DB.prepare('SELECT skill, xp, level FROM skills WHERE player = ?').bind(pid),
+    ]);
+    await ensureProgressRows(env, pid, t.results, s.results);
+    return progressFrom(t.results, s.results);
+  } catch (err) {
+    // 0005 마이그레이션이 아직 적용되지 않은 환경에서도 게임은 돌아가야 합니다.
+    console.warn('[v12] tools/skills 읽기 실패', err && err.message);
+    return progressFrom();
   }
-  return { xp, level, gained: n, leveledUp: level > cur.level, from: cur.level, reward: farmingRewardText(level) };
+}
+
+/** 농사 XP 를 원자적으로 더하고(xp = xp + n), 레벨이 바뀌었으면 레벨도 맞춥니다. */
+async function gainFarmingXp(env, pid, amount) {
+  const n = Math.max(0, Math.floor(Number(amount) || 0));
+  if (!n) return { gained: 0, leveledUp: false };
+  let row;
+  try {
+    row = await env.DB.prepare("UPDATE skills SET xp = xp + ?, updated = ? WHERE player = ? AND skill = 'farming' RETURNING xp, level")
+      .bind(n, Date.now(), pid).first();
+  } catch (err) {
+    console.warn('[v12] XP 갱신 실패', err && err.message);
+    return { gained: 0, leveledUp: false };
+  }
+  if (!row) return { gained: 0, leveledUp: false };
+  const level = farmingLevel(row.xp);
+  if (level !== row.level) {
+    await env.DB.prepare("UPDATE skills SET level = ? WHERE player = ? AND skill = 'farming'").bind(level, pid).run();
+  }
+  return { xp: row.xp, level, gained: n, leveledUp: level > row.level, from: row.level, reward: farmingRewardText(level) };
 }
 
 /**
- * 한 사람이 보는 마을 상태 전체를 만듭니다.
- * 왕복을 줄이려고 ① 날짜·도구/스킬을 함께 읽고 ② 나머지 읽기 7개를 D1 batch 한 번으로 보냅니다.
- * 내 기력·동화·위치는 여기서 새로 읽으므로, 동작 뒤에 players 행을 다시 읽어 넘길 필요가 없습니다.
+ * 한 사람이 보는 마을 상태 전체를 D1 batch 한 번(왕복 1회)으로 읽어 만듭니다.
+ * 날짜에 묶인 조회는 villages.day 하위 질의로 같은 batch 안에서 풉니다.
+ * 내 기력·동화·위치도 여기서 새로 읽으므로, 동작 뒤에 players 행을 다시 읽어 넘길 필요가 없습니다.
  */
 async function buildState(env, me) {
   const v = me.village;
-  const [vill, prog] = await Promise.all([ensureVillage(env, v), readProgress(env, me.id)]);
-  const day = vill.day;
-  const farmLv = prog.skills.farming.level;
-  const [players, plots, obs, inv, ships, sleepers, reportRows] = await env.DB.batch([
+  const DAY = '(SELECT day FROM villages WHERE code = ?)';
+  const reads = [
+    env.DB.prepare('SELECT day FROM villages WHERE code = ?').bind(v),
     env.DB.prepare('SELECT id, name, character, shirt, slot, coins, stamina, x, y FROM players WHERE village = ? ORDER BY slot').bind(v),
     env.DB.prepare('SELECT * FROM plots WHERE village = ?').bind(v),
     env.DB.prepare('SELECT gx, gy, kind FROM obstacles WHERE village = ?').bind(v),
     env.DB.prepare('SELECT item, qty FROM inventory WHERE player = ? AND qty > 0').bind(me.id),
-    env.DB.prepare('SELECT item, qty, price FROM shipments WHERE village = ? AND player = ? AND day = ?').bind(v, me.id, day),
-    env.DB.prepare('SELECT player FROM sleeps WHERE village = ? AND day = ?').bind(v, day),
-    env.DB.prepare('SELECT * FROM shipment_reports WHERE player = ? AND day = ?').bind(me.id, day - 1),
-  ]);
+    env.DB.prepare(`SELECT item, qty, price FROM shipments WHERE village = ? AND player = ? AND day = ${DAY}`).bind(v, me.id, v),
+    env.DB.prepare(`SELECT player FROM sleeps WHERE village = ? AND day = ${DAY}`).bind(v, v),
+    env.DB.prepare(`SELECT * FROM shipment_reports WHERE player = ? AND day = ${DAY} - 1`).bind(me.id, v),
+  ];
+  const progReads = [
+    env.DB.prepare('SELECT tool, level FROM tools WHERE player = ?').bind(me.id),
+    env.DB.prepare('SELECT skill, xp, level FROM skills WHERE player = ?').bind(me.id),
+  ];
+  let rows, prog;
+  try {
+    rows = await env.DB.batch([...reads, ...progReads]);
+    const [t, s] = rows.slice(reads.length);
+    await ensureProgressRows(env, me.id, t.results, s.results);
+    prog = progressFrom(t.results, s.results);
+  } catch (err) {
+    console.warn('[v12] tools/skills 읽기 실패', err && err.message);
+    rows = await env.DB.batch(reads);
+    prog = progressFrom();
+  }
+  const [villR, players, plots, obs, inv, ships, sleepers, reportRows] = rows;
+  const day = villR.results[0] ? villR.results[0].day : (await ensureVillage(env, v)).day;
+  const farmLv = prog.skills.farming.level;
   const report = parseReport(reportRows.results[0]);
   me = { ...me, ...(players.results.find((r) => r.id === me.id) || {}) };
   const plotsOut = plots.results.map((p) => {
@@ -206,17 +236,41 @@ function readTile(p) {
 
 const dirOf = (p) => (['up', 'down', 'left', 'right'].includes(p.dir) ? p.dir : 'down');
 
-async function takeStamina(env, me, cost) {
-  if (me.stamina < cost) return false;
-  if (cost > 0) await env.DB.prepare('UPDATE players SET stamina = stamina - ? WHERE id = ?').bind(cost, me.id).run();
-  return true;
-}
+// ── 원자적 동작 도우미 ────────────────────────────────────
+// 한 동작은 D1 batch 한 번(= 트랜잭션 하나)으로 처리합니다. batch 안의 문장은 모두 같은
+// "변경 전" 상태를 조건으로 검사하도록 순서를 짜서, 두 사람이 동시에 눌러도 아이템이 복사되거나
+// 동화·재고·기력이 음수가 되지 않습니다. 드물게 조건이 엇갈리면(예: 기력은 냈는데 그 사이 상대가
+// 먼저 치웠다) 바로 되돌려(환불) 줍니다.
+const changes = (r) => Number((r && r.meta && (r.meta.changes ?? r.meta.rows_written)) || 0);
+const DAY_OF = '(SELECT day FROM villages WHERE code = ?)';
+const STAMINA_OK = '(SELECT stamina FROM players WHERE id = ?) >= ?';
+const COINS_OK = '(SELECT coins FROM players WHERE id = ?) >= ?';
+const HAS_ITEM = 'COALESCE((SELECT qty FROM inventory WHERE player = ? AND item = ?), 0) >= ?';
 
-async function addItem(env, player, item, qty = 1) {
-  await env.DB.prepare(
+const spendStamina = (env, pid, cost) =>
+  env.DB.prepare('UPDATE players SET stamina = stamina - ? WHERE id = ? AND stamina >= ?').bind(cost, pid, cost);
+const refundStamina = (env, pid, cost) =>
+  env.DB.prepare('UPDATE players SET stamina = MIN(?, stamina + ?) WHERE id = ?').bind(CLOCK.maxStamina, cost, pid).run();
+/** cond 가 참일 때만 가방에 넣습니다. cond 는 batch 의 변경 전 상태로 검사됩니다. */
+const giveItemIf = (env, pid, item, qty, cond, binds) =>
+  env.DB.prepare(
+    `INSERT INTO inventory (player, item, qty) SELECT ?, ?, ? WHERE ${cond} ` +
+    'ON CONFLICT(player, item) DO UPDATE SET qty = qty + excluded.qty'
+  ).bind(pid, item, qty, ...binds);
+const giveItem = (env, pid, item, qty) =>
+  env.DB.prepare(
     'INSERT INTO inventory (player, item, qty) VALUES (?,?,?) ON CONFLICT(player,item) DO UPDATE SET qty = qty + excluded.qty'
-  ).bind(player, item, qty).run();
-}
+  ).bind(pid, item, qty);
+
+const TIRED = () => fail('too_tired', '기력이 부족해요. 빵을 먹거나 집에서 자요.', 409);
+
+/** 장애물마다 필요한 도구와 보상 */
+const CLEAR_RULES = {
+  weed: { tool: 'scythe', item: 'fiber', qty: 1, cost: STAMINA_COST.weed },
+  branch: { tool: 'scythe', item: 'wood', qty: 1, cost: STAMINA_COST.weed },
+  stone: { tool: 'pickaxe', item: 'stone', qty: 1, cost: STAMINA_COST.mine },
+  tree: { tool: 'axe', item: 'wood', qty: 3, cost: STAMINA_COST.chop },
+};
 
 async function doAction(env, me, body) {
   const type = body.type;
@@ -227,14 +281,15 @@ async function doAction(env, me, body) {
     const t = readTile(p);
     if (!t) return fail('bad_tile', '여기엔 밭을 만들 수 없어요.');
     const dir = dirOf(p);
-    const prog = await readProgress(env, me.id);
-    const farmLv = prog.skills.farming.level;
+    const [prog, [obsAll, plotsAll]] = await Promise.all([
+      readProgress(env, me.id),
+      env.DB.batch([
+        env.DB.prepare('SELECT gx, gy FROM obstacles WHERE village = ?').bind(v),
+        env.DB.prepare('SELECT gx, gy FROM plots WHERE village = ?').bind(v),
+      ]),
+    ]);
     const spec = toolSpec('hoe', prog.tools.hoe);
     const area = toolTiles(spec.shape, t.gx, t.gy, dir).filter((x) => farmGroundOk(x.gx, x.gy));
-    const [obsAll, plotsAll] = await Promise.all([
-      env.DB.prepare('SELECT gx, gy FROM obstacles WHERE village = ?').bind(v).all(),
-      env.DB.prepare('SELECT gx, gy FROM plots WHERE village = ?').bind(v).all(),
-    ]);
     const blocked = new Set(obsAll.results.map((o) => o.gx + ',' + o.gy));
     const tilled = new Set(plotsAll.results.map((o) => o.gx + ',' + o.gy));
     const targets = area.filter((x) => !blocked.has(x.gx + ',' + x.gy) && !tilled.has(x.gx + ',' + x.gy));
@@ -243,46 +298,63 @@ async function doAction(env, me, body) {
       if (blocked.has(first.gx + ',' + first.gy)) return fail('blocked', '먼저 이 자리를 치워야 해요.');
       return fail('already_tilled', '이미 갈아 둔 밭이에요.');
     }
-    const cost = staminaForTool('hoe', prog.tools.hoe, farmLv);
-    if (!(await takeStamina(env, me, cost))) return fail('too_tired', '기력이 부족해요. 빵을 먹거나 집에서 자요.', 409);
-    await env.DB.batch(targets.map((x) =>
-      env.DB.prepare('INSERT OR IGNORE INTO plots (village, gx, gy, item, growth, watered_day, planted_day) VALUES (?,?,?,NULL,0,0,0)')
-        .bind(v, x.gx, x.gy)
-    ));
-    const xp = await gainFarmingXp(env, me.id, FARMING.xp.till * targets.length, prog.skills.farming);
-    return json({
-      ok: true, applied: targets.length, tiles: targets, staminaCost: cost, xp,
-      state: await buildState(env, me),
-    });
-  } else if (type === 'plant') {
+    const cost = staminaForTool('hoe', prog.tools.hoe, prog.skills.farming.level);
+    const res = await env.DB.batch([
+      ...targets.map((x) => env.DB.prepare(
+        'INSERT OR IGNORE INTO plots (village, gx, gy, item, growth, watered_day, planted_day) ' +
+        `SELECT ?, ?, ?, NULL, 0, 0, 0 WHERE ${STAMINA_OK} ` +
+        'AND NOT EXISTS (SELECT 1 FROM obstacles WHERE village = ? AND gx = ? AND gy = ?)'
+      ).bind(v, x.gx, x.gy, me.id, cost, v, x.gx, x.gy)),
+      spendStamina(env, me.id, cost),
+    ]);
+    if (!changes(res[res.length - 1])) return TIRED();
+    const done = targets.filter((_, i) => changes(res[i]) > 0);
+    if (!done.length) {
+      await refundStamina(env, me.id, cost);
+      return fail('already_tilled', '이미 갈아 둔 밭이에요.');
+    }
+    const xp = await gainFarmingXp(env, me.id, FARMING.xp.till * done.length);
+    return json({ ok: true, applied: done.length, tiles: done, staminaCost: cost, xp, state: await buildState(env, me) });
+  }
+
+  if (type === 'plant') {
     const t = readTile(p);
     if (!t) return fail('bad_tile', '여기엔 심을 수 없어요.');
     const seedId = String(p.seed || '');
     const cropId = (ITEMS[seedId] || {}).seed;
     if (!cropId) return fail('unknown_seed', '그건 씨앗이 아니에요.');
-    const plot = await env.DB.prepare('SELECT * FROM plots WHERE village = ? AND gx = ? AND gy = ?')
-      .bind(v, t.gx, t.gy).first();
-    if (!plot) return fail('not_tilled', '괭이로 밭을 먼저 갈아 주세요.');
-    if (plot.item) return fail('plot_busy', '이미 자라고 있어요.');
-    const has = await env.DB.prepare('SELECT qty FROM inventory WHERE player = ? AND item = ?').bind(me.id, seedId).first();
-    if (!has || has.qty < 1) return fail('no_item', '가방에 그 씨앗이 없어요.');
-    await env.DB.batch([
-      env.DB.prepare('UPDATE inventory SET qty = qty - 1 WHERE player = ? AND item = ?').bind(me.id, seedId),
-      env.DB.prepare('UPDATE plots SET item = ?, growth = 0, watered_day = 0, planted_day = ? WHERE village = ? AND gx = ? AND gy = ?')
-        .bind(cropId, (await ensureVillage(env, v)).day, v, t.gx, t.gy),
+    // ① 빈 밭이고 씨앗이 있으면 심기 ② 씨앗 1개 쓰기 — 둘 다 변경 전 재고를 봅니다.
+    const res = await env.DB.batch([
+      env.DB.prepare(
+        `UPDATE plots SET item = ?, growth = 0, watered_day = 0, planted_day = ${DAY_OF} ` +
+        `WHERE village = ? AND gx = ? AND gy = ? AND item IS NULL AND ${HAS_ITEM}`
+      ).bind(cropId, v, v, t.gx, t.gy, me.id, seedId, 1),
+      env.DB.prepare('UPDATE inventory SET qty = qty - 1 WHERE player = ? AND item = ? AND qty >= 1').bind(me.id, seedId),
     ]);
-    const progP = await readProgress(env, me.id);
-    await gainFarmingXp(env, me.id, FARMING.xp.plant, progP.skills.farming);
-  } else if (type === 'water') {
+    const planted = changes(res[0]);
+    const took = changes(res[1]);
+    if (!planted) {
+      if (took) await giveItem(env, me.id, seedId, 1).run(); // 그 사이 상대가 먼저 심었다면 씨앗을 돌려줍니다
+      const plot = await env.DB.prepare('SELECT item FROM plots WHERE village = ? AND gx = ? AND gy = ?').bind(v, t.gx, t.gy).first();
+      if (!plot) return fail('not_tilled', '괭이로 밭을 먼저 갈아 주세요.');
+      if (plot.item) return fail('plot_busy', '이미 자라고 있어요.');
+      return fail('no_item', '가방에 그 씨앗이 없어요.');
+    }
+    await gainFarmingXp(env, me.id, FARMING.xp.plant);
+    return json({ ok: true, planted: { gx: t.gx, gy: t.gy, item: cropId }, state: await buildState(env, me) });
+  }
+
+  if (type === 'water') {
     const t = readTile(p);
     if (!t) return fail('bad_tile', '여기엔 물을 줄 수 없어요.');
-    const vill = await ensureVillage(env, v);
     const dir = dirOf(p);
-    const prog = await readProgress(env, me.id);
-    const farmLv = prog.skills.farming.level;
+    const [vill, prog, rows] = await Promise.all([
+      ensureVillage(env, v),
+      readProgress(env, me.id),
+      env.DB.prepare('SELECT gx, gy, item, watered_day FROM plots WHERE village = ?').bind(v).all(),
+    ]);
     const spec = toolSpec('water', prog.tools.water);
     const area = toolTiles(spec.shape, t.gx, t.gy, dir).filter((x) => farmGroundOk(x.gx, x.gy));
-    const rows = await env.DB.prepare('SELECT * FROM plots WHERE village = ?').bind(v).all();
     const byKey = new Map(rows.results.map((r) => [r.gx + ',' + r.gy, r]));
     const targets = area.filter((x) => {
       const pl = byKey.get(x.gx + ',' + x.gy);
@@ -293,104 +365,125 @@ async function doAction(env, me, body) {
       if (!first || !first.item) return fail('no_crop', '그 칸엔 자라는 게 없어요.');
       return fail('already_watered', '오늘은 이미 물을 줬어요.');
     }
-    const cost = staminaForTool('water', prog.tools.water, farmLv);
-    if (!(await takeStamina(env, me, cost))) return fail('too_tired', '기력이 부족해요.', 409);
-    await env.DB.batch(targets.map((x) =>
-      env.DB.prepare('UPDATE plots SET watered_day = ? WHERE village = ? AND gx = ? AND gy = ?')
-        .bind(vill.day, v, x.gx, x.gy)
-    ));
-    const xp = await gainFarmingXp(env, me.id, FARMING.xp.water * targets.length, prog.skills.farming);
-    return json({
-      ok: true, applied: targets.length, tiles: targets, staminaCost: cost, xp,
-      state: await buildState(env, me),
-    });
-  } else if (type === 'harvest') {
+    const cost = staminaForTool('water', prog.tools.water, prog.skills.farming.level);
+    const res = await env.DB.batch([
+      ...targets.map((x) => env.DB.prepare(
+        `UPDATE plots SET watered_day = ${DAY_OF} WHERE village = ? AND gx = ? AND gy = ? ` +
+        `AND item IS NOT NULL AND watered_day != ${DAY_OF} AND ${STAMINA_OK}`
+      ).bind(v, v, x.gx, x.gy, v, me.id, cost)),
+      spendStamina(env, me.id, cost),
+    ]);
+    if (!changes(res[res.length - 1])) return fail('too_tired', '기력이 부족해요.', 409);
+    const done = targets.filter((_, i) => changes(res[i]) > 0);
+    if (!done.length) {
+      await refundStamina(env, me.id, cost);
+      return fail('already_watered', '오늘은 이미 물을 줬어요.');
+    }
+    const xp = await gainFarmingXp(env, me.id, FARMING.xp.water * done.length);
+    return json({ ok: true, applied: done.length, tiles: done, staminaCost: cost, xp, state: await buildState(env, me) });
+  }
+
+  if (type === 'harvest') {
     const t = readTile(p);
     if (!t) return fail('bad_tile', '여기엔 거둘 게 없어요.');
-    const plot = await env.DB.prepare('SELECT * FROM plots WHERE village = ? AND gx = ? AND gy = ?')
-      .bind(v, t.gx, t.gy).first();
+    const [plot, prog] = await Promise.all([
+      env.DB.prepare('SELECT item, growth FROM plots WHERE village = ? AND gx = ? AND gy = ?').bind(v, t.gx, t.gy).first(),
+      readProgress(env, me.id),
+    ]);
     if (!plot || !plot.item) return fail('no_crop', '그 칸엔 자라는 게 없어요.');
     const crop = CROPS[plot.item];
     if (!crop) return fail('unknown_crop', '알 수 없는 작물이에요.');
     if (plot.growth < crop.growDays) {
       return fail('not_ready', `아직 자라는 중이에요. ${crop.growDays - plot.growth}일 더 걸려요.`);
     }
-    if (!(await takeStamina(env, me, STAMINA_COST.harvest))) return fail('too_tired', '기력이 부족해요.', 409);
-    const prog = await readProgress(env, me.id);
+    const cost = STAMINA_COST.harvest;
     const bonusChance = farmingBonusChance(prog.skills.farming.level);
     const bonus = bonusChance > 0 && Math.random() < bonusChance ? 1 : 0;
     const got = 1 + bonus;
-    await env.DB.batch([
-      env.DB.prepare('UPDATE plots SET item = NULL, growth = 0, watered_day = 0 WHERE village = ? AND gx = ? AND gy = ?')
-        .bind(v, t.gx, t.gy),
+    const READY = 'EXISTS (SELECT 1 FROM plots WHERE village = ? AND gx = ? AND gy = ? AND item = ? AND growth >= ?)';
+    const rb = [v, t.gx, t.gy, plot.item, crop.growDays];
+    const res = await env.DB.batch([
+      giveItemIf(env, me.id, plot.item, got, `${READY} AND ${STAMINA_OK}`, [...rb, me.id, cost]),
       env.DB.prepare(
-        'INSERT INTO inventory (player, item, qty) VALUES (?,?,?) ON CONFLICT(player,item) DO UPDATE SET qty = qty + excluded.qty'
-      ).bind(me.id, plot.item, got),
+        'UPDATE plots SET item = NULL, growth = 0, watered_day = 0 ' +
+        `WHERE village = ? AND gx = ? AND gy = ? AND item = ? AND growth >= ? AND ${STAMINA_OK}`
+      ).bind(...rb, me.id, cost),
+      spendStamina(env, me.id, cost),
     ]);
-    const xp = await gainFarmingXp(env, me.id, FARMING.xp.harvest, prog.skills.farming);
+    if (!changes(res[2])) return fail('too_tired', '기력이 부족해요.', 409);
+    if (!changes(res[1])) {
+      await refundStamina(env, me.id, cost);
+      return fail('no_crop', '방금 다른 사람이 거뒀어요.');
+    }
+    const xp = await gainFarmingXp(env, me.id, FARMING.xp.harvest);
     return json({
       ok: true, harvested: { item: plot.item, name: crop.name, qty: got, bonus }, xp,
       state: await buildState(env, me),
     });
-  } else if (type === 'clear') {
+  }
+
+  if (type === 'clear') {
     const t = readTile(p);
     if (!t) return fail('bad_tile', '여기엔 치울 게 없어요.');
     const ob = await env.DB.prepare('SELECT kind FROM obstacles WHERE village = ? AND gx = ? AND gy = ?')
       .bind(v, t.gx, t.gy).first();
     if (!ob) return fail('nothing', '여기엔 아무것도 없어요.');
-    const reward = {
-      weed: { item: 'fiber', qty: 1, cost: STAMINA_COST.weed },
-      branch: { item: 'wood', qty: 1, cost: STAMINA_COST.weed },
-      stone: { item: 'stone', qty: 1, cost: STAMINA_COST.mine },
-      tree: { item: 'wood', qty: 3, cost: STAMINA_COST.chop },
-    }[ob.kind];
-    if (!reward) return fail('nothing', '치울 수 없는 것이에요.');
-    if (!(await takeStamina(env, me, reward.cost))) return fail('too_tired', '기력이 부족해요.', 409);
-    await env.DB.batch([
-      env.DB.prepare('DELETE FROM obstacles WHERE village = ? AND gx = ? AND gy = ?').bind(v, t.gx, t.gy),
-      env.DB.prepare(
-        'INSERT INTO inventory (player, item, qty) VALUES (?,?,?) ON CONFLICT(player,item) DO UPDATE SET qty = qty + excluded.qty'
-      ).bind(me.id, reward.item, reward.qty),
+    const rule = CLEAR_RULES[ob.kind];
+    if (!rule) return fail('nothing', '치울 수 없는 것이에요.');
+    if (p.tool !== rule.tool) return fail('wrong_tool', `이건 ${{ scythe: '낫', pickaxe: '곡괭이', axe: '도끼' }[rule.tool]}이 필요해요.`);
+    const HERE = 'EXISTS (SELECT 1 FROM obstacles WHERE village = ? AND gx = ? AND gy = ? AND kind = ?)';
+    const ob4 = [v, t.gx, t.gy, ob.kind];
+    const res = await env.DB.batch([
+      giveItemIf(env, me.id, rule.item, rule.qty, `${HERE} AND ${STAMINA_OK}`, [...ob4, me.id, rule.cost]),
+      env.DB.prepare(`DELETE FROM obstacles WHERE village = ? AND gx = ? AND gy = ? AND kind = ? AND ${STAMINA_OK}`)
+        .bind(...ob4, me.id, rule.cost),
+      spendStamina(env, me.id, rule.cost),
     ]);
+    if (!changes(res[2])) return fail('too_tired', '기력이 부족해요.', 409);
+    if (!changes(res[1])) {
+      await refundStamina(env, me.id, rule.cost);
+      return fail('nothing', '방금 다른 사람이 치웠어요.');
+    }
     return json({
-      ok: true, cleared: { kind: ob.kind, item: reward.item, qty: reward.qty },
+      ok: true, cleared: { kind: ob.kind, item: rule.item, qty: rule.qty, gx: t.gx, gy: t.gy },
       state: await buildState(env, me),
     });
-  } else if (type === 'ship') {
-    const vill = await ensureVillage(env, v);
+  }
+
+  if (type === 'ship') {
     const item = String(p.item || '');
     const meta = ITEMS[item];
     if (!meta) return fail('unknown_item', '그건 출하할 수 없어요.');
     const inv = await env.DB.prepare('SELECT qty FROM inventory WHERE player = ? AND item = ?').bind(me.id, item).first();
     if (!inv || inv.qty < 1) return fail('no_item', '가방에 그게 없어요.');
     const qty = Math.max(1, Math.min(inv.qty, Math.floor(Number(p.qty) || inv.qty)));
-    await env.DB.batch([
-      env.DB.prepare('UPDATE inventory SET qty = qty - ? WHERE player = ? AND item = ?').bind(qty, me.id, item),
-      env.DB.prepare('INSERT INTO shipments (village, player, day, item, qty, price) VALUES (?,?,?,?,?,?)')
-        .bind(v, me.id, vill.day, item, qty, meta.price),
+    const res = await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO shipments (village, player, day, item, qty, price) SELECT ?, ?, ${DAY_OF}, ?, ?, ? WHERE ${HAS_ITEM}`
+      ).bind(v, me.id, v, item, qty, meta.price, me.id, item, qty),
+      env.DB.prepare('UPDATE inventory SET qty = qty - ? WHERE player = ? AND item = ? AND qty >= ?').bind(qty, me.id, item, qty),
     ]);
+    if (!changes(res[1])) return fail('no_item', '가방에 그게 없어요.');
   } else if (type === 'buy') {
     const item = String(p.item || '');
     if (!SHOP_STOCK.includes(item)) return fail('unknown_item', '그건 가게에서 팔지 않아요.');
-    const price = ITEMS[item].price;
     const qty = Math.max(1, Math.min(9, Math.floor(Number(p.qty) || 1)));
-    if (me.coins < price * qty) return fail('not_enough_coins', '동화가 모자라요.');
-    await env.DB.batch([
-      env.DB.prepare('UPDATE players SET coins = coins - ? WHERE id = ?').bind(price * qty, me.id),
-      env.DB.prepare(
-        'INSERT INTO inventory (player, item, qty) VALUES (?,?,?) ON CONFLICT(player,item) DO UPDATE SET qty = qty + excluded.qty'
-      ).bind(me.id, item, qty),
+    const total = ITEMS[item].price * qty;
+    const res = await env.DB.batch([
+      giveItemIf(env, me.id, item, qty, COINS_OK, [me.id, total]),
+      env.DB.prepare('UPDATE players SET coins = coins - ? WHERE id = ? AND coins >= ?').bind(total, me.id, total),
     ]);
+    if (!changes(res[1])) return fail('not_enough_coins', '동화가 모자라요.');
   } else if (type === 'eat') {
     const item = String(p.item || '');
     const meta = ITEMS[item];
     if (!meta || !meta.stamina) return fail('unknown_item', '먹을 수 있는 게 아니에요.');
-    const inv = await env.DB.prepare('SELECT qty FROM inventory WHERE player = ? AND item = ?').bind(me.id, item).first();
-    if (!inv || inv.qty < 1) return fail('no_item', '가방에 그게 없어요.');
-    await env.DB.batch([
-      env.DB.prepare('UPDATE inventory SET qty = qty - 1 WHERE player = ? AND item = ?').bind(me.id, item),
-      env.DB.prepare('UPDATE players SET stamina = MIN(100, stamina + ?) WHERE id = ?').bind(meta.stamina, me.id),
+    const res = await env.DB.batch([
+      env.DB.prepare(`UPDATE players SET stamina = MIN(?, stamina + ?) WHERE id = ? AND ${HAS_ITEM}`)
+        .bind(CLOCK.maxStamina, meta.stamina, me.id, me.id, item, 1),
+      env.DB.prepare('UPDATE inventory SET qty = qty - 1 WHERE player = ? AND item = ? AND qty >= 1').bind(me.id, item),
     ]);
+    if (!changes(res[1])) return fail('no_item', '가방에 그게 없어요.');
     return json({ ok: true, ate: { item, stamina: meta.stamina }, state: await buildState(env, me) });
   } else if (type === 'upgrade') {
     const tool = String(p.tool || '');
@@ -400,13 +493,18 @@ async function doAction(env, me, body) {
     const list = TOOL_LEVELS[tool];
     if (cur >= list.length - 1) return fail('max_level', '이미 가장 좋은 도구예요.');
     const next = list[cur + 1];
-    if (me.coins < next.coins) return fail('not_enough_coins', `동화가 ${next.coins - me.coins} 부족해요.`, 409);
-    await env.DB.batch([
+    // ① 등급이 그대로이고 동화가 충분하면 강화 ② 동화 차감 — 둘 다 변경 전 동화를 봅니다.
+    const res = await env.DB.batch([
+      env.DB.prepare(`UPDATE tools SET level = ?, updated = ? WHERE player = ? AND tool = ? AND level = ? AND ${COINS_OK}`)
+        .bind(cur + 1, Date.now(), me.id, tool, cur, me.id, next.coins),
       env.DB.prepare('UPDATE players SET coins = coins - ? WHERE id = ? AND coins >= ?').bind(next.coins, me.id, next.coins),
-      env.DB.prepare(
-        'INSERT INTO tools (player, tool, level, updated) VALUES (?,?,?,?) ON CONFLICT(player,tool) DO UPDATE SET level = excluded.level, updated = excluded.updated'
-      ).bind(me.id, tool, cur + 1, Date.now()),
     ]);
+    if (!changes(res[1])) return fail('not_enough_coins', `동화가 ${Math.max(1, next.coins - me.coins)} 부족해요.`, 409);
+    if (!changes(res[0])) {
+      // 다른 창에서 먼저 강화했다면 낸 동화를 돌려줍니다.
+      await env.DB.prepare('UPDATE players SET coins = coins + ? WHERE id = ?').bind(next.coins, me.id).run();
+      return fail('busy', '이미 강화됐어요. 다시 확인해 주세요.', 409);
+    }
     return json({
       ok: true,
       upgraded: { tool, name: TOOL_NAMES[tool], from: cur, to: cur + 1, coins: next.coins, label: next.label },
@@ -416,19 +514,21 @@ async function doAction(env, me, body) {
     if (env.TEST_MODE !== '1') return fail('not_found', '없는 동작이에요.', 404);
     const coins = Math.max(0, Math.min(5000, Number(p.coins) || 0));
     if (coins) await env.DB.prepare('UPDATE players SET coins = coins + ? WHERE id = ?').bind(coins, me.id).run();
-    if (p.item && ITEMS[p.item]) await addItem(env, me.id, p.item, Math.max(1, Math.min(20, Number(p.qty) || 1)));
-    if (p.stamina) await env.DB.prepare('UPDATE players SET stamina = 100 WHERE id = ?').bind(me.id).run();
+    if (p.item && ITEMS[p.item]) await giveItem(env, me.id, p.item, Math.max(1, Math.min(20, Number(p.qty) || 1))).run();
+    if (p.stamina) await env.DB.prepare('UPDATE players SET stamina = ? WHERE id = ?').bind(CLOCK.maxStamina, me.id).run();
+    if (p.setStamina != null) await env.DB.prepare('UPDATE players SET stamina = ? WHERE id = ?').bind(Math.max(0, Math.min(CLOCK.maxStamina, Number(p.setStamina) || 0)), me.id).run();
   } else if (type === 'growall') {
     if (env.TEST_MODE !== '1') return fail('not_found', '없는 동작이에요.', 404);
     await env.DB.prepare('UPDATE plots SET growth = growth + 9, watered_day = 0 WHERE village = ? AND item IS NOT NULL')
       .bind(v).run();
   } else if (type === 'endday') {
     if (env.TEST_MODE !== '1') return fail('not_found', '없는 동작이에요.', 404);
-    const res = await advanceDay(env, v);
+    const res = await advanceDay(env, v, p.day);
     return json({ ok: res.ok, day: res.day, state: await buildState(env, me) });
   } else {
     return fail('unknown_action', '없는 동작이에요.');
   }
+
   return json({ ok: true, state: await buildState(env, me) });
 }
 
@@ -437,7 +537,7 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
 
-    if (path === '/health') return json({ ok: true, service: 'cozy-village', version: 'v16-cozy' });
+    if (path === '/health') return json({ ok: true, service: 'cozy-village', version: 'v17-feel' });
     if (path === '/api/config') return json({ ok: true, config: publicConfig() });
 
     const hubFor = (village) => env.VILLAGE_HUB.get(env.VILLAGE_HUB.idFromName(village));
@@ -445,7 +545,16 @@ export default {
     if (path === '/ws') {
       const me = await auth(env, Object.fromEntries(url.searchParams));
       if (!me) return fail('auth', '다시 입장해 주세요.', 401);
-      return hubFor(me.village).fetch(request);
+      // 허브에는 클라이언트가 보낸 값 대신 DB 에 있는 내 정보를 넘깁니다(이름·슬롯 위조 방지, 토큰은 빼고).
+      const fwd = new URL(request.url);
+      for (const k of [...fwd.searchParams.keys()]) fwd.searchParams.delete(k);
+      fwd.searchParams.set('v', me.village);
+      fwd.searchParams.set('p', me.id);
+      fwd.searchParams.set('n', me.name);
+      fwd.searchParams.set('ch', me.character === 'girl' ? 'girl' : 'boy');
+      fwd.searchParams.set('sh', me.shirt || 'blue');
+      fwd.searchParams.set('s', String(me.slot || 0));
+      return hubFor(me.village).fetch(new Request(fwd, request));
     }
 
     if (path.startsWith('/api/')) {

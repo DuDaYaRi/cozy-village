@@ -11,58 +11,71 @@ export async function ensureVillage(env, village) {
   return row;
 }
 
+const changes = (r) => Number((r && r.meta && (r.meta.changes ?? r.meta.rows_written)) || 0);
+
 /**
  * 하루를 넘깁니다. 출하 상자에 넣은 물건을 정산해 각자 지갑에 넣고,
  * 물을 준 밭의 작물을 하루 자라게 한 뒤 날짜를 +1 합니다.
- * 같은 날에 두 번 불려도 두 번 넘어가지 않습니다.
+ *
+ * 모든 쓰기를 D1 batch 한 번(트랜잭션)으로 묶고, 각 문장에 "마을이 아직 그날인가" 조건을 겁니다.
+ * 날짜 갱신은 맨 끝에 둡니다. 그래서 같은 날에 두 번 불려도(잠자기 + 26시 자동 마감 등)
+ * 두 번째 호출은 아무것도 바꾸지 못하고, 중간에 실패해도 반쯤 처리된 하루가 남지 않습니다.
  */
 export async function advanceDay(env, village, expectedDay, opts = {}) {
   const row = await ensureVillage(env, village);
   const day = row.day;
   if (expectedDay && Number(expectedDay) !== day) return { ok: false, already: true, day };
-
   const next = day + 1;
-  const upd = await env.DB.prepare('UPDATE villages SET day = ? WHERE code = ? AND day = ?')
-    .bind(next, village, day).run();
-  const changed = (upd.meta && (upd.meta.changes ?? upd.meta.rows_written)) || 0;
-  if (!changed) return { ok: false, already: true, day };
 
-  // 1) 출하 정산 — 넣은 사람 지갑으로
+  // 정산할 출하 — 그날 이전에 남은 것까지 함께 (경합으로 남은 행이 묻히지 않게)
   const ship = await env.DB.prepare(
-    'SELECT player, item, SUM(qty) AS qty, SUM(qty * price) AS total FROM shipments WHERE village = ? AND day = ? GROUP BY player, item'
+    'SELECT id, player, item, qty, price FROM shipments WHERE village = ? AND day <= ?'
   ).bind(village, day).all();
   const perPlayer = {};
+  let maxId = 0;
   for (const r of ship.results) {
-    const p = perPlayer[r.player] || (perPlayer[r.player] = { total: 0, items: [] });
-    p.total += r.total;
-    p.items.push({ item: r.item, qty: r.qty, coins: r.total });
+    maxId = Math.max(maxId, r.id);
+    const p = perPlayer[r.player] || (perPlayer[r.player] = { total: 0, byItem: {} });
+    const it = p.byItem[r.item] || (p.byItem[r.item] = { item: r.item, qty: 0, coins: 0 });
+    it.qty += r.qty;
+    it.coins += r.qty * r.price;
+    p.total += r.qty * r.price;
   }
+
+  const ON_DAY = 'EXISTS (SELECT 1 FROM villages WHERE code = ? AND day = ?)';
+  const g = [village, day];
+  const stmts = [];
+  // 1) 출하 정산 — 넣은 사람 지갑으로
   for (const [player, p] of Object.entries(perPlayer)) {
-    await env.DB.batch([
-      env.DB.prepare('UPDATE players SET coins = coins + ? WHERE id = ?').bind(p.total, player),
+    stmts.push(
+      env.DB.prepare(`UPDATE players SET coins = coins + ? WHERE id = ? AND ${ON_DAY}`).bind(p.total, player, ...g),
       env.DB.prepare(
-        'INSERT INTO shipment_reports (player, day, total, detail) VALUES (?,?,?,?) ' +
-        'ON CONFLICT(player,day) DO UPDATE SET total = excluded.total, detail = excluded.detail'
-      ).bind(player, day, p.total, JSON.stringify(p.items)),
-    ]);
+        `INSERT INTO shipment_reports (player, day, total, detail) SELECT ?, ?, ?, ? WHERE ${ON_DAY} ` +
+        'ON CONFLICT(player, day) DO UPDATE SET total = excluded.total, detail = excluded.detail'
+      ).bind(player, day, p.total, JSON.stringify(Object.values(p.byItem)), ...g),
+    );
   }
-  await env.DB.prepare('DELETE FROM shipments WHERE village = ?').bind(village).run();
-
-  // 2) 작물 성장 — 오늘 물을 준 밭만 하루 자랍니다.
-  await env.DB.prepare(
-    'UPDATE plots SET growth = growth + CASE WHEN watered_day = ? THEN 1 ELSE 0 END, watered_day = 0 ' +
-    'WHERE village = ? AND item IS NOT NULL'
-  ).bind(day, village).run();
-  await env.DB.prepare('UPDATE plots SET watered_day = 0 WHERE village = ?').bind(village).run();
-
+  if (maxId) {
+    stmts.push(env.DB.prepare(`DELETE FROM shipments WHERE village = ? AND id <= ? AND day <= ? AND ${ON_DAY}`).bind(village, maxId, day, ...g));
+  }
+  // 2) 작물 성장 — 오늘 물을 준 밭만 하루 자라고, 모든 밭의 물기는 마릅니다.
+  stmts.push(env.DB.prepare(
+    'UPDATE plots SET growth = growth + CASE WHEN item IS NOT NULL AND watered_day = ? THEN 1 ELSE 0 END, watered_day = 0 ' +
+    `WHERE village = ? AND ${ON_DAY}`
+  ).bind(day, village, ...g));
   // 3) 기력 회복 (잠들지 못하고 날이 바뀐 경우엔 조금 덜)
   const restore = opts.passOut ? Math.round(CLOCK.maxStamina * 0.6) : CLOCK.maxStamina;
-  await env.DB.prepare('UPDATE players SET stamina = ? WHERE village = ?').bind(restore, village).run();
-
+  stmts.push(env.DB.prepare(`UPDATE players SET stamina = ? WHERE village = ? AND ${ON_DAY}`).bind(restore, village, ...g));
   // 4) 잠자기 표시 지우기
-  await env.DB.prepare('DELETE FROM sleeps WHERE village = ?').bind(village).run();
+  stmts.push(env.DB.prepare(`DELETE FROM sleeps WHERE village = ? AND ${ON_DAY}`).bind(village, ...g));
+  // 5) 마지막으로 날짜 +1 — 이게 바뀌지 않았다면 다른 호출이 먼저 넘긴 것
+  stmts.push(env.DB.prepare('UPDATE villages SET day = ? WHERE code = ? AND day = ?').bind(next, village, day));
 
-  return { ok: true, day: next, from: day, reports: perPlayer };
+  const res = await env.DB.batch(stmts);
+  if (!changes(res[res.length - 1])) return { ok: false, already: true, day };
+
+  const reports = Object.fromEntries(Object.entries(perPlayer).map(([pl, p]) => [pl, { total: p.total, items: Object.values(p.byItem) }]));
+  return { ok: true, day: next, from: day, reports };
 }
 
 /** shipment_reports 행 하나를 아침 정산 화면용 { day, total, items } 로 바꿉니다. */

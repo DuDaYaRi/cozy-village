@@ -7,10 +7,11 @@
 - **실서버**: https://cozy-village.kim-eundong.workers.dev
 - **GitHub**: https://github.com/DuDaYaRi/cozy-village
 - **스크린샷(v13 코지 톤)**: `downloads/cozy-village-cozy-tone/`
-  - `compare-01-village-houses.png` ~ `compare-05-bridge.png` **Before(v12) / After(v13)** 나란히 비교
+  - `compare-01-village-houses.png` ~ `compare-05-bridge.png` · `compare-10-crops.png` **Before(v12) / After(v13)** 나란히 비교
   - `01-village-houses.png` 집+마당 · `02-farm.png` 농장 · `03-plaza.png` 광장 · `04-shop.png` 잡화점
-  - `05-bridge.png` 강·다리 · `06-evening.png` 저녁 · `07-night.png` 밤
-  - `08-mobile-village.png` / `09-mobile-plaza.png` 모바일 가로
+  - `05-bridge.png` 강·다리 · `06-evening.png` 저녁 · `07-night.png` 밤 · `10-crops.png` 작물 4종 4단계
+  - `11-houses-farm.png` 집+농장 한 화면 · `08-mobile-village.png` / `09-mobile-plaza.png` 모바일 가로
+  - `prod/prod-game.png` · `prod/prod-shop-tools.png` 실서버(v13-cozy) 확인 컷
   - `src/` 생성 원화(`images`) 원본 · `_before/` 비교용 v12 같은 위치 캡처
 - **스크린샷(v12)**: `downloads/cozy-village-pixel-v7/` — 도구 스윙·강화·아침 정산·모바일 가로
 - **이전 스크린샷(v11)**: `downloads/cozy-village-pixel-v6/`

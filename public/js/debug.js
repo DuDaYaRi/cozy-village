@@ -13,6 +13,8 @@ import { action, anyAction, frontTiles, interact, setTool, useTool } from './int
 import { countUp, enterHouse, showMorning, trySleep } from './days.js';
 import { itemName, openBag, openBin, openShop } from './modals.js';
 import { showLevelUp } from './hud.js';
+import * as LIFE from './life.js';
+import { waterAhead } from './interact.js';
 
 /** 브라우저 콘솔과 Playwright 테스트에서 쓰는 window.__game 을 답니다. */
 export function installDebugHooks() {
@@ -63,6 +65,14 @@ export function installDebugHooks() {
       return res;
     },
     joinHouse(slot) { enterHouse(slot); },
+    // v17 — 두 지도 · 회관 · 낚시
+    goScene: LIFE.goScene, openBoard: LIFE.openBoard, openHall: LIFE.openHall, openJar: LIFE.openJar,
+    openGiftPicker: LIFE.openGiftPicker, showEnding: LIFE.showEnding, waterAhead,
+    get fishing() { return { ...LIFE.FISHING }; },
+    fishingPress: LIFE.fishingPress, beginReel: LIFE.beginReel,
+    fishNearlyWon() { if (LIFE.FISHING.phase === 'reel') LIFE.FISHING.progress = 0.995; },
+    biteNow() { if (LIFE.FISHING.phase === 'wait') LIFE.FISHING.biteAt = 0; },
+    setFishHold(v) { G.fishHold = !!v; },
     sleep: trySleep,
     scene(s) { G.scene = s; G.cam.init = false; },
     renderNow: () => render(performance.now()),

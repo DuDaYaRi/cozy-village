@@ -165,7 +165,7 @@ export class VillageHub {
     this.state.acceptWebSocket(server);
     server.serializeAttachment({
       id, name, character, shirt, slot,
-      x: slot === 1 ? 232 : 120, y: 156, dir: 'down', moving: false, scene: 'world', tool: 'hoe', swing: 0,
+      x: slot === 1 ? 248 : 120, y: 156, dir: 'down', moving: false, scene: 'farm', tool: 'hoe', swing: 0,
     });
 
     const peers = [];
@@ -176,7 +176,7 @@ export class VillageHub {
     }
     await this.syncClock();
     server.send(JSON.stringify({ t: 'welcome', you: id, peers, clock: this.publicClock() }));
-    this.broadcast({ t: 'join', player: { id, name, character, shirt, slot, scene: 'world', x: 120, y: 156, dir: 'down' } }, server);
+    this.broadcast({ t: 'join', player: { id, name, character, shirt, slot, scene: 'farm', x: slot === 1 ? 248 : 120, y: 156, dir: 'down' } }, server);
 
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -258,7 +258,7 @@ export class VillageHub {
         ...me,
         x: Math.round(Number(msg.x) || 0),
         y: Math.round(Number(msg.y) || 0),
-        scene: String(msg.scene || 'world').slice(0, 16),
+        scene: String(msg.scene || 'farm').slice(0, 16),
         dir: ['up', 'down', 'left', 'right'].includes(msg.dir) ? msg.dir : 'down',
         moving: !!msg.moving,
         tool: String(msg.tool || 'hoe').slice(0, 10),

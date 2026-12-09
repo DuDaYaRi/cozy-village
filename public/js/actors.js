@@ -1,7 +1,8 @@
 // 포근한 마을 — 오브젝트·캐릭터·도구 스윙 그리기
 import * as ART from '../art.js';
 import { G, T, clamp, lerp, swingOf } from './core.js';
-import { CFG, CHARS, ICONS, OBJS, OBS } from './state.js';
+import { CFG, CHARS, ICONS, OBJS, OBS, S } from './state.js';
+import { isMap, mapOf, sceneOfPeer } from './map.js';
 import { ctx } from './view.js';
 import { GHOST_LIFE } from './fx.js';
 import { now } from './render.js';
@@ -15,6 +16,11 @@ export function objAnchor(o) {
   switch (o.type) {
     case 'house': return bottomFit(o.roof === 'blue' ? OBJS.houseBlue : OBJS.houseRed, o.x, o.y);
     case 'shop': return bottomFit(OBJS.shop, o.x, o.y);
+    case 'hall': return bottomFit((S?.life?.hall?.stage || 0) >= 1 && OBJS.hall ? OBJS.hall : (OBJS.hallRuin || OBJS.shop), o.x, o.y);
+    case 'board': return OBJS.board ? {
+      spr: OBJS.board, x: o.x * T, y: (o.y + 1) * T - 28, w: 32, h: 28, sort: (o.y + 1) * T,
+      sh: { cx: o.x * T + 16, cy: (o.y + 1) * T - 1, rx: 14, ry: 3, a: 0.22 },
+    } : null;
     case 'npc-house': {
       const spr = o.id === 'momo' ? OBJS.npcHouseB : o.id === 'bori' ? OBJS.npcHouseC : OBJS.npcHouse;
       return bottomFit(spr, o.x, o.y);
@@ -48,10 +54,21 @@ export const OBSTACLE_ART = {
 
 export function drawObjects() {
   const drawList = [];
-  if (G.scene === 'world') {
-    for (const o of CFG.objects) {
+  if (isMap()) {
+    for (const o of mapOf().objects) {
       const a = objAnchor(o);
       if (a) drawList.push({ ...a, kind: 'obj', o });
+    }
+  }
+  if (G.scene === 'farm') {
+    // 절임통 (회관 3단계 이후 산 만큼)
+    for (const j of S?.life?.jars?.slots || []) {
+      const at = CFG.jarSlots[j.slot];
+      if (!at || !OBJS.jar) continue;
+      drawList.push({
+        spr: OBJS.jar, x: at.x * T, y: (at.y + 1) * T - 22, w: 16, h: 22, sort: (at.y + 1) * T,
+        sh: { cx: at.x * T + 8, cy: (at.y + 1) * T - 1, rx: 6, ry: 2, a: 0.24 }, kind: 'jar', jar: j,
+      });
     }
     for (const [k, kind] of OBS) {
       const [gx, gy] = k.split(',').map(Number);
@@ -71,17 +88,18 @@ export function drawObjects() {
         sort: (g.gy + 1) * T, kind: 'ghost', gx: g.gx, gy: g.gy, p: g.t / GHOST_LIFE, tree: g.kind === 'tree',
       });
     }
-  } else {
+  }
+  if (!isMap()) {
     drawList.push({ spr: OBJS.bed, x: 2 * T, y: 3 * T, w: 16, h: 32, sort: 5.5 * T, kind: 'bed' });
   }
   // 캐릭터도 같은 목록에 넣고 y로 정렬
   const p = G.player;
   drawList.push({ char: true, x: p.x - CHAR_W / 2, y: p.y - CHAR_H, sort: p.y, who: 'me' });
   for (const peer of G.peers.values()) {
-    if (peer.scene !== G.scene) continue;
+    if (sceneOfPeer(peer) !== G.scene) continue;
     drawList.push({ char: true, x: peer.rx - CHAR_W / 2, y: peer.ry - CHAR_H, sort: peer.ry, who: 'peer', peer });
   }
-  if (G.scene === 'world') {
+  if (G.scene === 'village') {
     for (const n of G.npcs) drawList.push({ char: true, x: n.x - CHAR_W / 2, y: n.y - CHAR_H, sort: n.y, who: 'npc', npc: n });
   }
   drawList.sort((a, b) => a.sort - b.sort);
@@ -102,6 +120,15 @@ export function drawObjects() {
       ctx.drawImage(d.spr, d.x, d.y);
       ctx.fillStyle = 'rgba(255,255,255,0.9)';
       ctx.fillRect(d.x + 6, d.y + 4, 4, 3);
+    } else if (d.kind === 'jar') {
+      ctx.drawImage(d.spr, Math.round(d.x), Math.round(d.y));
+      if (d.jar.item) {
+        // 익는 중이면 작은 거품, 다 익었으면 반짝임
+        const tw = (Math.sin(now / 240 + d.jar.slot) + 1) / 2;
+        ctx.fillStyle = d.jar.ready ? `rgba(255,236,150,${0.55 + tw * 0.45})` : `rgba(240,230,210,${0.35 + tw * 0.3})`;
+        ctx.fillRect(Math.round(d.x) + 7, Math.round(d.y) - 3 - Math.round(tw * 2), 2, 2);
+        if (d.jar.ready) ctx.fillRect(Math.round(d.x) + 11, Math.round(d.y) + 1, 1, 1);
+      }
     } else if (d.kind === 'ghost') {
       // 밑동을 기준으로 납작하게 눌리며 흐려집니다. 나무는 살짝 옆으로 기울며 쓰러지는 느낌.
       const w = d.spr.width, h = d.spr.height;

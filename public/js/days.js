@@ -5,6 +5,7 @@ import { api, refreshStateSoon, sendPos } from './net.js';
 import { sfx } from './audio.js';
 import { itemName, paintModalIcons } from './modals.js';
 import { toast } from './hud.js';
+import { isMap } from './map.js';
 
 // ── 집 ──────────────────────────────────────────────────
 export function enterHouse(slot) {
@@ -22,7 +23,7 @@ export function enterHouse(slot) {
 export function leaveHouse(slot) {
   sfx('door');
   const h = CFG.houses[slot] || CFG.houses[0];
-  G.scene = 'world';
+  G.scene = 'farm';
   G.player.x = h.doorX * T + 8;
   G.player.y = (h.y + h.h) * T + 16;
   G.player.dir = 'down';
@@ -32,7 +33,7 @@ export function leaveHouse(slot) {
 }
 
 export async function trySleep() {
-  if (G.scene === 'world') { toast('침대에서 잘 수 있어요'); return; }
+  if (isMap()) { toast('침대에서 잘 수 있어요'); return; }
   const slot = Number(G.scene.split(':')[1]) || 0;
   if (slot !== S?.me.slot) { toast('내 침대에서 자야 해요'); return; }
   G.sleeping = true;
@@ -141,7 +142,7 @@ export function showMorning(day, from) {
     </div>
     ${rows ? `<div class="m-list">${rows}</div>` : '<div class="m-empty">어제는 상자에 넣어 둔 게 없어요</div>'}
     <div class="m-line">${morningSummary(rep)}</div>
-    <div class="m-foot"><span>기력이 가득 찾어요</span><span class="m-chip">🌱 농사 Lv.${farmLv}</span></div>`;
+    <div class="m-foot"><span>기력이 가득 찼어요</span><span class="m-chip">🌱 농사 Lv.${farmLv}</span></div>`;
   $('#morning').hidden = false;
   paintModalIcons();
   countUp($('#m-count'), total);

@@ -1,5 +1,6 @@
 // 포근한 마을 v6 — 하루 마감(출하 정산 · 작물 성장 · 기력 회복)
-import { CROPS, CLOCK } from './world.js';
+import { CROPS } from './world.js';
+import { maxStamina } from './life.js';
 
 export async function ensureVillage(env, village) {
   let row = await env.DB.prepare('SELECT code, day FROM villages WHERE code = ?').bind(village).first();
@@ -64,7 +65,9 @@ export async function advanceDay(env, village, expectedDay, opts = {}) {
     `WHERE village = ? AND ${ON_DAY}`
   ).bind(day, village, ...g));
   // 3) 기력 회복 (잠들지 못하고 날이 바뀐 경우엔 조금 덜)
-  const restore = opts.passOut ? Math.round(CLOCK.maxStamina * 0.6) : CLOCK.maxStamina;
+  // v17: 회관 1단계를 고치면 최대 기력이 늘어납니다(0006 전이면 기본 100).
+  const cap = await maxStamina(env, village);
+  const restore = opts.passOut ? Math.round(cap * 0.6) : cap;
   stmts.push(env.DB.prepare(`UPDATE players SET stamina = ? WHERE village = ? AND ${ON_DAY}`).bind(restore, village, ...g));
   // 4) 잠자기 표시 지우기
   stmts.push(env.DB.prepare(`DELETE FROM sleeps WHERE village = ? AND ${ON_DAY}`).bind(village, ...g));

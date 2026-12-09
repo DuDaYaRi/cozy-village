@@ -191,7 +191,8 @@ const shop = await p1.evaluate(() => {
   };
 });
 check('상점에 도구 강화 탭', shop.tabs.length === 2 && /도구 강화/.test(shop.tabs[1]), JSON.stringify(shop.tabs));
-check('강화 탭에 괭이·물뿌리개 2줄', shop.count === 2 && /괭이/.test(shop.rows[0]) && /물뿌리개/.test(shop.rows[1]), JSON.stringify(shop.rows));
+// v17: 도구 강화 탭 맨 아래에 절임통 줄이 하나 더 붙습니다(회관 3단계 전엔 잠김).
+check('강화 탭에 괭이·물뿌리개 (+ v17 절임통)', shop.count === 3 && /괭이/.test(shop.rows[0]) && /물뿌리개/.test(shop.rows[1]) && /절임통/.test(shop.rows[2]), JSON.stringify(shop.rows));
 check('현재 등급·다음 효과·필요 동화 표시', /기본/.test(shop.rows[1]) && /기력/.test(shop.rows[1]) && /1,200 G/.test(shop.rows[1]), shop.rows[1].slice(0, 90));
 await shot(p1, '13-shop-tools');
 
@@ -356,7 +357,7 @@ check('가로 모드: 상단 한 줄 (스킬 칩 포함)', layout.top.h <= 48 &&
   `top ${layout.top.h}px · farm y ${layout.farm.y}+${layout.farm.h}`);
 check('가로 모드: 농사 칩이 시계 옆에 보임', !!layout.farm && layout.farm.w > 30 && layout.farm.x < layout.vw * 0.6,
   JSON.stringify(layout.farm));
-check('가로 모드: 조이스틱·A 버튼·핫바 유지', !!layout.joy && !!layout.act && layout.slots === 7, `${layout.slots}칸`);
+check('가로 모드: 조이스틱·A 버튼·핫바 유지 (v17 낚싯대 포함 8칸)', !!layout.joy && !!layout.act && layout.slots === 8, `${layout.slots}칸`);
 check('가로 모드: 강화 등급이 도구 칩에 표시', /금/.test(layout.chip || ''), layout.chip);
 await shot(pm, '17-mobile-landscape');
 

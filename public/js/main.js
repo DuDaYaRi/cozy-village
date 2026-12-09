@@ -13,6 +13,7 @@ import { swingProgress } from './actors.js';
 import { TOOL_META, buildHotbar, renderHUD, tickHud, toast } from './hud.js';
 import { setupInput } from './input.js';
 import { installDebugHooks } from './debug.js';
+import { FISHING, updateFishing } from './life.js';
 
 // ── 메인 루프 ───────────────────────────────────────────
 let last = performance.now();
@@ -24,7 +25,8 @@ function loop(t) {
   if (S) {
     // 도구를 휘두르는 동안은 제자리에서(타격이 미끄러지지 않게) — 스윙 끝무렵부터 다시 움직입니다.
     const swingLock = G.swing > 0 && swingProgress() < SWING_CHAIN_AT;
-    if (!G.sleeping && !modalOpen() && !G.poseLock && !swingLock) movePlayer(dt);
+    updateFishing(dt);
+    if (!G.sleeping && !modalOpen() && !G.poseLock && !swingLock && !FISHING.phase && !G.warping) movePlayer(dt);
     else if (!G.poseLock) { G.player.moving = false; G.player.anim += dt; }
     updateNPCs(dt);
     updateDust(dt);
@@ -126,7 +128,7 @@ function startGame() {
   G.player.x = spawn.x; G.player.y = spawn.y;
   G.player.lookKey = S.me.character === 'girl' ? 'girl' : 'boy';
   G.player.placed = true;
-  G.scene = 'world';
+  G.scene = 'farm';
   G.cam.init = false;
   buildHotbar();
   renderHUD();

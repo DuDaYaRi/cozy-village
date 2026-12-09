@@ -4,6 +4,7 @@ import { G } from './core.js';
 import { buildCollision, key, obstaclesMap } from './map.js';
 import { initNPCs } from './npc.js';
 import { renderHUD, showLevelUp } from './hud.js';
+import { maybeShowEnding, onHallFinished } from './life.js';
 
 export let CFG = null;
 export let TILES, DECOR = [], OBJS, CHARS, ICONS, CROP_ART;
@@ -41,8 +42,16 @@ export function applyState(st) {
     const reward = (CFG.farming.rewards[nowLv - 1] || {}).text || '';
     showLevelUp(`농사 Lv.${nowLv}`, reward);
   }
+  // 회관 단계가 올라갔으면 (친구가 채운 경우 포함) 축하
+  const hallNow = st.life?.hall?.stage ?? 0;
+  const hallPrev = prev?.life?.hall?.stage ?? hallNow;
+  if (G.stateReady && hallNow > hallPrev && !G.hallShown?.[hallNow]) {
+    const def = CFG.hallStages[hallNow - 1];
+    if (def) onHallFinished({ stage: hallNow, name: def.name, unlockText: def.unlockText, effect: def.effect, ending: hallNow >= 5 });
+  }
   G.stateReady = true;
   renderHUD();
+  maybeShowEnding();
 }
 
 // ── 시작 ────────────────────────────────────────────────

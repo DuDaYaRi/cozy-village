@@ -9,17 +9,20 @@ import { drawObjects } from './actors.js';
 import { drawFx } from './fx.js';
 import { areaShape, areaTiles, tileReady } from './tools.js';
 import { modalOpen, targetActionInfo } from './interact.js';
+import { FISHING, drawBobber, drawFestival, drawFishingUI } from './life.js';
 
 export let now = 0;
 
 export function drawTarget() {
   if (G.hideTarget) return;
-  if (G.scene === 'world' && (modalOpen() || G.sleeping)) return;
+  if (modalOpen() || G.sleeping || FISHING.phase) return;
+  // 조준 칸은 농장에서만 — 마을에서는 낚싯대를 들었을 때만 강 쪽 칸을 보여 줍니다.
+  if (G.scene !== 'farm' && !(G.scene === 'village' && G.tool === 'rod')) return;
   const tg = targetTile();
   // 장애물·다 자란 작물은 들고 있는 도구와 상관없이 그 한 칸을 바로 칠 수 있습니다.
   const fk = key(tg.gx, tg.gy);
-  const direct = G.scene === 'world' && (OBS.has(fk) || !!PLOT_MAP.get(fk)?.ready);
-  const useArea = !direct && G.scene === 'world' && (G.tool === 'hoe' || G.tool === 'water');
+  const direct = G.scene === 'farm' && (OBS.has(fk) || !!PLOT_MAP.get(fk)?.ready);
+  const useArea = !direct && G.scene === 'farm' && (G.tool === 'hoe' || G.tool === 'water');
   const shape = useArea ? areaShape(G.tool) : 'single';
   const tiles = areaTiles(shape, tg.gx, tg.gy, G.player.dir);
   const action = targetActionInfo();
@@ -83,8 +86,11 @@ export function render(t) {
   drawGround(t);
   drawTarget();
   drawObjects();
+  drawFestival(t);
+  drawBobber(t);
   drawFx();
   drawDust();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   drawAmbient(minute);
+  drawFishingUI(t);
 }

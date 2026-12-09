@@ -31,7 +31,7 @@ export function updateNPCs(dt) {
       n.spot = want;
       const sp = n.spots[want];
       const start = tileOfFeet(n.x, n.y);
-      const path = findPath(start.gx, start.gy, sp.x, sp.y);
+      const path = findPath(start.gx, start.gy, sp.x, sp.y, 'village');
       n.path = path || [];
       n.moving = n.path.length > 0;
       if (!path) {

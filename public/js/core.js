@@ -8,7 +8,7 @@ export const lerp = (a, b, t) => a + (b - a) * t;
 export const IS_MOBILE = matchMedia('(pointer: coarse)').matches || window.innerWidth < 820;
 
 export const G = {
-  scene: 'world',
+  scene: 'farm',          // 'farm' | 'village' | 'house:N' (v17 두 지도)
   player: { x: 120, y: 156, dir: 'down', moving: false, anim: 0 },
   cam: { x: 0, y: 0, init: false },
   tool: 'hoe',
@@ -42,6 +42,7 @@ export const SWING = {
   scythe:  { dur: 0.38, kind: 'sweep', hit: 0.48 },
   seeds:   { dur: 0.32, kind: 'toss',  hit: 0.40 },
   hand:    { dur: 0.30, kind: 'grab',  hit: 0.44 },
+  rod:     { dur: 0.50, kind: 'toss',  hit: 0.50 },
 };
 export const swingOf = (tool) => SWING[tool] || SWING.hoe;
 

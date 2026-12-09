@@ -2,8 +2,9 @@
 import { G, T, clamp, lerp } from './core.js';
 import { VH, VW, zoom } from './view.js';
 import { sfx } from './audio.js';
-import { canStand, sceneH, sceneW, tileOfFeet } from './map.js';
+import { canStand, isMap, mapOf, sceneH, sceneW, tileOfFeet } from './map.js';
 import { leaveHouse } from './days.js';
+import { goScene } from './life.js';
 
 // ── 플레이어 이동 ────────────────────────────────────────
 export const keys = new Set();
@@ -60,10 +61,20 @@ export function movePlayer(dt) {
     G.walkPath.shift();
   }
   // 집안 문 앞까지 걸어가면 밖으로 나갑니다.
-  if (G.scene !== 'world') {
+  if (!isMap()) {
     const idx = Number(G.scene.split(':')[1]) || 0;
     const f = tileOfFeet();
     if (f.gx === 6 && f.gy === 8) leaveHouse(idx);
+    return;
+  }
+  // 큰길 끝까지 걸어가면 옆 지도로 넘어갑니다 (농장 ↔ 마을)
+  const w = mapOf().warp;
+  if (w && p.moving) {
+    const f = tileOfFeet();
+    const past = w.edge === 'east' ? f.gx >= w.x : f.gx <= w.x;
+    if (past && w.rows.includes(f.gy)) {
+      goScene(w.to, w.tx * T + 8, p.y, w.edge === 'east' ? 'right' : 'left');
+    }
   }
 }
 

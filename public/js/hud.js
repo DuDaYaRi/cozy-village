@@ -4,9 +4,9 @@ import { CFG, ICONS, S } from './state.js';
 import { zoom } from './view.js';
 import { clockMinute, ws } from './net.js';
 import { sfx } from './audio.js';
-import { tileOfFeet } from './map.js';
+import { isMap, mapOf, sceneOfPeer, tileOfFeet } from './map.js';
 import { toolLevel } from './tools.js';
-import { binNear, inFarmTile } from './interact.js';
+import { binNear, boardNear, inFarmTile, jarAhead, nearPoint } from './interact.js';
 
 // ── HUD ─────────────────────────────────────────────────
 export const TOOL_META = {
@@ -17,6 +17,7 @@ export const TOOL_META = {
   scythe: { name: '낫', icon: 'scythe' },
   seeds: { name: '씨앗', icon: 'seeds' },
   hand: { name: '손', icon: 'hand' },
+  rod: { name: '낚싯대', icon: 'rod' },
 };
 
 export function buildHotbar() {
@@ -29,7 +30,7 @@ export function buildHotbar() {
   for (const c of bar.querySelectorAll('canvas')) {
     const g = c.getContext('2d');
     g.imageSmoothingEnabled = false;
-    g.drawImage(ICONS[c.dataset.icon], 0, 0, 32, 32);
+    if (ICONS[c.dataset.icon]) g.drawImage(ICONS[c.dataset.icon], 0, 0, 32, 32);
   }
 }
 
@@ -64,8 +65,10 @@ export function renderHUD() {
   }
   $('#coins').textContent = S.me.coins;
   const st = S.me.stamina;
-  $('#stamina-fill').style.width = `${st}%`;
+  const maxSt = S.me.maxStamina || 100;
+  $('#stamina-fill').style.width = `${Math.round((st / maxSt) * 100)}%`;
   $('.stamina').classList.toggle('low', st < 30);
+  $('.stamina').title = `기력 ${st}/${maxSt}`;
   $('#clock-day').textContent = `${CLK.day}일차`;
   const minute = clockMinute() % 1440;
   const hh = Math.floor(minute / 60), mm = Math.floor(minute % 60);
@@ -104,22 +107,24 @@ export function showLevelUp(title, sub, variant = 'skill') {
   const el = document.getElementById('levelup');
   if (!el) return;
   el.className = `levelup ${variant}`;
-  el.innerHTML = `<span class="lv-icon">${variant === 'tool' ? '🔨' : '🌱'}</span>` +
+  const ic = { tool: '🔨', fish: '🐟', heart: '💗', hall: '🏛️' }[variant] || '🌱';
+  el.innerHTML = `<span class="lv-icon">${ic}</span>` +
     `<b>${title}</b><em>${sub || ''}</em>`;
   el.hidden = false;
   void el.offsetWidth;
   el.classList.add('pop');
-  sfx(variant === 'tool' ? 'upgrade' : 'levelup');
+  if (variant !== 'fish') sfx(variant === 'tool' ? 'upgrade' : 'levelup');
   clearTimeout(levelUpTimer);
-  levelUpTimer = setTimeout(() => { el.hidden = true; }, 2500);
+  levelUpTimer = setTimeout(() => { el.hidden = true; }, variant === 'fish' || variant === 'hall' ? 3600 : 2500);
 }
 
 export function zoneName() {
-  if (G.scene !== 'world') return S?.me.slot === Number(G.scene.split(':')[1]) ? '우리 집' : '친구 집';
+  if (!isMap()) return S?.me.slot === Number(G.scene.split(':')[1]) ? '우리 집' : '친구 집';
   const f = tileOfFeet();
-  if (inFarmTile(f.gx, f.gy)) return '공용 농장';
-  if (f.gx >= 34) return f.gx >= 52 ? '강가' : '마을 광장';
-  return '';
+  if (G.scene === 'farm') return inFarmTile(f.gx, f.gy) ? '공용 농장' : '우리 농장';
+  if (f.gx >= 22) return '강가';
+  if (f.gy >= 16 && f.gy <= 27 && f.gx >= 7 && f.gx <= 21) return '마을 광장';
+  return '마을';
 }
 
 export let labelLayer = null;
@@ -131,23 +136,49 @@ export function updateLabels() {
   }
   const want = [];
   for (const peer of G.peers.values()) {
-    if (peer.scene !== G.scene) continue;
+    if (sceneOfPeer(peer) !== G.scene) continue;
     want.push({ id: 'p' + peer.id, text: peer.name, x: peer.rx, y: peer.ry });
   }
   // 집 이름표
-  if (G.scene === 'world') {
+  if (G.scene === 'farm') {
     for (const pl of S?.players || []) {
       const h = CFG.houses.find((x) => x.slot === pl.slot);
       if (!h) continue;
       want.push({ id: 'h' + pl.slot, text: `${pl.name}의 집`, x: h.doorX * T + 8, y: (h.y + h.h) * T - 18, house: true });
     }
+    if (binNear()) want.push({ id: 'bin', text: '출하 상자', x: CFG.bin.x * T + 8, y: CFG.bin.y * T - 2 });
+    const j = jarAhead();
+    if (j >= 0 && S?.life?.jars?.slots?.[j]) {
+      const js = S.life.jars.slots[j];
+      const at = CFG.jarSlots[j];
+      const txt = !js.item ? '절임통 (비었어요)' : js.ready && js.mine ? '절임 완성!' : '절이는 중…';
+      want.push({ id: 'jar', text: txt, x: at.x * T + 8, y: at.y * T + 12 });
+    }
   }
-  if (G.scene === 'world' && binNear()) {
-    want.push({ id: 'bin', text: '출하 상자', x: CFG.bin.x * T + 8, y: CFG.bin.y * T - 2 });
+  if (isMap()) {
+    for (const o of mapOf().objects) {
+      if (o.type === 'sign' && o.label && nearPoint(o.x * T + 8, o.y * T + 12, 56)) {
+        want.push({ id: 's' + o.x + ',' + o.y, text: o.label, x: o.x * T + 8, y: o.y * T + 30 });
+      }
+    }
+  }
+  if (G.scene === 'village') {
+    const hl = CFG.hall;
+    if (nearPoint(hl.doorX * T + 8, (hl.y + hl.h) * T + 6, 70)) {
+      const st = S?.life?.hall?.stage || 0;
+      want.push({ id: 'hall', text: st >= 5 ? '마을 회관 ✨' : `마을 회관 ${st}/5`, x: hl.doorX * T + 8, y: (hl.y + hl.h) * T - 12, house: true });
+    }
+    if (nearPoint(CFG.shop.doorX * T + 8, (CFG.shop.y + CFG.shop.h) * T + 6, 70)) {
+      want.push({ id: 'shop', text: '달이의 잡화점', x: CFG.shop.doorX * T + 8, y: (CFG.shop.y + CFG.shop.h) * T - 12, house: true });
+    }
+    if (boardNear() || nearPoint((CFG.board.x + 1) * T, (CFG.board.y + 1) * T, 60)) {
+      const left = (S?.life?.requests || []).filter((r) => !r.done).length;
+      want.push({ id: 'board', text: left ? `의뢰 게시판 · ${left}개` : '의뢰 게시판 · 다 했어요', x: (CFG.board.x + 1) * T, y: CFG.board.y * T + 40 });
+    }
   }
   const tNow = performance.now();
   for (const n of G.npcs) {
-    if (G.scene !== 'world') continue;
+    if (G.scene !== 'village') continue;
     if (n.bubble && tNow < n.bubbleAt) {
       want.push({ id: 'd' + n.id, text: n.bubble, x: n.x, y: n.y, bubble: true, dur: (n.bubbleAt - tNow) });
     } else if (Math.hypot(n.x - G.player.x, n.y - G.player.y) < 74) {
@@ -227,6 +258,10 @@ export function updatePopups() {
 export function tickHud() {
   if (!S) return;
   $('#coins').textContent = S.me.coins;
+  const zone = zoneName();
+  const chip = $('#zone-chip');
+  if (chip.textContent !== zone) chip.textContent = zone;
+  chip.hidden = !zone;
   const minute = clockMinute() % 1440;
   const hh = Math.floor(minute / 60), mm = Math.floor(minute % 60);
   const ampm = hh < 12 ? '오전' : '오후';

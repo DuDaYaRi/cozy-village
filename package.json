@@ -2,7 +2,7 @@
   "name": "cozy-village",
   "private": true,
   "version": "17.0.0",
-  "description": "포근한 마을 v17 — 즉시 반응 조작감(타격 순간 반영·획득 팝업·입력 기억·길게 누르기)과 원자적 서버 동작으로 경합 버그 수정, 2인 협동 농장 생활 게임",
+  "description": "포근한 마을 v17 — 농장/마을 두 지도 · 마을 회관 5단계(축제 엔딩) · 주민 호감도·선물 · 의뢰 게시판 · 낚시·물고기 8종 · 도감 · 절임통 + 즉시 반응 조작감(타격 순간 반영·획득 팝업·입력 기억·길게 누르기)과 원자적 서버 동작으로 경합 버그 수정, 2인 협동 농장 생활 게임",
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
@@ -10,8 +10,8 @@
     "db:local": "wrangler d1 migrations apply cozy-village-db --local",
     "db:remote": "wrangler d1 migrations apply cozy-village-db --remote",
     "check": "for f in src/*.js public/*.js public/js/*.js; do node --check \"$f\" || exit 1; done",
-    "test": "sh tests/run-local.sh tests/api.mjs && sh tests/run-local.sh tests/race.mjs",
-    "test:e2e": "sh tests/run-local.sh tests/e2e.mjs && sh tests/run-local.sh tests/feel.mjs",
+    "test": "sh tests/run-local.sh tests/api.mjs && sh tests/run-local.sh tests/race.mjs && sh tests/run-v17.sh tests/v17-api.mjs && node tests/v17-migration.mjs",
+    "test:e2e": "sh tests/run-local.sh tests/e2e.mjs && sh tests/run-local.sh tests/feel.mjs && sh tests/run-v17.sh tests/v17-e2e.mjs",
     "test:all": "npm run check && npm test && npm run test:e2e",
     "shots": "sh tests/run-local.sh tests/capture.mjs",
     "art:world": "python3 scripts/build_cozy_world.py",
@@ -19,7 +19,12 @@
     "art:chars": "python3 scripts/build_v11_char_sheets.py",
     "art:actions": "python3 scripts/build_v16_action_sheets.py",
     "art:npc-tone": "python3 scripts/tone_npc_sheets.py",
-    "art:icons": "python3 scripts/make_icons.py"
+    "art:icons": "python3 scripts/make_icons.py",
+    "local": "node tests/local-server.mjs",
+    "test:v17": "sh tests/run-v17.sh tests/v17-api.mjs",
+    "test:v17:e2e": "sh tests/run-v17.sh tests/v17-e2e.mjs",
+    "test:v17:migration": "node tests/v17-migration.mjs",
+    "art:v17": "python3 scripts/build_v17_assets.py"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"

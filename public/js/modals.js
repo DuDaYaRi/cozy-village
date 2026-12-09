@@ -5,6 +5,7 @@ import { session } from './net.js';
 import { sfx } from './audio.js';
 import { toolLevel } from './tools.js';
 import { currentSeedList } from './interact.js';
+import { bagTab, collectionHTML, villageTabHTML } from './life.js';
 
 // ── 모달: 상점 · 가방 · 출하 ─────────────────────────────
 export function openModal(html) {
@@ -84,10 +85,15 @@ export function toolShopHTML() {
       <button data-upgrade="${tool}" ${can ? '' : 'disabled'}>강화</button></div>`;
   }).join('');
 
+  const jars = S.life?.jars || { unlocked: false, count: 0, max: 4, nextPrice: 800 };
+  const jarRow = `<div class="row tool-row">${icon('pickle-turnip')}<div class="nm">절임통 <b>${jars.count}/${jars.max}</b>
+      <small>${jars.unlocked ? '작물 하나 → 다음 날 아침 ×3 값 절임 · 농장 출하 상자 옆에 놓여요' : '회관 3단계(공동 주방)를 고치면 살 수 있어요'}</small></div>
+      ${jars.nextPrice == null ? '<div class="price">MAX</div>' : `<div class="price">${jars.nextPrice.toLocaleString()} G</div>
+      <button data-buy-jar ${jars.unlocked && S.me.coins >= jars.nextPrice ? '' : 'disabled'}>사기</button>`}</div>`;
   const f = S.me.farming || { level: 0, xp: 0, pct: 0, need: 0, next: null };
   const rewards = (CFG.farming.rewards || []).map((r) =>
     `<li class="${r.level <= f.level ? 'got' : ''}">Lv.${r.level} — ${r.text}</li>`).join('');
-  return `<div class="tool-list">${rows}</div>
+  return `<div class="tool-list">${rows}${S.life ? jarRow : ''}</div>
     <h3>🌱 농사 스킬</h3>
     <div class="skill-box">
       <div class="skill-head"><b>Lv.${f.level}</b><span>${f.next == null ? '최고 레벨' : `다음까지 ${f.need} XP`}</span></div>
@@ -127,13 +133,21 @@ export function openBag() {
     const g = (CFG.toolGrades || [])[lv] || { name: '기본', color: '#9a8f80' };
     return `<span class="grade-pill" style="--gc:${g.color}">${CFG.toolNames[tool]} <b>${g.name}</b> · 기력 ${toolCostNow(tool)}</span>`;
   }).join('');
-  openModal(`<h2>가방</h2><p>동화 <b>${S.me.coins} G</b> · 기력 <b>${S.me.stamina}</b>/100</p>
+  const tabs = S.life ? `<div class="shop-tabs">
+      <button data-bag-tab="items" class="${bagTab === 'items' ? 'on' : ''}">🎒 가방</button>
+      <button data-bag-tab="dex" class="${bagTab === 'dex' ? 'on' : ''}">📖 도감</button>
+      <button data-bag-tab="town" class="${bagTab === 'town' ? 'on' : ''}">🏡 마을</button>
+    </div>` : '';
+  const tab = S.life ? bagTab : 'items';
+  const inner = tab === 'dex' ? collectionHTML() : tab === 'town' ? villageTabHTML() : `
     <div class="skill-box compact">
       <div class="skill-head"><b>🌱 농사 Lv.${f.level}</b><span>${f.next == null ? '최고 레벨' : `다음까지 ${f.need} XP`}</span></div>
       <div class="skill-bar"><i style="width:${f.pct}%"></i></div>
       <div class="grade-row">${grades}</div>
     </div>
-    ${rows || '<div class="empty">가방이 비었어요.</div>'}
+    ${rows || '<div class="empty">가방이 비었어요.</div>'}`;
+  openModal(`<h2>가방</h2><p>동화 <b>${S.me.coins} G</b> · 기력 <b>${S.me.stamina}</b>/${S.me.maxStamina || 100}</p>
+    ${tabs}${inner}
     <button class="close" data-close>닫기</button>`);
   paintModalIcons();
 }
@@ -150,10 +164,14 @@ export function openSeedPicker(cb) {
 
 export function openHelp() {
   openModal(`<h2>조작 방법</h2>
-    <p><b>PC</b> · WASD/방향키 이동 · Space 도구 사용 · E 상호작용 · 1~7 도구 · 클릭 이동/사용 · M 소리 · Enter 채팅</p>
+    <p><b>PC</b> · WASD/방향키 이동 · Space 도구 사용 · E 상호작용 · 1~8 도구 · 클릭 이동/사용 · M 소리 · Enter 채팅</p>
     <p><b>모바일</b> · 왼쪽 조이스틱 이동 · A 버튼 도구/대화 · 아래 핫바로 도구 전환</p>
     <p><b>농사</b> · 괭이로 밭을 갈고 → 씨앗을 심고 → 매일 물을 주면 자라요 → 손으로 수확 → 출하 상자에 넣으면 다음 날 아침 정산!</p>
     <p><b>기력</b> · 도구를 쓸 때마다 줄어요. 빵이나 커피를 먹거나 침대에서 자면 회복돼요.</p>
+    <p><b>마을</b> · 농장 아래쪽 큰길을 따라 오른쪽(동쪽) 끝까지 가면 마을이에요. 상점·회관·의뢰 게시판·강이 있어요.</p>
+    <p><b>낚시</b> · 8번 낚싯대를 들고 강을 바라보며 A. 찌가 흔들리고 "!"가 뜨면 바로 누르고, 누르고 있으면 초록 막대가 올라가요. 물고기를 막대 안에 두면 끌려 와요.</p>
+    <p><b>마을 회관</b> · 재료와 동화를 모아 5단계를 고치면 마을 축제가 열려요. 단계마다 기력·의뢰·절임통·전설의 물고기가 열려요.</p>
+    <p><b>주민</b> · 하루 한 번 이야기하고 선물하면 친해져요. 하트 3·4·5개에 선물을 받아요.</p>
     <button class="close" data-close>알겠어요</button>`);
 }
 

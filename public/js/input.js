@@ -9,6 +9,7 @@ import { joy, keys, screenToWorld } from './player.js';
 import { action, anyAction, currentSeedList, interact, modalOpen, setTool, useTool } from './interact.js';
 import { closeModal, itemName, openBag, openBin, openHelp, openInvite, openSeedPicker, openShop, paintModalIcons } from './modals.js';
 import { TOOL_META, showLevelUp, submitChat, toast, toggleChat } from './hud.js';
+import { FISHING, fishingPress, onLifeModalClick, openGiftPicker } from './life.js';
 
 // ── 이벤트 ──────────────────────────────────────────────
 export function setupInput() {
@@ -32,7 +33,7 @@ export function setupInput() {
       return;
     }
     if (e.key === 'e' || e.key === 'E') { interact(); return; }
-    if (/^[1-7]$/.test(e.key)) {
+    if (/^[1-8]$/.test(e.key)) {
       const tool = Object.keys(TOOL_META)[Number(e.key) - 1];
       if (tool) setTool(tool);
       return;
@@ -45,9 +46,12 @@ export function setupInput() {
   });
   window.addEventListener('keyup', (e) => {
     if (KEY[e.key]) keys.delete(KEY[e.key]);
-    if (e.key === ' ' || e.code === 'Space') G.useHeld = false;
+    if (e.key === ' ' || e.code === 'Space') { G.useHeld = false; G.fishHold = false; }
   });
-  window.addEventListener('blur', () => { keys.clear(); G.useHeld = false; });
+  window.addEventListener('blur', () => { keys.clear(); G.useHeld = false; G.fishHold = false; });
+  // 낚시 릴 — 누르고 있는 동안 막대가 올라갑니다
+  window.addEventListener('pointerup', () => { G.fishHold = false; });
+  window.addEventListener('pointercancel', () => { G.fishHold = false; });
 
   // 핫바 — 손가락이 닿는 즉시 반응 (click 지연 없이)
   const onHotbar = (e) => {
@@ -113,6 +117,8 @@ export function setupInput() {
       openBag();
       return;
     }
+    // v17 — 의뢰 · 회관 · 절임통 · 선물 · 가방 탭
+    if (await onLifeModalClick(e)) return;
     const seed = e.target.closest('[data-seed]');
     if (seed) {
       G.seed = seed.dataset.seed;
@@ -131,6 +137,12 @@ export function setupInput() {
   $('#invite-btn').addEventListener('click', openInvite);
   $('#bag-btn').addEventListener('click', () => { if (S) openBag(); });
   $('#dlg-close').addEventListener('click', () => { $('#dialogue').hidden = true; });
+  $('#dlg-gift').addEventListener('click', () => {
+    const npc = $('#dialogue').dataset.npc;
+    if (!npc) return;
+    $('#dialogue').hidden = true;
+    openGiftPicker(npc);
+  });
 
   // 채팅
   $('#chat-fab').addEventListener('click', toggleChat);
@@ -158,6 +170,7 @@ export function setupInput() {
 export let canvasTap = null;
 export function onCanvasTap(e) {
   if (!S || modalOpen() || G.sleeping) return;
+  if (FISHING.phase) { fishingPress(); return; }
   const rect = canvas.getBoundingClientRect();
   const x = (e.clientX - rect.left), y = (e.clientY - rect.top);
   const w = screenToWorld(x, y);
@@ -239,7 +252,7 @@ export function setupActionButton() {
     // 도구를 휘둘렀다면 누르고 있는 동안 계속 씁니다(문·대화·상자를 열었을 땐 반복하지 않음).
     G.useHeld = G.swing > 0;
   });
-  const release = () => { G.useHeld = false; };
+  const release = () => { G.useHeld = false; G.fishHold = false; };
   btn.addEventListener('pointerup', release);
   btn.addEventListener('pointercancel', release);
   btn.addEventListener('lostpointercapture', release);

@@ -2,7 +2,7 @@
 import { G } from './core.js';
 import { CFG, OBS, PLOT_MAP, S } from './state.js';
 import { key, solidAt } from './map.js';
-import { inFarmTile } from './interact.js';
+import { inFarmTile, waterAhead } from './interact.js';
 
 // ── 도구 범위 ──────────────────────────────────────────
 export function toolLevel(tool) {
@@ -40,7 +40,8 @@ export function areaTiles(shape, fx, fy, dir) {
 }
 /** 이 칸에 지금 도구를 쓸 수 있는가(하이라이트 밝기용) */
 export function tileReady(t, tool) {
-  if (G.scene !== 'world') return false;
+  if (tool === 'rod') return G.scene === 'village' && !!waterAhead();
+  if (G.scene !== 'farm') return false;
   if (!inFarmTile(t.gx, t.gy)) return false;
   if (solidAt(t.gx, t.gy)) return false;
   const k = key(t.gx, t.gy);

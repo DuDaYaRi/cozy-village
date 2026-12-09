@@ -2,7 +2,7 @@
 import { G, T } from './core.js';
 import { CFG, CROP_ART, DECOR, PLOT_MAP, TILES } from './state.js';
 import { VH, VW, ctx, zoom } from './view.js';
-import { key, sceneGround, sceneH, sceneW } from './map.js';
+import { isMap, key, sceneGround, sceneH, sceneW } from './map.js';
 
 // ── v13 바닥: 주기 시트에서 이 칸의 16×16 조각을 그립니다 ─────────
 // 시트가 이어지는 주기 텍스처라 옆 칸과 자연스럽게 연결됩니다.
@@ -278,8 +278,8 @@ export function drawGround(now) {
   for (let y = y0; y <= y1; y++) {
     for (let x = x0; x <= x1; x++) {
       const ch = g[y][x];
-      const plot = G.scene === 'world' ? PLOT_MAP.get(key(x, y)) : null;
-      const wild = !plot && G.scene === 'world';
+      const plot = G.scene === 'farm' ? PLOT_MAP.get(key(x, y)) : null;
+      const wild = !plot && isMap();
       switch (ch) {
         case ',':
           drawTile(TILES.grass, x, y);
@@ -343,7 +343,7 @@ export function drawGround(now) {
   // 2패스 — 돌길·광장·모래: 이웃을 보고 모서리를 둥글게, 경계에 잔디 끝단을 얹습니다
   drawEdgeGround(x0, y0, x1, y1);
   // 집안 러그
-  if (G.scene !== 'world') {
+  if (!isMap()) {
     const rx = 5 * T, ry = 5 * T;
     ctx.fillStyle = '#b4736a';
     ctx.fillRect(rx, ry, 4 * T, 2 * T);

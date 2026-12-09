@@ -218,6 +218,49 @@ def ground_sheet(path: Path, base: int = 256, crop_frac: float = 1.0,
     return im.quantize(colors=colors, method=Image.MEDIANCUT, dither=Image.Dither.NONE).convert('RGB')
 
 
+def flatten_cells(img: Image.Image, cell: int = 16, strength: float = 0.8) -> Image.Image:
+    """16×16 칸별 평균 밝기를 전체 평균 쪽으로 당깁니다.
+
+    주기 시트를 (x%n, y%n) 조각으로 이어 그릴 때 칸마다 밝기가 다르면
+    잔디가 16px 사각 퀼트처럼 보입니다. 칸 안의 결은 그대로 두고 평균만 맞춥니다.
+    """
+    a = np.asarray(img).astype(np.float32)
+    h, w, _ = a.shape
+    luma = (a * LUMA).sum(axis=2)
+    gm = float(luma.mean())
+    cy, cx = h // cell, w // cell
+    cells = luma[: cy * cell, : cx * cell].reshape(cy, cell, cx, cell).mean(axis=(1, 3))
+    delta = (gm - cells) * strength
+    d = np.repeat(np.repeat(delta, cell, axis=0), cell, axis=1)
+    pad = np.zeros((h, w), dtype=np.float32)
+    pad[: d.shape[0], : d.shape[1]] = d
+    out = a + pad[:, :, None]
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), 'RGB')
+
+
+def match_mean(img: Image.Image, ref: Image.Image, strength: float = 1.0) -> Image.Image:
+    """두 시트의 평균색을 맞춥니다(광장과 길이 만나는 자리에 색 단차가 생기지 않게)."""
+    a = np.asarray(img).astype(np.float32)
+    b = np.asarray(ref).astype(np.float32)
+    diff = (b.reshape(-1, 3).mean(axis=0) - a.reshape(-1, 3).mean(axis=0)) * strength
+    return Image.fromarray(np.clip(a + diff, 0, 255).astype(np.uint8), 'RGB')
+
+
+def moss_joints(img: Image.Image, amount: float = 0.26, q: float = 0.35,
+                moss=(104, 118, 62)) -> Image.Image:
+    """돌판 사이 어두운 틈새를 이끼·잔디빛 쪽으로 살짝 당깁니다.
+
+    돌길·광장이 잔디 위에 놓인 길처럼 보이게 하는 결 — 틈새에 풀이 비치는 느낌.
+    """
+    a = np.asarray(img).astype(np.float32)
+    lum = (a * LUMA).sum(axis=2)
+    lo = float(np.quantile(lum, 0.02))
+    hi = float(np.quantile(lum, q))
+    w = np.clip((hi - lum) / max(1e-6, hi - lo), 0.0, 1.0) ** 1.6 * amount
+    out = a * (1.0 - w[:, :, None]) + np.array(moss, dtype=np.float32) * w[:, :, None]
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), 'RGB')
+
+
 def darken(img: Image.Image, mul=(0.86, 0.88, 0.92), warm=(4, 2, 0)) -> Image.Image:
     a = np.asarray(img).astype(np.float32)
     a[:, :, 0] = a[:, :, 0] * mul[0] + warm[0]

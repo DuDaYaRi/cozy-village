@@ -1,8 +1,8 @@
 {
   "name": "cozy-village",
   "private": true,
-  "version": "13.0.0",
-  "description": "포근한 마을 v13 — 코지 톤 비주얼 통일(배경·구조물·접지 그림자) + 도구 스윙·강화·농사 스킬 2인 협동 농장 생활 게임 (Cloudflare Workers + Durable Objects + D1)",
+  "version": "14.0.0",
+  "description": "포근한 마을 v14 — 돌길·광장·모래 경계 자동 타일링(둥글린 모서리·잔디 끝단·접지 그림자·틈새 이끼) + 코지 톤 비주얼·도구 스윙·농사 스킬 2인 협동 농장 생활 게임 (Cloudflare Workers + Durable Objects + D1)",
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
@@ -30,7 +30,11 @@
     "icons": "python3 scripts/make_icons.py",
     "world:cozy": "python3 scripts/build_cozy_world.py",
     "shots:cozy": "sh tests/run-local.sh tests/cozy-capture.mjs",
-    "tone:npc": "python3 scripts/tone_npc_sheets.py"
+    "tone:npc": "python3 scripts/tone_npc_sheets.py",
+    "shots:v14": "sh tests/run-local.sh tests/v14-capture.mjs",
+    "zoom:v14": "sh tests/run-local.sh tests/v14-zoom.mjs",
+    "test:v14": "sh tests/run-local.sh tests/v12-api.mjs",
+    "test:v14:e2e": "sh tests/run-local.sh tests/v12-e2e.mjs"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"

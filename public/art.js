@@ -655,7 +655,7 @@ function buildObjectsCode() {
 // `scripts/build_cozy_world.py` 가 `images` 원화를 게임 픽셀 크기로 구워 둔 PNG 를 읽습니다.
 // 바닥은 256×256 무봉제 주기 시트라, (x%16, y%16) 칸을 이어 그리면 타일 격자가 보이지 않습니다.
 // 로드에 실패한 자리는 코드 판(v9) 그림이 그대로 남습니다.
-const WORLD_VERSION = 'v13';
+const WORLD_VERSION = 'v14';
 const WORLD_BASE = '/assets/world/';
 const WORLD_GROUND = {
   grass: 'ground/grass.png',

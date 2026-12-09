@@ -20,7 +20,8 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cozy_art import (  # noqa: E402
-    darken, fit_sprite, ground_sheet, highpass, key_magenta, soften, split_grid,
+    darken, fit_sprite, flatten_cells, ground_sheet, highpass, key_magenta, match_mean,
+    moss_joints, soften, split_grid,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -73,12 +74,12 @@ DECALS = ['tuft', 'clover', 'flower_white', 'flower_pink',
 
 # 바닥 텍스처 — f: 원화, crop: 원화에서 확대해 쓸 비율, soften: 대비 완화, mul: 마지막 색조
 GROUND = {
-    'grass': dict(f='tex_grass2.png', hp=30.0),
-    'grass_dry': dict(f='tex_grass.png', hp=22.0, mul=(1.03, 0.98, 0.84), warm=(12, 7, 0)),
-    'path': dict(f='tex_path2.png'),
-    'plaza': dict(f='tex_plaza2.png', hp=30.0, mul=(0.96, 0.94, 0.90), warm=(6, 4, 0)),
+    'grass': dict(f='tex_grass2.png', hp=30.0, flat=0.85),
+    'grass_dry': dict(f='tex_grass.png', hp=22.0, mul=(1.03, 0.98, 0.84), warm=(12, 7, 0), flat=0.7),
+    'path': dict(f='tex_path2.png', moss=0.26),
+    'plaza': dict(f='tex_plaza2.png', hp=30.0, moss=0.24, tone_to='path', tone=0.9),
     'water': dict(f='tex_water2.png'),
-    'sand': dict(f='tex_sand.png', hp=18.0, soften=0.18, mul=(0.94, 0.92, 0.86)),
+    'sand': dict(f='tex_sand.png', hp=18.0, soften=0.18, mul=(0.94, 0.92, 0.86), flat=0.5),
     'bridge': dict(f='tex_bridge.png', base=128, mul=(1.06, 1.03, 0.98), warm=(8, 5, 2)),
     'cliff': dict(f='tex_cliff.png', hp=24.0),
     'floor': dict(f='tex_floor.png'),
@@ -198,6 +199,7 @@ def build_decals():
 
 def build_ground():
     made = []
+    built = {}
     for name, opt in GROUND.items():
         path = SRC / opt['f']
         if not path.exists():
@@ -208,8 +210,19 @@ def build_ground():
                            soften_amt=opt.get('soften', 0.0))
         if opt.get('mul'):
             img = darken(img, mul=opt['mul'], warm=opt.get('warm', (0, 0, 0)))
-        save(img, f'ground/{name}.png')
+        if opt.get('moss'):
+            img = moss_joints(img, amount=opt['moss'])
+        if opt.get('flat'):
+            img = flatten_cells(img, strength=opt['flat'])
+        built[name] = img
         made.append(name)
+    # 바닥끼리 톤 맞춤 — 광장이 길보다 밝아 경계에서 색이 끊기는 문제
+    for name, opt in GROUND.items():
+        ref = opt.get('tone_to')
+        if ref and name in built and ref in built:
+            built[name] = match_mean(built[name], built[ref], opt.get('tone', 1.0))
+    for name, img in built.items():
+        save(img, f'ground/{name}.png')
     return made
 
 

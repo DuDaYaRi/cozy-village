@@ -1,4 +1,4 @@
-# 🌱 포근한 마을 v13 — 코지 톤 비주얼 통일 (배경·구조물·그림자) + 2인 협동 농장
+# 🌱 포근한 마을 v14 — 돌길·광장·잔디 경계 마감 + 코지 톤 비주얼 + 2인 협동 농장
 
 스타듀밸리 감성의 **픽셀 도트 2인 협동 농장 생활 게임**입니다.
 집은 각자 한 채씩, **넓은 농장 하나는 둘이 함께** 가꿉니다.
@@ -6,16 +6,27 @@
 
 - **실서버**: https://cozy-village.kim-eundong.workers.dev
 - **GitHub**: https://github.com/DuDaYaRi/cozy-village
-- **스크린샷(v13 코지 톤)**: `downloads/cozy-village-cozy-tone/`
-  - `compare-01-village-houses.png` ~ `compare-05-bridge.png` · `compare-10-crops.png` **Before(v12) / After(v13)** 나란히 비교
-  - `01-village-houses.png` 집+마당 · `02-farm.png` 농장 · `03-plaza.png` 광장 · `04-shop.png` 잡화점
-  - `05-bridge.png` 강·다리 · `06-evening.png` 저녁 · `07-night.png` 밤 · `10-crops.png` 작물 4종 4단계
-  - `11-houses-farm.png` 집+농장 한 화면 · `08-mobile-village.png` / `09-mobile-plaza.png` 모바일 가로
-  - `prod/prod-game.png` · `prod/prod-shop-tools.png` 실서버(v13-cozy) 확인 컷
-  - `src/` 생성 원화(`images`) 원본 · `_before/` 비교용 v12 같은 위치 캡처
+- **스크린샷(v14 돌길·잔디 경계)**: `downloads/cozy-village-cozy-tone-v2/`
+  - `compare-01-house-path.png` · `compare-03-plaza.png` **Before(v13) / After(v14)** 나란히 비교
+  - `01-house-path.png` 집 앞 돌길 · `02-main-road.png` 큰 길 · `03-farm-lane.png` 농장 길목
+  - `04-plaza-shop.png` 광장+잡화점 · `05-plaza-corner.png` 광장 모서리 · `06-bridge.png` 다리
+  - `07-evening.png` 저녁 · `08-night.png` 밤 · `09-mobile-village.png` / `10-mobile-plaza.png` 모바일 가로
+  - `zoom/` 경계 근접 컷 · `prod/` 실서버(v14-cozy) 확인 컷
+- **스크린샷(v13 코지 톤)**: `downloads/cozy-village-cozy-tone/` (`compare-*` 는 v12/v13 비교)
 - **스크린샷(v12)**: `downloads/cozy-village-pixel-v7/` — 도구 스윙·강화·아침 정산·모바일 가로
 - **이전 스크린샷(v11)**: `downloads/cozy-village-pixel-v6/`
 
+> **v14는 돌길·광장이 잔디와 어우러지는 경계 마감 판입니다.** "돌 모양 타일하고 잔디가 어우러졌으면 좋겠다"는 요청에 맞춰
+> **주인공 캐릭터(유준·지은) 0px 변경, 게임 로직·API·D1 무변경**으로 바닥 렌더링만 손봤습니다.
+> ① **경계 자동 타일링**: 돌길(`:`)·광장(`=`)·모래(`s`) 칸은 이웃 8칸을 보고 바깥 모서리를 둥글게(반경 3.8~5.7px) 다듬고,
+> 경계선을 따라 **잔디 끝단이 1~3px 스며들게** 그립니다(부드러운 덩어리 + 1px 잔결 + 돌 테두리 립).
+> 폭 1칸짜리 길은 양쪽이 함께 깎여 끊기지 않도록 흔들림 폭을 자동으로 줄입니다.
+> ② **접지 그림자**: 돌길 남·동쪽 바깥으로 1.6px 반투명 그림자를 깔아 길이 잔디에 살짝 떠 보이게 했습니다.
+> ③ **틈새 이끼**: 돌판 사이 어두운 틈새를 이끼·잔디빛 쪽으로 당겨(`moss_joints`) 잔디에서 돌길로 시선이 이어집니다.
+> ④ **톤 통일**: 광장 시트 평균색을 돌길에 맞추고(색 단차 제거) 만나는 자리는 픽셀 디더로 섞었습니다.
+> ⑤ **타일 퀼트 제거**: 잔디·마른풀·모래 시트의 16px 칸별 밝기 차이를 평탄화(`flatten_cells`)해 사각 얼룩을 없앴습니다.
+> 검증: v14 API 43/43 · E2E 36/36 통과, `downloads/cozy-village-cozy-tone-v2/` 스크린샷 직접 확인.
+>
 > **v13은 코지 톤 비주얼 통일 판입니다.** "전체 톤이 쨍하고 맵 구조물이 따로 논다"는 지적에 맞춰
 > **주인공 캐릭터(유준·지은)는 1픽셀도 건드리지 않고** 월드 그래픽만 다시 만들었습니다.
 > ① `scripts/build_cozy_world.py` 가 `images` 로 새로 생성한 원화(`downloads/cozy-village-cozy-tone/src`)를
@@ -40,6 +51,7 @@
 - **캐릭터는 이미지 시트**입니다. `public/assets/chars/{yujun,jieun,dal,momo,bori}.png` — 셀 64×80, 3행(정면·후면·좌측)×4프레임, 우측은 좌측의 정확한 좌우 반전입니다.
 - `ctx.imageSmoothingEnabled = false` + 정수 배율 확대(`zoom` 2~6배)로 **칼같이 선명한 픽셀**을 유지합니다.
 - 잔디·들꽃·마른풀·흙길·광장 돌·물(2프레임 파도)·모래·다리·절벽·집안 마루/벽지·갈아 놓은 밭/젖은 밭.
+  - **돌길·광장·모래는 v14 자동 타일링**으로 그립니다(`edgeComposite`): 이웃 8칸 판별 → 바깥 모서리 둥글리기 → 잔디 끝단이 1~3px 덮음 → 돌 남·동쪽 접지 그림자 → 광장↔길 디더 혼합. 합성 타일은 칸별로 한 번 만들어 캐시합니다.
 - 나무(둥근 수관 2종: 초록/벚꽃), 바위, 잡초, 나뭇가지, 그루터기, 허수아비, 건초, 울타리, 등불, 벤치, 화분, 표지판, 출하 상자, 분수, 가판대, 집 3종(빨강/파랑/상점).
 - 캐릭터: **유준**(검은 단발·흰 피부·검은 반팔티/슬랙스/운동화·든든한 체형)과 **지은**(갈색 중단발·흰 피부·아이보리 목폴라/베이지 바지/슬리퍼·날씬한 체형), 그리고 주민 3명.
 

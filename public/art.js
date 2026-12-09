@@ -828,7 +828,7 @@ export async function buildChars() {
   const sets = {};
   await Promise.all(Object.entries(CHAR_FILES).map(async ([key, file]) => {
     try {
-      const img = await loadImage(`/assets/chars/${file}.png?v=13`);
+      const img = await loadImage(`/assets/chars/${file}.png?v=16`);
       sets[key] = sliceSheet(img);
     } catch (err) {
       console.warn('[chars] 시트 로드 실패, 코드 판으로 대체:', key, err);
@@ -838,7 +838,7 @@ export async function buildChars() {
   // 도구 사용 액션 시트 (v12). 없으면 보행 프레임을 그대로 씁니다.
   await Promise.all(Object.entries(CHAR_ACTION_FILES).map(async ([key, file]) => {
     try {
-      const img = await loadImage(`/assets/chars/${file}.png?v=13`);
+      const img = await loadImage(`/assets/chars/${file}.png?v=16`);
       if (sets[key]) sets[key].action = sliceAction(img);
     } catch (err) {
       console.warn('[chars] 액션 시트 로드 실패, 보행 프레임으로 대체:', key, err.message);

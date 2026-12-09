@@ -440,7 +440,7 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
 
-    if (path === '/health') return json({ ok: true, service: 'cozy-village', version: 'v15-cozy' });
+    if (path === '/health') return json({ ok: true, service: 'cozy-village', version: 'v16-cozy' });
     if (path === '/api/config') return json({ ok: true, config: publicConfig() });
 
     const hubFor = (village) => env.VILLAGE_HUB.get(env.VILLAGE_HUB.idFromName(village));

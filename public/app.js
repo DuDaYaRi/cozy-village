@@ -1118,71 +1118,68 @@ function swingShape(tool, kind) {
   return { len: 19, extra: 6, size: 18 };
 }
 
-// 방향별 궤적 — 앞 방향(face) 기준 상대 각도.
-// s: 젖히는 쪽, e: 내려치는 쪽. s>0 이면 반시계로 돌아갑니다(좌·상).
-const ARCS = {
-  down: { s: -140, e: 12 },
-  up: { s: 140, e: -12 },
-  left: { s: 130, e: -12 },
-  right: { s: -130, e: 12 },
+// ── v16 · 도구 손잡이 자리 ───────────────────────────────
+// 액션 시트(yujun/jieun-action)의 주먹 좌표에 손잡이를 붙입니다.
+//   [dx, dy] = 발 기준 픽셀(셀 64×80 기준 x-32, y-80) · ang = 도구 날이 향하는 각도(도)
+//   프레임0 준비(머리 위) → 프레임1 타격(몸 앞) → 프레임2 마무리(허리 아래)
+const ACTION_HAND = {
+  down: [[17, -48, -70], [4, -16, 76], [4, -11, 86]],
+  up: [[15, -49, -70], [13, -20, 78], [13, -18, 88]],
+  left: [[-4, -53, -52], [-13, -23, 172], [-6, -15, 162]],
 };
+const HAND_EASE = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
-function pivotFor(dir, x, y) {
-  if (dir === 'down') return { x, y: y - 24 };
-  if (dir === 'up') return { x, y: y - 38 };   // 위를 볼 땐 머리 위로 들 수 있게 어깨를 기준으로
-  if (dir === 'left') return { x: x - 4, y: y - 26 };
-  return { x: x + 4, y: y - 26 };
+function handPose(dir, prog) {
+  const list = ACTION_HAND[dir] || ACTION_HAND.down;
+  const p = clamp(prog, 0, 1);
+  const seg = p < 0.5 ? 0 : 1;
+  const a = list[seg], b = list[seg + 1];
+  const t = HAND_EASE(clamp((p - seg * 0.5) / 0.5, 0, 1));
+  return {
+    dx: a[0] + (b[0] - a[0]) * t,
+    dy: a[1] + (b[1] - a[1]) * t,
+    ang: a[2] + (b[2] - a[2]) * t,
+  };
 }
 
 function drawToolArc({ tool, dir, prog, x, y, trail = true }) {
-  const spec = swingOf(tool);
-  const shape = swingShape(tool, spec.kind);
-  const face = FACE_ANGLE[dir] ?? 90;
-  const arc = ARCS[dir] || ARCS.down;
-  const dirSign = arc.s > 0 ? -1 : 1;
-  const a0 = (face + arc.s) * Math.PI / 180;
-  const a1 = (face + arc.e + shape.extra * dirSign) * Math.PI / 180;
-  const pv = pivotFor(dir, x, y);
+  const shape = swingShape(tool, swingOf(tool).kind);
   const icon = ICONS[tool] || ICONS.hoe;
-  const e = swingEase(clamp(prog, 0, 1), spec.hit);
-  const ang = a0 + (a1 - a0) * e;
-  const len = shape.len;
-  const hx = pv.x + Math.cos(ang) * len;
-  const hy = pv.y + Math.sin(ang) * len;
+  const pose = handPose(dir, prog);
+  const ang = pose.ang * Math.PI / 180;
+  const hx = x + pose.dx;
+  const hy = y + pose.dy;
+  const sz = shape.size || 20;
 
-  // 궤적(swoosh) — 방금 지나온 호를 옅은 조각으로 남깁니다.
-  if (trail && prog > 0.06 && prog < 0.94) {
-    const steps = 11;
-    const band = 9;
+  // 궤적(swoosh) — 방금 지나온 손잡이·날 자리를 옅게 남깁니다.
+  if (trail && prog > 0.08 && prog < 0.97) {
+    const steps = 10;
     for (let i = 0; i < steps; i++) {
-      const k = clamp(e - (i + 1) * 0.030, 0, 1);
-      if (k <= 0.02) continue;
-      const aa = a0 + (a1 - a0) * k;
-      const al = (1 - i / steps) * 0.34;
+      const back = handPose(dir, clamp(prog - (i + 1) * 0.033, 0, 1));
+      const aa = back.ang * Math.PI / 180;
+      const al = (1 - i / steps) * 0.3;
       ctx.fillStyle = `rgba(255,250,225,${al.toFixed(3)})`;
-      const sx = pv.x + Math.cos(aa) * len;
-      const sy = pv.y + Math.sin(aa) * len;
-      const mx = pv.x + Math.cos(aa) * (len + band);
-      const my = pv.y + Math.sin(aa) * (len + band);
+      const sx = x + back.dx + Math.cos(aa) * sz * 0.55;
+      const sy = y + back.dy + Math.sin(aa) * sz * 0.55;
+      const mx = x + back.dx + Math.cos(aa) * (sz * 0.95);
+      const my = y + back.dy + Math.sin(aa) * (sz * 0.95);
       ctx.fillRect(Math.round(sx) - 1, Math.round(sy) - 1, 3, 3);
-      ctx.fillRect(Math.round(mx) - 1, Math.round(my) - 1, 3, 3);
+      ctx.fillRect(Math.round(mx) - 1, Math.round(my) - 1, 2, 2);
     }
   }
 
-  // 손 — 도구를 쥔 자리를 몸과 이어 줍니다.
+  // 손 — 주먹 위에 손잡이 끝이 오도록 살색 손을 얹습니다.
+  ctx.fillStyle = 'rgba(60,40,25,0.5)';
+  ctx.fillRect(Math.round(hx) - 2, Math.round(hy) + 1, 4, 1);
   ctx.fillStyle = '#f2c49a';
   ctx.fillRect(Math.round(hx) - 1, Math.round(hy) - 1, 3, 3);
-  ctx.fillStyle = 'rgba(60,40,25,0.55)';
-  ctx.fillRect(Math.round(hx) - 1, Math.round(hy) + 2, 3, 1);
 
-  // 도구 아이콘은 손잡이 끝이 손에 오도록 45° 돌려 그립니다(아이콘 기본 대각선 = 오른쪽 위).
-  const sz = shape.size || 20;
-  // 아이콘마다 '날이 나가는 쪽'이 다릅니다: 괭이는 왼쪽 아래, 도끼·곡괭이·낫·물뿌리개는 오른쪽 위.
-  const toolSide = tool === 'hoe' ? 3 * Math.PI / 4 : -Math.PI / 4;
+  // 아이콘은 손잡이 끝(왼쪽 아래 모서리)이 주먹에 오게 놓고, 손잡이가 ang 쪽을 향하게 돌립니다.
+  // (아이콘 기본 손잡이 방향 = 오른쪽 위 45°)
   ctx.save();
   ctx.translate(Math.round(hx), Math.round(hy));
-  ctx.rotate(ang - toolSide);
-  ctx.drawImage(icon, 0, -sz / 2, sz, sz);
+  ctx.rotate(ang + Math.PI / 4);
+  ctx.drawImage(icon, -sz * 0.06, -sz * 0.94, sz, sz);
   ctx.restore();
   return { hx, hy, ang };
 }

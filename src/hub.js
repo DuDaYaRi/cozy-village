@@ -140,7 +140,7 @@ export class VillageHub {
 
     const id = url.searchParams.get('p') || '';
     const village = url.searchParams.get('v') || this.village || '';
-    const name = decodeURIComponent(url.searchParams.get('n') || '');
+    const name = (url.searchParams.get('n') || '').slice(0, 12); // searchParams 가 이미 디코딩합니다
     const character = url.searchParams.get('ch') === 'girl' ? 'girl' : 'boy';
     const shirt = url.searchParams.get('sh') || 'blue';
     const slot = Number(url.searchParams.get('s') || 0);

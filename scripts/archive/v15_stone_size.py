@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # archive/ 에서 scripts/ 의 cozy_art 를 씁니다
 from cozy_art import LUMA  # noqa: E402
 
 

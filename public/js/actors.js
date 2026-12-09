@@ -1,0 +1,330 @@
+// 포근한 마을 — 오브젝트·캐릭터·도구 스윙 그리기
+import * as ART from '../art.js';
+import { G, T, clamp, lerp, swingOf } from './core.js';
+import { CFG, CHARS, ICONS, OBJS, OBS, S } from './state.js';
+import { isMap, mapOf, sceneOfPeer } from './map.js';
+import { ctx } from './view.js';
+import { GHOST_LIFE } from './fx.js';
+import { now } from './render.js';
+
+export function objAnchor(o) {
+  const bottomFit = (spr, ox, oy) => ({
+    spr, x: ox * T + Math.round((o.w * T - spr.width) / 2),
+    y: (oy + o.h) * T - spr.height, w: spr.width, h: spr.height, sort: (oy + o.h) * T,
+    sh: { cx: ox * T + (o.w * T) / 2, cy: (oy + o.h) * T - 2, rx: Math.round((o.w * T) / 2) + 3, ry: 4, a: 0.20 },
+  });
+  switch (o.type) {
+    case 'house': return bottomFit(o.roof === 'blue' ? OBJS.houseBlue : OBJS.houseRed, o.x, o.y);
+    case 'shop': return bottomFit(OBJS.shop, o.x, o.y);
+    case 'hall': return bottomFit((S?.life?.hall?.stage || 0) >= 1 && OBJS.hall ? OBJS.hall : (OBJS.hallRuin || OBJS.shop), o.x, o.y);
+    case 'board': return OBJS.board ? {
+      spr: OBJS.board, x: o.x * T, y: (o.y + 1) * T - 28, w: 32, h: 28, sort: (o.y + 1) * T,
+      sh: { cx: o.x * T + 16, cy: (o.y + 1) * T - 1, rx: 14, ry: 3, a: 0.22 },
+    } : null;
+    case 'npc-house': {
+      const spr = o.id === 'momo' ? OBJS.npcHouseB : o.id === 'bori' ? OBJS.npcHouseC : OBJS.npcHouse;
+      return bottomFit(spr, o.x, o.y);
+    }
+    case 'bin': return { spr: OBJS.bin, x: o.x * T - 4, y: (o.y + 1) * T - 24, w: 24, h: 24, sort: (o.y + 1) * T, sh: { cx: o.x * T + 8, cy: (o.y + 1) * T - 2, rx: 10, ry: 3, a: 0.24 } };
+    case 'tree': return {
+      spr: Math.abs(o.x * 7 + o.y) % 5 === 0 ? OBJS.blossom : OBJS.tree,
+      x: o.x * T + 8 - 23, y: (o.y + 1) * T - 64, w: 46, h: 64, sort: (o.y + 1) * T,
+      sh: { cx: o.x * T + 8, cy: (o.y + 1) * T - 3, rx: 12, ry: 4, a: 0.24 },
+    };
+    case 'rock': return { spr: OBJS.rock, x: o.x * T, y: o.y * T + 2, w: 16, h: 14, sort: (o.y + 1) * T, sh: { cx: o.x * T + 8, cy: (o.y + 1) * T - 2, rx: 7, ry: 3, a: 0.22 } };
+    case 'bench': return { spr: OBJS.bench, x: o.x * T, y: o.y * T + 2, w: 32, h: 14, sort: (o.y + 1) * T, sh: { cx: o.x * T + 16, cy: (o.y + 1) * T - 1, rx: 15, ry: 3, a: 0.22 } };
+    case 'lamp': return { spr: OBJS.lamp, x: o.x * T, y: o.y * T, w: 16, h: 16, sort: (o.y + 1) * T, sh: { cx: o.x * T + 8, cy: (o.y + 1) * T - 1, rx: 4, ry: 2, a: 0.24 } };
+    case 'pot': return { spr: OBJS.pot, x: o.x * T + 1, y: o.y * T + 2, w: 14, h: 14, sort: (o.y + 1) * T, sh: { cx: o.x * T + 8, cy: (o.y + 1) * T - 1, rx: 5, ry: 2, a: 0.22 } };
+    case 'sign': return { spr: OBJS.sign, x: o.x * T, y: o.y * T, w: 16, h: 16, sort: (o.y + 1) * T, sh: { cx: o.x * T + 8, cy: (o.y + 1) * T - 1, rx: 4, ry: 2, a: 0.22 } };
+    case 'post': return { spr: OBJS.post, x: o.x * T + 5, y: o.y * T + 2, w: 6, h: 14, sort: (o.y + 1) * T, sh: { cx: o.x * T + 8, cy: (o.y + 1) * T - 1, rx: 3, ry: 2, a: 0.20 } };
+    case 'scarecrow': return { spr: OBJS.scarecrow, x: o.x * T, y: o.y * T - 14, w: 16, h: 30, sort: (o.y + 1) * T, sh: { cx: o.x * T + 8, cy: (o.y + 1) * T - 2, rx: 6, ry: 2, a: 0.24 } };
+    case 'hay': return { spr: OBJS.hay, x: o.x * T - 1, y: (o.y + 1) * T - 16, w: 18, h: 16, sort: (o.y + 1) * T, sh: { cx: o.x * T + 8, cy: (o.y + 1) * T - 2, rx: 8, ry: 2, a: 0.22 } };
+    case 'fountain': return { spr: OBJS.fountain, x: o.x * T, y: o.y * T, w: 48, h: 48, sort: (o.y + 3) * T, sh: { cx: o.x * T + 24, cy: o.y * T + 40, rx: 22, ry: 6, a: 0.24 } };
+    case 'stall': return { spr: OBJS.stall, x: o.x * T - 6, y: (o.y + 2) * T - 40, w: 44, h: 40, sort: (o.y + 2) * T, sh: { cx: o.x * T + 16, cy: (o.y + 2) * T - 3, rx: 18, ry: 4, a: 0.24 } };
+    default: return null;
+  }
+}
+
+export const OBSTACLE_ART = {
+  weed: { spr: () => OBJS.weed, x: 0, y: 2, sort: 1 },
+  branch: { spr: () => OBJS.branch, x: 0, y: 4, sort: 1 },
+  stone: { spr: () => OBJS.rock, x: 0, y: 2, sort: 1 },
+  tree: { spr: () => OBJS.tree, x: -15, y: -48, sort: 1 },
+};
+
+export function drawObjects() {
+  const drawList = [];
+  if (isMap()) {
+    for (const o of mapOf().objects) {
+      const a = objAnchor(o);
+      if (a) drawList.push({ ...a, kind: 'obj', o });
+    }
+  }
+  if (G.scene === 'farm') {
+    // 절임통 (회관 3단계 이후 산 만큼)
+    for (const j of S?.life?.jars?.slots || []) {
+      const at = CFG.jarSlots[j.slot];
+      if (!at || !OBJS.jar) continue;
+      drawList.push({
+        spr: OBJS.jar, x: at.x * T, y: (at.y + 1) * T - 22, w: 16, h: 22, sort: (at.y + 1) * T,
+        sh: { cx: at.x * T + 8, cy: (at.y + 1) * T - 1, rx: 6, ry: 2, a: 0.24 }, kind: 'jar', jar: j,
+      });
+    }
+    for (const [k, kind] of OBS) {
+      const [gx, gy] = k.split(',').map(Number);
+      const art = OBSTACLE_ART[kind];
+      if (!art) continue;
+      drawList.push({
+        spr: art.spr(), x: gx * T + (art.x || 0), y: gy * T + (art.y || 0),
+        w: kind === 'tree' ? 46 : 16, h: kind === 'tree' ? 64 : 16,
+        sort: (gy + 1) * T, kind: 'obs', gx, gy,
+      });
+    }
+    for (const g of G.ghosts || []) {
+      const art = OBSTACLE_ART[g.kind];
+      if (!art) continue;
+      drawList.push({
+        spr: art.spr(), x: g.gx * T + (art.x || 0), y: g.gy * T + (art.y || 0),
+        sort: (g.gy + 1) * T, kind: 'ghost', gx: g.gx, gy: g.gy, p: g.t / GHOST_LIFE, tree: g.kind === 'tree',
+      });
+    }
+  }
+  if (!isMap()) {
+    drawList.push({ spr: OBJS.bed, x: 2 * T, y: 3 * T, w: 16, h: 32, sort: 5.5 * T, kind: 'bed' });
+  }
+  // 캐릭터도 같은 목록에 넣고 y로 정렬
+  const p = G.player;
+  drawList.push({ char: true, x: p.x - CHAR_W / 2, y: p.y - CHAR_H, sort: p.y, who: 'me' });
+  for (const peer of G.peers.values()) {
+    if (sceneOfPeer(peer) !== G.scene) continue;
+    drawList.push({ char: true, x: peer.rx - CHAR_W / 2, y: peer.ry - CHAR_H, sort: peer.ry, who: 'peer', peer });
+  }
+  if (G.scene === 'village') {
+    for (const n of G.npcs) drawList.push({ char: true, x: n.x - CHAR_W / 2, y: n.y - CHAR_H, sort: n.y, who: 'npc', npc: n });
+  }
+  drawList.sort((a, b) => a.sort - b.sort);
+  // 접지 그림자 먼저 — 오브젝트가 땅에 붙어 보이게
+  for (const d of drawList) {
+    if (d.sh) groundShadow(d.sh.cx, d.sh.cy, d.sh.rx, d.sh.ry, d.sh.a);
+    else if (d.kind === 'obs') {
+      const gy = (d.sort || 0) - 1;
+      groundShadow(d.x + (d.w || 16) / 2, gy, d.w > 20 ? 11 : 6, 3, 0.22);
+    }
+  }
+  for (const d of drawList) {
+    if (d.char) {
+      if (d.who === 'me') drawMe(now);
+      else if (d.who === 'peer') drawPeer(d.peer, now);
+      else drawNpc(d.npc, now);
+    } else if (d.kind === 'bed') {
+      ctx.drawImage(d.spr, d.x, d.y);
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      ctx.fillRect(d.x + 6, d.y + 4, 4, 3);
+    } else if (d.kind === 'jar') {
+      ctx.drawImage(d.spr, Math.round(d.x), Math.round(d.y));
+      if (d.jar.item) {
+        // 익는 중이면 작은 거품, 다 익었으면 반짝임
+        const tw = (Math.sin(now / 240 + d.jar.slot) + 1) / 2;
+        ctx.fillStyle = d.jar.ready ? `rgba(255,236,150,${0.55 + tw * 0.45})` : `rgba(240,230,210,${0.35 + tw * 0.3})`;
+        ctx.fillRect(Math.round(d.x) + 7, Math.round(d.y) - 3 - Math.round(tw * 2), 2, 2);
+        if (d.jar.ready) ctx.fillRect(Math.round(d.x) + 11, Math.round(d.y) + 1, 1, 1);
+      }
+    } else if (d.kind === 'ghost') {
+      // 밑동을 기준으로 납작하게 눌리며 흐려집니다. 나무는 살짝 옆으로 기울며 쓰러지는 느낌.
+      const w = d.spr.width, h = d.spr.height;
+      const flip = (d.gx * 7 + d.gy * 13) & 1;
+      const sx = 1 + 0.2 * d.p, sy = 1 - 0.6 * d.p;
+      ctx.save();
+      ctx.globalAlpha = 1 - d.p;
+      ctx.translate(Math.round(d.x) + w / 2, Math.round(d.y) + h);
+      if (d.tree) ctx.rotate((flip ? -1 : 1) * 0.5 * d.p);
+      ctx.scale(flip ? -sx : sx, sy);
+      ctx.drawImage(d.spr, -w / 2, -h);
+      ctx.restore();
+    } else if (d.kind === 'obs' && ((d.gx * 7 + d.gy * 13) & 1)) {
+      // 장애물은 자리마다 좌우를 뒤집어 같은 그림이 반복돼 보이지 않게
+      ctx.save();
+      ctx.translate(Math.round(d.x) + d.spr.width, Math.round(d.y));
+      ctx.scale(-1, 1);
+      ctx.drawImage(d.spr, 0, 0);
+      ctx.restore();
+    } else {
+      ctx.drawImage(d.spr, Math.round(d.x), Math.round(d.y));
+    }
+  }
+}
+
+
+export function charFrame(anim, moving) {
+  if (!moving) return 0;
+  return Math.floor(anim) % 4;
+}
+
+export const CHAR_W = ART.CHAR_W || 24, CHAR_H = ART.CHAR_H || 36;
+
+// 픽셀 단위 계단 타원 그림자 — 부드럽게 퍼지되 도트가 살아 있습니다.
+export function groundShadow(cx, cy, rx, ry, a = 0.24) {
+  if (a == null) a = 0.24;
+  cx = Math.round(cx); cy = Math.round(cy);
+  for (let dy = -ry; dy <= ry; dy++) {
+    const fall = 1 - Math.abs(dy) / (ry + 1);
+    const w = Math.round(rx * Math.sqrt(Math.max(0, 1 - (dy * dy) / ((ry + 0.4) * (ry + 0.4)))));
+    if (w < 1) continue;
+    ctx.fillStyle = `rgba(48,33,22,${(a * fall).toFixed(3)})`;
+    ctx.fillRect(cx - w, cy + dy, w * 2, 1);
+  }
+}
+
+export function drawShadow(x, y) {
+  groundShadow(x, y + 1, 7, 3, 0.34);
+}
+
+export function drawCharSprite(spr, x, y) {
+  ctx.drawImage(spr, Math.round(x - CHAR_W / 2), Math.round(y - CHAR_H));
+}
+
+export function drawMe(t) {
+  const p = G.player;
+  const set = CHARS[p.lookKey || 'boy'];
+  const af = actionFrame();
+  let spr, dip = 0;
+  if (af != null && set.action) {
+    spr = set.action[p.dir][af];
+    const pr = swingProgress();
+    dip = pr > 0.4 && pr < 0.82 ? 1 : 0;   // 내려치는 순간 1px 내려앉는 무게
+  } else {
+    spr = set[p.dir][charFrame(p.anim, p.moving)];
+  }
+  drawShadow(p.x, p.y);
+  drawCharSprite(spr, p.x, p.y + dip);
+  drawSwing(t);
+}
+
+export function drawPeer(peer, t) {
+  const set = CHARS[peer.character === 'girl' ? 'girl' : 'boy'];
+  const f = charFrame(t / 120 + peer.x * 0.1, peer.moving);
+  peer.rx = lerp(peer.rx, peer.x, 0.25);
+  peer.ry = lerp(peer.ry, peer.y, 0.25);
+  drawShadow(peer.rx, peer.ry);
+  const swinging = peer.swing && t - (peer.swingAt || 0) < 480;
+  if (swinging && set.action && set.action[peer.dir]) {
+    const k = clamp((t - (peer.swingAt || 0)) / 440, 0, 1);
+    drawCharSprite(set.action[peer.dir][k < 0.35 ? 0 : k < 0.7 ? 1 : 2], peer.rx, peer.ry);
+    drawToolArc({
+      tool: peer.tool || 'hoe', dir: peer.dir || 'down', prog: k,
+      x: peer.rx, y: peer.ry, trail: false,
+    });
+  } else {
+    drawCharSprite(set[peer.dir] ? set[peer.dir][f] : set.down[0], peer.rx, peer.ry);
+  }
+}
+
+export function drawNpc(n, t) {
+  const set = CHARS[n.id] || CHARS.dal;
+  const f = charFrame(n.anim, n.moving);
+  drawShadow(n.x, n.y);
+  drawCharSprite(set[n.dir][f], n.x, n.y);
+}
+
+// ── 스윙 진행도 ─────────────────────────────────────────
+export function swingProgress() {
+  if (G.swingDur <= 0) return 1;
+  return clamp(1 - G.swing / G.swingDur, 0, 1);
+}
+export function actionFrame() {
+  if (G.swing <= 0) return null;
+  const p = swingProgress();
+  return p < 0.34 ? 0 : p < 0.74 ? 1 : 2;
+}
+export const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+// 타격 시점(hit)에 이미 목표 방향(0.86)에 닿도록 앞쪽에 힘을 싣는 곡선.
+// 남은 구간은 14%만 더 따라 나가 '휙 내려치고 살짝 파고드는' 느낌을 냅니다.
+export function swingEase(p, hit = 0.52) {
+  if (p <= hit) return 0.86 * (1 - Math.pow(1 - p / hit, 2.2));
+  return 0.86 + 0.14 * ((p - hit) / Math.max(0.001, 1 - hit));
+}
+
+// 방향별 기준 각도(도) — 화면 좌표(오른쪽 0°, 아래 90°)
+export const FACE_ANGLE = { right: 0, down: 90, left: 180, up: -90 };
+
+export function swingShape(tool, kind) {
+  // len: 손까지 거리 · extra: 종류별로 더 크게 따라 나가는 각도
+  if (kind === 'chop') return { len: 24, extra: 0, size: 24 };
+  if (kind === 'pour') return { len: 22, extra: 26, size: 22 };
+  if (kind === 'sweep') return { len: 27, extra: 48, size: 24 };
+  if (kind === 'toss') return { len: 19, extra: 8, size: 18 };
+  return { len: 19, extra: 6, size: 18 };
+}
+
+// ── v16 · 도구 손잡이 자리 ───────────────────────────────
+// 액션 시트(yujun/jieun-action)의 주먹 좌표에 손잡이를 붙입니다.
+//   [dx, dy] = 발 기준 픽셀(셀 64×80 기준 x-32, y-80) · ang = 도구 날이 향하는 각도(도)
+//   프레임0 준비(머리 위) → 프레임1 타격(몸 앞) → 프레임2 마무리(허리 아래)
+export const ACTION_HAND = {
+  down: [[17, -48, -70], [4, -16, 76], [4, -11, 86]],
+  up: [[15, -49, -70], [13, -20, 78], [13, -18, 88]],
+  left: [[-4, -53, -52], [-13, -23, 172], [-6, -15, 162]],
+};
+export const HAND_EASE = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+export function handPose(dir, prog) {
+  const flip = dir === 'right';                    // 우측은 좌측의 정확한 거울상
+  const list = ACTION_HAND[flip ? 'left' : (ACTION_HAND[dir] ? dir : 'down')];
+  const p = clamp(prog, 0, 1);
+  const seg = p < 0.5 ? 0 : 1;
+  const a = list[seg], b = list[seg + 1];
+  const t = HAND_EASE(clamp((p - seg * 0.5) / 0.5, 0, 1));
+  const dx = a[0] + (b[0] - a[0]) * t;
+  const dy = a[1] + (b[1] - a[1]) * t;
+  const ang = a[2] + (b[2] - a[2]) * t;
+  return flip ? { dx: -dx, dy, ang: 180 - ang } : { dx, dy, ang };
+}
+
+export function drawToolArc({ tool, dir, prog, x, y, trail = true }) {
+  const shape = swingShape(tool, swingOf(tool).kind);
+  const icon = ICONS[tool] || ICONS.hoe;
+  const pose = handPose(dir, prog);
+  const ang = pose.ang * Math.PI / 180;
+  const hx = x + pose.dx;
+  const hy = y + pose.dy;
+  const sz = shape.size || 20;
+
+  // 궤적(swoosh) — 방금 지나온 손잡이·날 자리를 옅게 남깁니다.
+  if (trail && prog > 0.08 && prog < 0.97) {
+    const steps = 10;
+    for (let i = 0; i < steps; i++) {
+      const back = handPose(dir, clamp(prog - (i + 1) * 0.033, 0, 1));
+      const aa = back.ang * Math.PI / 180;
+      const al = (1 - i / steps) * 0.3;
+      ctx.fillStyle = `rgba(255,250,225,${al.toFixed(3)})`;
+      const sx = x + back.dx + Math.cos(aa) * sz * 0.55;
+      const sy = y + back.dy + Math.sin(aa) * sz * 0.55;
+      const mx = x + back.dx + Math.cos(aa) * (sz * 0.95);
+      const my = y + back.dy + Math.sin(aa) * (sz * 0.95);
+      ctx.fillRect(Math.round(sx) - 1, Math.round(sy) - 1, 3, 3);
+      ctx.fillRect(Math.round(mx) - 1, Math.round(my) - 1, 2, 2);
+    }
+  }
+
+  // 손 — 주먹 위에 손잡이 끝이 오도록 살색 손을 얹습니다.
+  ctx.fillStyle = 'rgba(60,40,25,0.5)';
+  ctx.fillRect(Math.round(hx) - 2, Math.round(hy) + 1, 4, 1);
+  ctx.fillStyle = '#f2c49a';
+  ctx.fillRect(Math.round(hx) - 1, Math.round(hy) - 1, 3, 3);
+
+  // 아이콘은 손잡이 끝(왼쪽 아래 모서리)이 주먹에 오게 놓고, 손잡이가 ang 쪽을 향하게 돌립니다.
+  // (아이콘 기본 손잡이 방향 = 오른쪽 위 45°)
+  ctx.save();
+  ctx.translate(Math.round(hx), Math.round(hy));
+  ctx.rotate(ang + Math.PI / 4);
+  ctx.drawImage(icon, -sz * 0.06, -sz * 0.94, sz, sz);
+  ctx.restore();
+  return { hx, hy, ang };
+}
+
+export function drawSwing() {
+  if (G.swing <= 0) return;
+  const prog = swingProgress();
+  const p = G.player;
+  drawToolArc({ tool: G.swingTool || G.tool, dir: G.swingDir || p.dir, prog, x: p.x, y: p.y });
+}

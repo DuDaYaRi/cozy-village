@@ -1,0 +1,96 @@
+// 포근한 마을 — 한 프레임 그리기: 조준 하이라이트 · 먼지 · 시간대 색조 · 전체 합성
+import { G, T } from './core.js';
+import { DPR, canvas, ctx, zoom } from './view.js';
+import { clockMinute } from './net.js';
+import { OBS, PLOT_MAP } from './state.js';
+import { key, targetTile } from './map.js';
+import { drawGround } from './ground.js';
+import { drawObjects } from './actors.js';
+import { drawFx } from './fx.js';
+import { areaShape, areaTiles, tileReady } from './tools.js';
+import { modalOpen, targetActionInfo } from './interact.js';
+import { FISHING, drawBobber, drawFestival, drawFishingUI } from './life.js';
+
+export let now = 0;
+
+export function drawTarget() {
+  if (G.hideTarget) return;
+  if (modalOpen() || G.sleeping || FISHING.phase) return;
+  // 조준 칸은 농장에서만 — 마을에서는 낚싯대를 들었을 때만 강 쪽 칸을 보여 줍니다.
+  if (G.scene !== 'farm' && !(G.scene === 'village' && G.tool === 'rod')) return;
+  const tg = targetTile();
+  // 장애물·다 자란 작물은 들고 있는 도구와 상관없이 그 한 칸을 바로 칠 수 있습니다.
+  const fk = key(tg.gx, tg.gy);
+  const direct = G.scene === 'farm' && (OBS.has(fk) || !!PLOT_MAP.get(fk)?.ready);
+  const useArea = !direct && G.scene === 'farm' && (G.tool === 'hoe' || G.tool === 'water');
+  const shape = useArea ? areaShape(G.tool) : 'single';
+  const tiles = areaTiles(shape, tg.gx, tg.gy, G.player.dir);
+  const action = targetActionInfo();
+  const multi = tiles.length > 1;
+  let minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
+  for (const t of tiles) {
+    const ok = direct || tileReady(t, G.tool);
+    const x = t.gx * T, y = t.gy * T;
+    minX = Math.min(minX, x); minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x + T); maxY = Math.max(maxY, y + T);
+    ctx.fillStyle = ok ? 'rgba(255,240,170,0.20)' : multi ? 'rgba(120,140,120,0.14)' : 'rgba(255,255,255,0.08)';
+    ctx.fillRect(x, y, T, T);
+    ctx.strokeStyle = ok ? 'rgba(255,228,120,0.9)' : 'rgba(255,255,255,0.42)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 0.5, y + 0.5, T - 1, T - 1);
+    if (!multi) {
+      ctx.fillStyle = ok ? '#ffe478' : 'rgba(255,255,255,0.85)';
+      ctx.fillRect(x, y, 3, 1); ctx.fillRect(x, y, 1, 3);
+      ctx.fillRect(x + T - 3, y, 3, 1); ctx.fillRect(x + T - 1, y, 1, 3);
+      ctx.fillRect(x, y + T - 1, 3, 1); ctx.fillRect(x, y + T - 3, 1, 3);
+      ctx.fillRect(x + T - 3, y + T - 1, 3, 1); ctx.fillRect(x + T - 1, y + T - 3, 1, 3);
+    }
+  }
+  // 3칸·5칸·9칸은 전체를 한 덩어리로 보이게 바깥 테두리를 한 번 더
+  if (multi) {
+    ctx.strokeStyle = action ? 'rgba(255,232,140,0.95)' : 'rgba(255,255,255,0.55)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(minX + 1, minY + 1, maxX - minX - 2, maxY - minY - 2);
+  }
+}
+
+export function drawDust() {
+  for (const d of G.dust) {
+    ctx.fillStyle = `rgba(230,220,190,${0.5 * (1 - d.t / d.life)})`;
+    ctx.fillRect(Math.round(d.x), Math.round(d.y), 2, 2);
+  }
+}
+
+export function drawAmbient(minute) {
+  const m = minute % 1440;
+  let color = null, a = 0;
+  if (m >= 360 && m < 450) { color = '#ff9a4a'; a = (450 - m) / 90 * 0.18; }
+  else if (m >= 1020 && m < 1140) { color = '#ff8a3a'; a = (m - 1020) / 120 * 0.16; }
+  else if (m >= 1140 && m < 1260) { color = '#2a3a8a'; a = (m - 1140) / 120 * 0.3; }
+  else if (m >= 1260 || m < 360) { color = '#141e4a'; a = 0.42; }
+  if (!color) return;
+  ctx.fillStyle = color;
+  ctx.globalAlpha = a;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);   // DPR 배율까지 덮도록 캔버스 크기 기준
+  ctx.globalAlpha = 1;
+}
+
+export function render(t) {
+  now = t;
+  const minute = clockMinute();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.imageSmoothingEnabled = false;
+  const camX = Math.round(G.cam.x), camY = Math.round(G.cam.y);
+  ctx.setTransform(zoom * DPR, 0, 0, zoom * DPR, -camX * zoom * DPR, -camY * zoom * DPR);
+  drawGround(t);
+  drawTarget();
+  drawObjects();
+  drawFestival(t);
+  drawBobber(t);
+  drawFx();
+  drawDust();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  drawAmbient(minute);
+  drawFishingUI(t);
+}

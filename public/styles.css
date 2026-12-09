@@ -549,6 +549,15 @@ html.is-mobile .toast { bottom: 210px; }
   .skill-head { font-size: 11px; }
 }
 
+/* ── 획득 팝업 (+1 나뭇가지) ─────────────────────── */
+.pickup-layer { z-index: 3; }
+.pickup {
+  position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 3px;
+  white-space: nowrap; font-size: 16px; font-weight: 800; line-height: 1; color: #fff8e6;
+  text-shadow: 1px 0 0 #3a2a1c, -1px 0 0 #3a2a1c, 0 1px 0 #3a2a1c, 0 -1px 0 #3a2a1c, 0 2px 0 rgba(0, 0, 0, 0.35);
+  transform-origin: 50% 100%; will-change: transform, opacity;
+}
+.pickup canvas { width: 26px; height: 26px; image-rendering: pixelated; filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.4)); }
 /* ── v17 · 농장/마을 · 주민 · 회관 · 낚시 · 도감 · 엔딩 ───────────── */
 .scene-fade { position: fixed; inset: 0; background: #1e2a1b; opacity: 0; pointer-events: none; transition: opacity 0.2s ease; z-index: 40; }
 .scene-fade.on { opacity: 1; }

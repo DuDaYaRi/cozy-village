@@ -34,6 +34,7 @@ class PairSocket {
   send(data) {
     if (this.readyState !== 1) throw new Error('closed');
     if (this.peer && this.peer.sink) this.peer.sink(data);
+    else if (this.peer) (this.peer.queue || (this.peer.queue = [])).push(data); // 101 응답 전에 보낸 것(welcome 등)은 모아 둡니다
   }
   close() { this.readyState = 3; if (this.peer && this.peer.onclose) this.peer.onclose(); }
   serializeAttachment(v) { this.attachment = JSON.parse(JSON.stringify(v)); }
@@ -48,10 +49,16 @@ globalThis.WebSocketPair = class {
 };
 
 // ── D1 (node:sqlite) ─────────────────────────────────────
-const db = new DatabaseSync(':memory:');
+// DB_FILE 을 주면 파일 DB 를 씁니다(업그레이드 시나리오 검증용). MIGRATE_FROM=0006 이면 그 번호부터만 적용합니다.
+const db = new DatabaseSync(process.env.DB_FILE || ':memory:');
 for (const f of fs.readdirSync(path.join(ROOT, 'migrations')).sort()) {
+  if (process.env.MIGRATE_FROM && f < process.env.MIGRATE_FROM) continue;
   if (f.endsWith('.sql')) db.exec(fs.readFileSync(path.join(ROOT, 'migrations', f), 'utf8'));
 }
+// 실제 D1 은 네트워크 왕복이라, 동시에 들어온 요청이 문장 사이사이에 끼어듭니다.
+// 그 경합을 재현하도록 D1 호출마다 이벤트 루프를 한 번 양보합니다(D1_YIELD=0 이면 끔).
+const D1_YIELD = process.env.D1_YIELD !== '0';
+const tick = () => (D1_YIELD ? new Promise((r) => setImmediate(r)) : Promise.resolve());
 class Stmt {
   constructor(sql) { this.sql = sql; this.args = []; }
   bind(...args) {
@@ -59,13 +66,15 @@ class Stmt {
     const s = new Stmt(this.sql); s.args = args.map((a) => (typeof a === 'boolean' ? (a ? 1 : 0) : a)); return s;
   }
   async first(col) {
+    await tick();
     const row = db.prepare(this.sql).get(...this.args);
     if (!row) return null;
     const plain = { ...row };
     return col ? plain[col] : plain;
   }
-  async all() { return { results: db.prepare(this.sql).all(...this.args).map((r) => ({ ...r })), success: true }; }
+  async all() { await tick(); return { results: db.prepare(this.sql).all(...this.args).map((r) => ({ ...r })), success: true }; }
   async run() {
+    await tick();
     const r = db.prepare(this.sql).run(...this.args);
     return { success: true, meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } };
   }
@@ -74,9 +83,18 @@ class Stmt {
 const D1 = {
   prepare: (sql) => new Stmt(sql),
   async batch(list) {
+    await tick();
     db.exec('BEGIN');
     try {
-      const out = list.map((s) => { const r = s.runSync(); return { success: true, meta: { changes: Number(r.changes) } }; });
+      // D1 처럼 batch 안의 SELECT(·RETURNING)는 results 를 돌려줍니다(PR #2 의 buildState 가 batch 로 읽습니다).
+      const out = list.map((s) => {
+        if (/^\s*(SELECT|WITH)\b/i.test(s.sql) || /\bRETURNING\b/i.test(s.sql)) {
+          const rows = db.prepare(s.sql).all(...s.args).map((r) => ({ ...r }));
+          return { success: true, results: rows, meta: { changes: /^\s*(SELECT|WITH)\b/i.test(s.sql) ? 0 : rows.length } };
+        }
+        const r = s.runSync();
+        return { success: true, results: [], meta: { changes: Number(r.changes) } };
+      });
       db.exec('COMMIT');
       return out;
     } catch (e) { db.exec('ROLLBACK'); throw e; }
@@ -145,6 +163,8 @@ function encodeFrame(text, opcode = 1) {
 function bridgeSocket(sock, client) {
   // client = 워커가 돌려준 쪽 소켓. 서버 쪽(DO)에서 보내면 client.sink 로 들어옵니다.
   client.sink = (data) => { try { sock.write(encodeFrame(String(data))); } catch { /* noop */ } };
+  for (const data of client.queue || []) client.sink(data);
+  client.queue = [];
   let buf = Buffer.alloc(0);
   let closed = false;
   const shut = () => { if (closed) return; closed = true; client.readyState = 3; if (client.peer && client.peer.onclose) client.peer.onclose(); };

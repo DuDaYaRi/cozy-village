@@ -1,8 +1,8 @@
 // v16 도구 사용 모션 캡처 — 인게임 4방향 스윙(유준·지은) + 모바일 가로
-import { chromium } from '/workspace/downloads/kim-eundong-cf/node_modules/playwright/index.mjs';
+import { chromium } from './lib/playwright.mjs';
 import fs from 'node:fs';
 const BASE = 'http://127.0.0.1:8787';
-const OUT = '/workspace/downloads/cozy-village-tool-motion';
+const OUT = process.env.OUT || new URL('./shots/capture', import.meta.url).pathname;
 fs.mkdirSync(OUT, { recursive: true });
 
 async function session({ who, viewport, mobile }) {

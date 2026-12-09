@@ -1,4 +1,4 @@
-// 포근한 마을 v9 — 16×30 도트 농장 생활 게임 (클라이언트)
+// 포근한 마을 v17 — 도트 농장 생활 게임 (클라이언트) · 농장/마을 두 지도
 import * as ART from './art.js';
 
 const T = 16;
@@ -27,7 +27,7 @@ let VW = window.innerWidth, VH = window.innerHeight, DPR = Math.min(2, window.de
 const MQ = matchMedia('(pointer: coarse)');
 
 const G = {
-  scene: 'world',
+  scene: 'farm',          // 'farm' | 'village' | 'house:N'
   player: { x: 120, y: 156, dir: 'down', moving: false, anim: 0 },
   cam: { x: 0, y: 0, init: false },
   tool: 'hoe',
@@ -61,6 +61,7 @@ const SWING = {
   scythe:  { dur: 0.38, kind: 'sweep', hit: 0.48 },
   seeds:   { dur: 0.32, kind: 'toss',  hit: 0.40 },
   hand:    { dur: 0.30, kind: 'grab',  hit: 0.44 },
+  rod:     { dur: 0.50, kind: 'toss',  hit: 0.50 },
 };
 const swingOf = (tool) => SWING[tool] || SWING.hoe;
 
@@ -207,8 +208,94 @@ function applyState(st) {
     const reward = (CFG.farming.rewards[nowLv - 1] || {}).text || '';
     showLevelUp(`농사 Lv.${nowLv}`, reward);
   }
+  // 회관 단계가 올라갔으면 (친구가 채운 경우 포함) 축하
+  const hallNow = st.life?.hall?.stage ?? 0;
+  const hallPrev = prev?.life?.hall?.stage ?? hallNow;
+  if (G.stateReady && hallNow > hallPrev && !G.hallShown?.[hallNow]) {
+    const def = CFG.hallStages[hallNow - 1];
+    onHallFinished({ stage: hallNow, name: def.name, unlockText: def.unlockText, effect: def.effect, ending: hallNow >= 5 });
+  }
   G.stateReady = true;
   renderHUD();
+  maybeShowEnding();
+}
+
+function onHallFinished(fin) {
+  G.hallShown = G.hallShown || {};
+  if (G.hallShown[fin.stage]) return;
+  G.hallShown[fin.stage] = true;
+  showLevelUp(`회관 ${fin.stage}단계 완성!`, `${fin.unlockText} · ${fin.effect}`, 'hall');
+  if (fin.ending) setTimeout(() => showEnding(), 2400);
+}
+
+// ── v17 엔딩 — 마을 축제 ─────────────────────────────────
+let endingEl = null;
+function endingKey() { return `cozy-v17-ending-${session?.v || ''}-${session?.p || ''}`; }
+function maybeShowEnding() {
+  if (!S?.life?.hall?.done || G.endingAuto) return;
+  if (localStorage.getItem(endingKey())) return;
+  G.endingAuto = true;
+  setTimeout(() => showEnding(), 600);
+}
+
+function showEnding(replay = false) {
+  if (!endingEl) {
+    endingEl = document.createElement('div');
+    endingEl.className = 'ending';
+    endingEl.innerHTML = `<div class="sparks"></div><div class="ending-card">
+      <h2></h2><div class="ending-line"><canvas width="64" height="80"></canvas><div><b></b><p></p></div></div>
+      <div class="ending-foot"><span class="ending-step"></span><button type="button" class="primary">다음</button></div></div>`;
+    document.getElementById('hud').appendChild(endingEl);
+    const sparks = endingEl.querySelector('.sparks');
+    for (let i = 0; i < 36; i++) {
+      const sp = document.createElement('i');
+      sp.style.left = `${Math.random() * 100}%`;
+      sp.style.top = `${Math.random() * 70}%`;
+      sp.style.animationDelay = `${(Math.random() * 3).toFixed(2)}s`;
+      sp.style.background = BUNTING[i % BUNTING.length];
+      sparks.appendChild(sp);
+    }
+    endingEl.querySelector('button').addEventListener('click', () => stepEnding(1));
+  }
+  G.endingStep = 0;
+  endingEl.hidden = false;
+  endingEl.querySelector('h2').textContent = CFG.ending.title;
+  stepEnding(0);
+  sfx('levelup');
+  if (!replay) localStorage.setItem(endingKey(), '1');
+}
+
+function stepEnding(d) {
+  const lines = CFG.ending.lines;
+  G.endingStep += d;
+  if (G.endingStep >= lines.length) {
+    if (G.endingStep === lines.length) {
+      const wrap = endingEl.querySelector('.ending-line');
+      wrap.querySelector('canvas').hidden = true;
+      wrap.querySelector('b').textContent = '축하해요!';
+      wrap.querySelector('p').textContent = '둘이 함께 마을을 되살렸어요. 농장은 계속 이어져요 — 도감을 채우고, 주민들과 더 친해지고, 매일 새 의뢰를 들어 주세요.';
+      endingEl.querySelector('.ending-step').textContent = '';
+      endingEl.querySelector('button').textContent = '마을로 돌아가기';
+      return;
+    }
+    endingEl.hidden = true;
+    endingEl.querySelector('button').textContent = '다음';
+    return;
+  }
+  const ln = lines[G.endingStep];
+  const wrap = endingEl.querySelector('.ending-line');
+  const cv = wrap.querySelector('canvas');
+  cv.hidden = ln.who === 'narrator';
+  if (ln.who !== 'narrator' && CHARS[ln.who]) {
+    const g = cv.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    g.clearRect(0, 0, 64, 80);
+    g.drawImage(CHARS[ln.who].down[0], 0, 0);
+  }
+  wrap.querySelector('b').textContent = ln.who === 'narrator' ? '' : npcName(ln.who);
+  wrap.querySelector('p').textContent = ln.text;
+  endingEl.querySelector('.ending-step').textContent = `${G.endingStep + 1} / ${lines.length}`;
+  if (d) sfx('ui');
 }
 
 // ── 사운드 ───────────────────────────────────────────────
@@ -283,14 +370,22 @@ const SFX = {
 function sfx(name) { if (!muted && SFX[name]) SFX[name](); }
 
 // ── 충돌 · 지도 ─────────────────────────────────────────
-const solidSet = new Set();
+const SOLID = { farm: new Set(), village: new Set() };
 function key(x, y) { return x + ',' + y; }
+const isMap = (s = G.scene) => s === 'farm' || s === 'village';
+const mapOf = (s = G.scene) => CFG.maps[s];
+const sceneOfPeer = (peer) => (peer.scene === 'world' || !peer.scene ? 'farm' : peer.scene);
 
 function buildCollision() {
-  solidSet.clear();
-  for (const o of CFG.objects) {
-    if (['house', 'shop', 'npc-house'].includes(o.type)) {
+  for (const [name, m] of Object.entries(CFG.maps)) buildMapCollision(SOLID[name] = new Set(), m);
+}
+
+function buildMapCollision(solidSet, m) {
+  for (const o of m.objects) {
+    if (['house', 'shop', 'npc-house', 'hall'].includes(o.type)) {
       for (let x = o.x; x < o.x + o.w; x++) for (let y = o.y; y < o.y + o.h; y++) solidSet.add(key(x, y));
+    } else if (o.type === 'board') {
+      for (let x = o.x; x < o.x + (o.w || 2); x++) solidSet.add(key(x, o.y));
     } else if (o.type === 'bench') {
       solidSet.add(key(o.x, o.y)); solidSet.add(key(o.x + 1, o.y));
     } else if (o.type === 'fountain') {
@@ -301,9 +396,9 @@ function buildCollision() {
       solidSet.add(key(o.x, o.y));
     }
   }
-  for (let y = 0; y < CFG.mapH; y++) {
-    for (let x = 0; x < CFG.mapW; x++) {
-      const c = CFG.ground[y][x];
+  for (let y = 0; y < m.h; y++) {
+    for (let x = 0; x < m.w; x++) {
+      const c = m.ground[y][x];
       if (c === '#' || c === '~') solidSet.add(key(x, y));
     }
   }
@@ -316,23 +411,30 @@ function obstaclesMap() {
 }
 let OBS = new Map();
 
-function sceneGround() {
-  if (G.scene === 'world') return CFG.ground;
-  const idx = Number(G.scene.split(':')[1]) || 0;
-  return CFG.interiors[idx].ground;
-}
-function sceneW() { return G.scene === 'world' ? CFG.mapW : CFG.interiors[Number(G.scene.split(':')[1]) || 0].w; }
-function sceneH() { return G.scene === 'world' ? CFG.mapH : CFG.interiors[Number(G.scene.split(':')[1]) || 0].h; }
+function interiorOf(s = G.scene) { return CFG.interiors[Number(String(s).split(':')[1]) || 0]; }
+function sceneGround(s = G.scene) { return isMap(s) ? mapOf(s).ground : interiorOf(s).ground; }
+function sceneW(s = G.scene) { return isMap(s) ? mapOf(s).w : interiorOf(s).w; }
+function sceneH(s = G.scene) { return isMap(s) ? mapOf(s).h : interiorOf(s).h; }
 
-function solidAt(gx, gy) {
-  if (gx < 0 || gy < 0 || gx >= sceneW() || gy >= sceneH()) return true;
-  const c = sceneGround()[gy][gx];
+/** 농장 절임통 칸 번호 (없으면 -1) */
+function jarSlotAt(gx, gy) {
+  const n = S?.life?.jars?.count || 0;
+  for (let i = 0; i < n; i++) {
+    const j = CFG.jarSlots[i];
+    if (j && j.x === gx && j.y === gy) return i;
+  }
+  return -1;
+}
+
+function solidAt(gx, gy, s = G.scene) {
+  if (gx < 0 || gy < 0 || gx >= sceneW(s) || gy >= sceneH(s)) return true;
+  const c = sceneGround(s)[gy][gx];
   if (c === '#' || c === '~' || c === 'w') return true;
-  if (G.scene === 'world') {
-    if (solidSet.has(key(gx, gy))) return true;
-    if (OBS.has(key(gx, gy))) return true;
+  if (isMap(s)) {
+    if (SOLID[s].has(key(gx, gy))) return true;
+    if (s === 'farm' && (OBS.has(key(gx, gy)) || jarSlotAt(gx, gy) >= 0)) return true;
   } else {
-    const idx = Number(G.scene.split(':')[1]) || 0;
+    const idx = Number(s.split(':')[1]) || 0;
     // 침대 (2,3)~(3,4)
     if (gx >= 2 && gx <= 3 && gy >= 3 && gy <= 4) return true;
     if (idx < 0) return true;
@@ -364,9 +466,9 @@ function targetTile() {
 }
 
 // ── BFS 길찾기 ──────────────────────────────────────────
-function findPath(sx, sy, tx, ty) {
+function findPath(sx, sy, tx, ty, s = G.scene) {
   if (sx === tx && sy === ty) return [];
-  const W = sceneW(), H = sceneH();
+  const W = sceneW(s), H = sceneH(s);
   if (tx < 0 || ty < 0 || tx >= W || ty >= H) return null;
   const start = sy * W + sx, goal = ty * W + tx;
   const prev = new Int32Array(W * H).fill(-1);
@@ -384,7 +486,7 @@ function findPath(sx, sy, tx, ty) {
       const nx = cx + dx, ny = cy + dy;
       if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
       const ni = ny * W + nx;
-      if (seen[ni] || solidAt(nx, ny)) continue;
+      if (seen[ni] || solidAt(nx, ny, s)) continue;
       seen[ni] = 1;
       prev[ni] = cur;
       q.push(ni);
@@ -427,7 +529,7 @@ function updateNPCs(dt) {
       n.spot = want;
       const sp = n.spots[want];
       const start = tileOfFeet(n.x, n.y);
-      const path = findPath(start.gx, start.gy, sp.x, sp.y);
+      const path = findPath(start.gx, start.gy, sp.x, sp.y, 'village');
       n.path = path || [];
       n.moving = n.path.length > 0;
       if (!path) {
@@ -513,11 +615,51 @@ function movePlayer(dt) {
     G.walkPath.shift();
   }
   // 집안 문 앞까지 걸어가면 밖으로 나갑니다.
-  if (G.scene !== 'world') {
+  if (!isMap()) {
     const idx = Number(G.scene.split(':')[1]) || 0;
     const f = tileOfFeet();
     if (f.gx === 6 && f.gy === 8) leaveHouse(idx);
+    return;
   }
+  // 큰길 끝까지 걸어가면 옆 지도로 넘어갑니다 (농장 ↔ 마을)
+  const w = mapOf().warp;
+  if (w && p.moving) {
+    const f = tileOfFeet();
+    const past = w.edge === 'east' ? f.gx >= w.x : f.gx <= w.x;
+    if (past && w.rows.includes(f.gy)) {
+      goScene(w.to, w.tx * T + 8, p.y, w.edge === 'east' ? 'right' : 'left');
+    }
+  }
+}
+
+// ── 지도 넘어가기 (페이드) ─────────────────────────────
+let fadeEl = null;
+function goScene(scene, x, y, dir) {
+  if (G.warping) return;
+  G.warping = true;
+  if (!fadeEl) {
+    fadeEl = document.createElement('div');
+    fadeEl.className = 'scene-fade';
+    document.getElementById('app').appendChild(fadeEl);
+  }
+  fadeEl.classList.add('on');
+  keys.clear();
+  setTimeout(() => {
+    G.scene = scene;
+    G.player.x = x; G.player.y = y;
+    if (dir) G.player.dir = dir;
+    G.walkPath = [];
+    G.cam.init = false;
+    sendPos(true);
+    renderHUD();
+    fadeEl.classList.remove('on');
+    G.warping = false;
+    sfx('door');
+    if (scene === 'village' && !G.seenVillageHint) {
+      G.seenVillageHint = true;
+      toast('마을에 왔어요! 회관(북쪽)과 의뢰 게시판(광장 위)을 둘러봐요');
+    }
+  }, 220);
 }
 
 function spawnDust(x, y) {
@@ -838,8 +980,8 @@ function drawGround(now) {
   for (let y = y0; y <= y1; y++) {
     for (let x = x0; x <= x1; x++) {
       const ch = g[y][x];
-      const plot = G.scene === 'world' ? PLOT_MAP.get(key(x, y)) : null;
-      const wild = !plot && G.scene === 'world';
+      const plot = G.scene === 'farm' ? PLOT_MAP.get(key(x, y)) : null;
+      const wild = !plot && isMap();
       switch (ch) {
         case ',':
           drawTile(TILES.grass, x, y);
@@ -903,7 +1045,7 @@ function drawGround(now) {
   // 2패스 — 돌길·광장·모래: 이웃을 보고 모서리를 둥글게, 경계에 잔디 끝단을 얹습니다
   drawEdgeGround(x0, y0, x1, y1);
   // 집안 러그
-  if (G.scene !== 'world') {
+  if (!isMap()) {
     const rx = 5 * T, ry = 5 * T;
     ctx.fillStyle = '#b4736a';
     ctx.fillRect(rx, ry, 4 * T, 2 * T);
@@ -923,6 +1065,11 @@ function objAnchor(o) {
   switch (o.type) {
     case 'house': return bottomFit(o.roof === 'blue' ? OBJS.houseBlue : OBJS.houseRed, o.x, o.y);
     case 'shop': return bottomFit(OBJS.shop, o.x, o.y);
+    case 'hall': return bottomFit((S?.life?.hall?.stage || 0) >= 1 && OBJS.hall ? OBJS.hall : (OBJS.hallRuin || OBJS.shop), o.x, o.y);
+    case 'board': return OBJS.board ? {
+      spr: OBJS.board, x: o.x * T, y: (o.y + 1) * T - 28, w: 32, h: 28, sort: (o.y + 1) * T,
+      sh: { cx: o.x * T + 16, cy: (o.y + 1) * T - 1, rx: 14, ry: 3, a: 0.22 },
+    } : null;
     case 'npc-house': {
       const spr = o.id === 'momo' ? OBJS.npcHouseB : o.id === 'bori' ? OBJS.npcHouseC : OBJS.npcHouse;
       return bottomFit(spr, o.x, o.y);
@@ -956,10 +1103,21 @@ const OBSTACLE_ART = {
 
 function drawObjects() {
   const drawList = [];
-  if (G.scene === 'world') {
-    for (const o of CFG.objects) {
+  if (isMap()) {
+    for (const o of mapOf().objects) {
       const a = objAnchor(o);
       if (a) drawList.push({ ...a, kind: 'obj', o });
+    }
+  }
+  if (G.scene === 'farm') {
+    // 절임통 (회관 3단계 이후 산 만큼)
+    for (const j of S?.life?.jars?.slots || []) {
+      const at = CFG.jarSlots[j.slot];
+      if (!at || !OBJS.jar) continue;
+      drawList.push({
+        spr: OBJS.jar, x: at.x * T, y: (at.y + 1) * T - 22, w: 16, h: 22, sort: (at.y + 1) * T,
+        sh: { cx: at.x * T + 8, cy: (at.y + 1) * T - 1, rx: 6, ry: 2, a: 0.24 }, kind: 'jar', jar: j,
+      });
     }
     for (const [k, kind] of OBS) {
       const [gx, gy] = k.split(',').map(Number);
@@ -971,17 +1129,18 @@ function drawObjects() {
         sort: (gy + 1) * T, kind: 'obs', gx, gy,
       });
     }
-  } else {
+  }
+  if (!isMap()) {
     drawList.push({ spr: OBJS.bed, x: 2 * T, y: 3 * T, w: 16, h: 32, sort: 5.5 * T, kind: 'bed' });
   }
   // 캐릭터도 같은 목록에 넣고 y로 정렬
   const p = G.player;
   drawList.push({ char: true, x: p.x - CHAR_W / 2, y: p.y - CHAR_H, sort: p.y, who: 'me' });
   for (const peer of G.peers.values()) {
-    if (peer.scene !== G.scene) continue;
+    if (sceneOfPeer(peer) !== G.scene) continue;
     drawList.push({ char: true, x: peer.rx - CHAR_W / 2, y: peer.ry - CHAR_H, sort: peer.ry, who: 'peer', peer });
   }
-  if (G.scene === 'world') {
+  if (G.scene === 'village') {
     for (const n of G.npcs) drawList.push({ char: true, x: n.x - CHAR_W / 2, y: n.y - CHAR_H, sort: n.y, who: 'npc', npc: n });
   }
   drawList.sort((a, b) => a.sort - b.sort);
@@ -1002,6 +1161,15 @@ function drawObjects() {
       ctx.drawImage(d.spr, d.x, d.y);
       ctx.fillStyle = 'rgba(255,255,255,0.9)';
       ctx.fillRect(d.x + 6, d.y + 4, 4, 3);
+    } else if (d.kind === 'jar') {
+      ctx.drawImage(d.spr, Math.round(d.x), Math.round(d.y));
+      if (d.jar.item) {
+        // 익는 중이면 작은 거품, 다 익었으면 반짝임
+        const tw = (Math.sin(now / 240 + d.jar.slot) + 1) / 2;
+        ctx.fillStyle = d.jar.ready ? `rgba(255,236,150,${0.55 + tw * 0.45})` : `rgba(240,230,210,${0.35 + tw * 0.3})`;
+        ctx.fillRect(Math.round(d.x) + 7, Math.round(d.y) - 3 - Math.round(tw * 2), 2, 2);
+        if (d.jar.ready) ctx.fillRect(Math.round(d.x) + 11, Math.round(d.y) + 1, 1, 1);
+      }
     } else if (d.kind === 'obs' && ((d.gx * 7 + d.gy * 13) & 1)) {
       // 장애물은 자리마다 좌우를 뒤집어 같은 그림이 반복돼 보이지 않게
       ctx.save();
@@ -1011,6 +1179,46 @@ function drawObjects() {
       ctx.restore();
     } else {
       ctx.drawImage(d.spr, Math.round(d.x), Math.round(d.y));
+    }
+  }
+}
+
+// ── v17 축제 장식 (회관 5단계 이후 마을 광장) ─────────────
+const BUNTING = ['#d9534a', '#e8c24a', '#6aa84f', '#5f86b8', '#e58f9a', '#f2e7d6'];
+function drawFestival(t) {
+  if (G.scene !== 'village' || !S?.life?.hall?.done) return;
+  const strings = [[8, 16.6, 21, 16.6], [8, 27.2, 21, 27.2], [8, 16.6, 8, 27.2], [21, 16.6, 21, 27.2]];
+  for (const [ax, ay, bx, by] of strings) {
+    const x0 = ax * T, y0 = ay * T, x1 = bx * T, y1 = by * T;
+    const len = Math.hypot(x1 - x0, y1 - y0);
+    const n = Math.floor(len / 9);
+    ctx.fillStyle = 'rgba(80,58,38,0.8)';
+    for (let i = 0; i <= n * 3; i++) {
+      const k = i / (n * 3);
+      const sag = Math.sin(Math.PI * ((k * len / 64) % 1)) * 4;
+      ctx.fillRect(Math.round(x0 + (x1 - x0) * k), Math.round(y0 + (y1 - y0) * k + sag), 1, 1);
+    }
+    for (let i = 1; i < n; i++) {
+      const k = i / n;
+      const sag = Math.sin(Math.PI * ((k * len / 64) % 1)) * 4;
+      const fx = Math.round(x0 + (x1 - x0) * k), fy = Math.round(y0 + (y1 - y0) * k + sag);
+      ctx.fillStyle = BUNTING[i % BUNTING.length];
+      const sway = Math.round(Math.sin(t / 400 + i) * 0.6);
+      ctx.fillRect(fx - 2 + sway, fy + 1, 5, 2);
+      ctx.fillRect(fx - 1 + sway, fy + 3, 3, 2);
+      ctx.fillRect(fx + sway, fy + 5, 1, 1);
+    }
+  }
+  // 밤에는 등불이 은은하게
+  const m = clockMinute() % 1440;
+  if (m >= 1080 || m < 360) {
+    for (const o of mapOf().objects) {
+      if (o.type !== 'lamp') continue;
+      const a = 0.16 + ((Math.sin(t / 500 + o.x) + 1) / 2) * 0.1;
+      ctx.fillStyle = `rgba(255,214,120,${a.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(o.x * T + 8, o.y * T + 6, 14, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 }
@@ -1259,9 +1467,10 @@ function drawFx() {
 
 function drawTarget() {
   if (G.hideTarget) return;
-  if (G.scene === 'world' && (modalOpen() || G.sleeping)) return;
+  if (modalOpen() || G.sleeping || FISHING.phase) return;
+  if (G.scene !== 'farm' && !(G.scene === 'village' && G.tool === 'rod')) return;
   const tg = targetTile();
-  const useArea = G.scene === 'world' && (G.tool === 'hoe' || G.tool === 'water');
+  const useArea = G.scene === 'farm' && (G.tool === 'hoe' || G.tool === 'water');
   const shape = useArea ? areaShape(G.tool) : 'single';
   const tiles = areaTiles(shape, tg.gx, tg.gy, G.player.dir);
   const action = targetActionInfo();
@@ -1329,7 +1538,8 @@ function areaTiles(shape, fx, fy, dir) {
 }
 /** 이 칸에 지금 도구를 쓸 수 있는가(하이라이트 밝기용) */
 function tileReady(t, tool) {
-  if (G.scene !== 'world') return false;
+  if (tool === 'rod') return G.scene === 'village' && !!waterAhead();
+  if (G.scene !== 'farm') return false;
   if (!inFarmTile(t.gx, t.gy)) return false;
   if (solidAt(t.gx, t.gy)) return false;
   const k = key(t.gx, t.gy);
@@ -1372,21 +1582,24 @@ function render(t) {
   drawGround(t);
   drawTarget();
   drawObjects();
+  drawFestival(t);
+  drawBobber(t);
   drawFx();
   drawDust();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   drawAmbient(minute);
+  drawFishingUI(t);
 }
 
 // ── 상호작용 ────────────────────────────────────────────
-function modalOpen() { return !$('#modal').hidden || !$('#morning').hidden; }
+function modalOpen() { return !$('#modal').hidden || !$('#morning').hidden || !!(endingEl && !endingEl.hidden); }
 
 function nearPoint(px, py, r = 26) {
   return Math.hypot(G.player.x - px, G.player.y - py) < r;
 }
 
 function npcNear() {
-  if (G.scene !== 'world') return null;
+  if (G.scene !== 'village') return null;
   let best = null, bd = 34;
   for (const n of G.npcs) {
     const d = Math.hypot(G.player.x - n.x, G.player.y - n.y);
@@ -1396,23 +1609,56 @@ function npcNear() {
 }
 
 function houseDoorNear() {
-  if (G.scene !== 'world') return null;
-  for (const h of CFG.houses) {
-    const px = h.doorX * T + 8, py = (h.y + h.h) * T + 6;
-    if (nearPoint(px, py, 24)) return { type: 'house', slot: h.slot };
+  if (G.scene === 'farm') {
+    for (const h of CFG.houses) {
+      const px = h.doorX * T + 8, py = (h.y + h.h) * T + 6;
+      if (nearPoint(px, py, 24)) return { type: 'house', slot: h.slot };
+    }
+  } else if (G.scene === 'village') {
+    const sp = CFG.shop;
+    if (nearPoint(sp.doorX * T + 8, (sp.y + sp.h) * T + 6, 26)) return { type: 'shop' };
+    const hl = CFG.hall;
+    if (nearPoint(hl.doorX * T + 8, (hl.y + hl.h) * T + 6, 26)) return { type: 'hall' };
   }
-  const sp = CFG.shop;
-  if (nearPoint(sp.doorX * T + 8, (sp.y + sp.h) * T + 6, 26)) return { type: 'shop' };
   return null;
 }
 
 function binNear() {
-  if (G.scene !== 'world') return false;
+  if (G.scene !== 'farm') return false;
   return nearPoint(CFG.bin.x * T + 8, (CFG.bin.y + 1) * T, 26);
 }
 
+function boardNear() {
+  if (G.scene !== 'village') return false;
+  const b = CFG.board;
+  return nearPoint((b.x + (b.w || 2) / 2) * T, (b.y + 1) * T + 10, 28);
+}
+
+/** 바라보는 앞 칸(또는 그 앞 칸)이 절임통이면 칸 번호 */
+function jarAhead() {
+  if (G.scene !== 'farm') return -1;
+  const tg = targetTile();
+  return jarSlotAt(tg.gx, tg.gy);
+}
+
+/** 바라보는 쪽 1~3칸 안의 물 칸 (낚시 찌가 떨어질 자리) */
+function waterAhead() {
+  if (G.scene !== 'village') return null;
+  const f = tileOfFeet();
+  const d = G.player.dir;
+  const dx = d === 'left' ? -1 : d === 'right' ? 1 : 0, dy = d === 'up' ? -1 : d === 'down' ? 1 : 0;
+  const g = sceneGround();
+  for (let i = 1; i <= 3; i++) {
+    const gx = f.gx + dx * i, gy = f.gy + dy * i;
+    const c = g[gy] && g[gy][gx];
+    if (c === '~') return { gx: gx + dx, gy: gy + dy, near: { gx, gy } };
+    if (c !== 's' && c !== 'B' && c !== ':' && i === 1 && c !== '.' && c !== ',' && c !== ';') return null;
+  }
+  return null;
+}
+
 function targetActionInfo() {
-  if (G.scene !== 'world') return null;
+  if (G.scene !== 'farm') return null;
   const tg = targetTile();
   const k = key(tg.gx, tg.gy);
   if (OBS.has(k)) return { kind: 'obstacle', type: OBS.get(k), gx: tg.gx, gy: tg.gy };
@@ -1470,14 +1716,23 @@ function frontTiles() {
 
 async function useTool() {
   if (!S || G.sleeping || modalOpen()) return;
+  if (FISHING.phase) { fishingPress(); return; }
   // 스윙 초반에는 입력을 삼켜 모션이 뚝 끊기지 않게 합니다.
   if (G.swing > 0 && swingProgress() < 0.38) return;
   const tool = G.tool;
   const tg = targetTile();
   const k = key(tg.gx, tg.gy);
 
+  if (tool === 'rod') {
+    if (G.scene !== 'village') { toast('낚시는 마을 강가에서 해요'); sfx('error'); return; }
+    const w = waterAhead();
+    if (!w) { toast('강을 바라보고 서서 낚싯대를 던져요'); sfx('error'); return; }
+    startFishing(w);
+    return;
+  }
+
   // 1) 장애물 — 도구가 맞아야 합니다
-  if (G.scene === 'world' && OBS.has(k)) {
+  if (G.scene === 'farm' && OBS.has(k)) {
     const kind = OBS.get(k);
     const need = { weed: 'scythe', branch: 'scythe', stone: 'pickaxe', tree: 'axe' }[kind];
     if (need && tool !== need) {
@@ -1501,7 +1756,7 @@ async function useTool() {
   }
 
   // 2) 밭
-  if (G.scene === 'world') {
+  if (G.scene === 'farm') {
     const plot = PLOT_MAP.get(k);
     if (plot) {
       if (plot.ready) {
@@ -1587,6 +1842,10 @@ async function action(type, payload = {}) {
       if (res.message) { toast(res.message); sfx('error'); }
       return null;
     }
+    // 친구 화면도 곧바로 새로고침되게 (밭·회관·의뢰는 둘이 같이 봅니다)
+    if (ws && ws.readyState === 1 && !['talk', 'fishCast'].includes(type)) {
+      try { ws.send(JSON.stringify({ t: 'state' })); } catch { /* noop */ }
+    }
     return res;
   } catch {
     toast('연결이 잠시 끊겼어요');
@@ -1596,8 +1855,9 @@ async function action(type, payload = {}) {
 
 function interact() {
   if (!S || G.sleeping || modalOpen()) return;
+  if (FISHING.phase) { fishingPress(); return; }
   // 집안
-  if (G.scene !== 'world') {
+  if (!isMap()) {
     if (nearPoint(2.6 * T, 4 * T, 30)) { trySleep(); return; }
     if (nearPoint(6.5 * T, 8 * T, 30) || (tileOfFeet().gx === 6 && tileOfFeet().gy === 7)) {
       leaveHouse(Number(G.scene.split(':')[1]) || 0);
@@ -1611,38 +1871,279 @@ function interact() {
   const door = houseDoorNear();
   if (door?.type === 'house') { enterHouse(door.slot); return; }
   if (door?.type === 'shop') { openShop(); return; }
+  if (door?.type === 'hall') { openHall(); return; }
+  if (boardNear()) { openBoard(); return; }
   if (binNear()) { openBin(); return; }
+  const jar = jarAhead();
+  if (jar >= 0) { openJar(jar); return; }
   // 문 앞이 아니면 도구
   useTool();
 }
 
 function anyAction() {
   if (modalOpen()) return;
+  if (FISHING.phase) { fishingPress(); return; }
   const door = houseDoorNear();
   const n = npcNear();
-  if (G.scene !== 'world' || door || binNear() || n) { interact(); return; }
+  if (!isMap() || door || binNear() || boardNear() || jarAhead() >= 0 || n) { interact(); return; }
   useTool();
 }
+
+function heartsText(h, max = 5) { return '♥'.repeat(h) + '♡'.repeat(Math.max(0, max - h)); }
 
 function talkTo(n) {
   const minute = clockMinute();
   const m = minute % 1440;
   const band = m < 660 ? 'morning' : m < 1080 ? 'day' : m < 1320 ? 'evening' : 'night';
-  const lines = n.lines[band] || n.lines.day;
-  const idx = Math.floor((CLK.day * 7 + minute / 60) % lines.length);
-  n.bubble = lines[idx];
+  const fr = S?.life?.friends?.[n.id] || { hearts: 0, talked: false };
+  const life = CFG.villagerLife[n.id];
+  // 시간대 대사 + 하트 단계 대사를 번갈아
+  const pool = [...(n.lines[band] || n.lines.day), ...((life && life.heartLines[fr.hearts]) || [])];
+  n.talkN = (n.talkN || 0) + 1;
+  const idx = Math.floor((CLK.day * 7 + n.talkN) % pool.length);
+  const text = fr.talked ? pool[idx] : ((life && life.heartLines[fr.hearts][0]) || pool[idx]);
+  n.bubble = text;
   n.bubbleAt = performance.now() + 4200;
-  showDialogue(n.name, n.role, lines[idx]);
+  showDialogue(n.name, n.role, text, n.id);
   sfx('ui');
+  if (!fr.talked) {
+    action('talk', { npc: n.id }).then((res) => { if (res?.heart) onHeart(res.heart); });
+  }
 }
 
-function showDialogue(name, role, text) {
+function onHeart(h) {
+  if (!h) return;
+  if (h.heartUp) {
+    const nm = CFG.villagers[h.villager]?.name || '';
+    showLevelUp(`${nm}와(과) 하트 ${h.hearts}개!`, heartsText(h.hearts), 'heart');
+  }
+  for (const rw of h.rewards || []) setTimeout(() => toast(rw.text, 4200), h.heartUp ? 2600 : 0);
+  if ($('#dialogue').dataset.npc === h.villager) $('#dlg-hearts').textContent = heartsText(h.hearts);
+}
+
+function showDialogue(name, role, text, npcId = '') {
   $('#dlg-name').textContent = name;
   $('#dlg-role').textContent = role;
   $('#dlg-text').textContent = text;
+  const fr = npcId ? S?.life?.friends?.[npcId] : null;
+  $('#dlg-hearts').textContent = fr ? heartsText(fr.hearts) : '';
+  $('#dlg-gift').hidden = !npcId;
+  $('#dlg-gift').disabled = !!fr?.gifted;
+  $('#dlg-gift').textContent = fr?.gifted ? '오늘 선물 완료' : '선물하기';
+  $('#dialogue').dataset.npc = npcId;
   $('#dialogue').hidden = false;
   clearTimeout(showDialogue.t);
-  showDialogue.t = setTimeout(() => { $('#dialogue').hidden = true; }, 6000);
+  showDialogue.t = setTimeout(() => { $('#dialogue').hidden = true; }, npcId ? 9000 : 6000);
+}
+
+// ── v17 낚시 ─────────────────────────────────────────────
+// 버튼 하나(A / Space / 화면 꾹)로 끝까지: 던지기 → 입질 "!" 에 누르기 → 누르고 있으면 막대가 올라가는 릴 게이지.
+// 어떤 물고기인지는 서버가 정하고, 다 끌어올린 뒤에야 알려 줍니다.
+const FISHING = { phase: null };
+const REEL_H = 200;
+
+function practiceLeft() {
+  const n = Number(localStorage.getItem('cozy-v17-fish-practice') || '0');
+  return Math.max(0, 3 - n);
+}
+
+async function startFishing(w) {
+  if (FISHING.phase) return;
+  const g = sceneGround();
+  const dx = Math.sign(w.near.gx - tileOfFeet().gx), dy = Math.sign(w.near.gy - tileOfFeet().gy);
+  const nx = w.near.gx + dx, ny = w.near.gy + dy;
+  const spot = g[ny] && g[ny][nx] === '~' ? { gx: nx, gy: ny } : w.near;
+  FISHING.phase = 'cast';
+  FISHING.spot = spot;
+  FISHING.castAt = performance.now();
+  startSwing('rod');
+  sfx('swing');
+  const res = await action('fishCast', {});
+  if (!res?.cast) { FISHING.phase = null; return; }
+  FISHING.cast = res.cast;
+  FISHING.phase = 'wait';
+  FISHING.biteAt = performance.now() + 1500 + Math.random() * 2600;
+  setTimeout(() => sfx('splash'), 120);
+}
+
+function fishingPress() {
+  const f = FISHING;
+  if (f.phase === 'wait') {
+    // 입질 전에 당기면 찌만 올라옵니다(벌칙 없음)
+    endFishing(false, '아직 입질이 없었어요. 다시 던져 봐요');
+  } else if (f.phase === 'bite') {
+    beginReel();
+  } else if (f.phase === 'reel') {
+    G.fishHold = true;
+  }
+}
+
+function beginReel() {
+  const c = FISHING.cast;
+  const practice = practiceLeft() > 0;
+  FISHING.phase = 'reel';
+  FISHING.practice = practice;
+  FISHING.barH = Math.round(c.bar * (practice ? 1.3 : 1));
+  FISHING.barY = 0;           // 막대 아랫변 (0 = 바닥)
+  FISHING.barV = 0;
+  FISHING.fishY = REEL_H * 0.35;
+  FISHING.fishTarget = REEL_H * 0.5;
+  FISHING.nextPick = performance.now() + c.every;
+  FISHING.progress = 0.22;
+  FISHING.reelStart = performance.now();
+  G.fishHold = true;
+  sfx('pick');
+}
+
+function updateFishing(dt) {
+  const f = FISHING;
+  if (!f.phase) return;
+  const t = performance.now();
+  if (f.phase === 'wait' && t >= f.biteAt) {
+    f.phase = 'bite';
+    f.biteUntil = t + 900;
+    sfx('coin');
+  } else if (f.phase === 'bite' && t > f.biteUntil) {
+    endFishing(false, '물고기가 달아났어요. 찌가 흔들리면 바로 눌러요!');
+  } else if (f.phase === 'reel') {
+    const c = f.cast;
+    // 막대: 누르면 위로 가속, 떼면 아래로
+    const acc = G.fishHold ? 520 : -430;
+    f.barV += acc * dt;
+    f.barV *= Math.max(0, 1 - 2.4 * dt);
+    f.barY += f.barV * dt;
+    if (f.barY < 0) { f.barY = 0; f.barV = Math.max(0, f.barV) * -0.2; }
+    if (f.barY > REEL_H - f.barH) { f.barY = REEL_H - f.barH; f.barV = Math.min(0, f.barV) * -0.2; }
+    // 물고기: 정해진 간격마다 새 목표로 헤엄
+    if (t >= f.nextPick) {
+      f.fishTarget = 10 + Math.random() * (REEL_H - 20);
+      f.nextPick = t + c.every * (0.7 + Math.random() * 0.6);
+    }
+    f.fishY += (f.fishTarget - f.fishY) * Math.min(1, dt * (900 / c.every) * 2.2);
+    const inside = f.fishY >= f.barY && f.fishY <= f.barY + f.barH;
+    f.inside = inside;
+    // 시작 1.2초는 줄어들지 않아요 — 막대를 물고기 쪽으로 옮길 시간
+    const grace = t - f.reelStart < 1200;
+    const loss = grace ? 0 : c.loss * (f.practice ? 0.5 : 1);
+    f.progress += (inside ? c.gain : -loss) * dt;
+    if (f.progress >= 1) endFishing(true);
+    else if (f.progress <= 0 || t - f.reelStart > 25000) endFishing(false, '아깝다! 놓쳤어요. 다시 던져 봐요');
+  }
+}
+
+async function endFishing(success, msg) {
+  const f = FISHING;
+  const wasReel = f.phase === 'reel';
+  f.phase = null;
+  G.fishHold = false;
+  if (wasReel && f.practice) {
+    localStorage.setItem('cozy-v17-fish-practice', String(Number(localStorage.getItem('cozy-v17-fish-practice') || '0') + 1));
+  }
+  if (!success) {
+    if (msg) toast(msg);
+    sfx('error');
+    action('fishReel', { success: false });
+    return;
+  }
+  const res = await action('fishReel', { success: true });
+  if (res?.fish?.caught) {
+    const fi = res.fish;
+    sfx('harvest');
+    impactFx([f.spot], 'water');
+    showLevelUp(`${fi.name}${fi.isNew ? ' · NEW!' : ''}`, `${(CFG.fishTiers[fi.tier] || {}).label || ''} · ${fi.price} G — ${fi.desc}`, 'fish');
+    if (fi.treasure) setTimeout(() => { toast(`물속 보물상자에서 ${fi.treasure}동화를 찾았어요!`); sfx('coin'); }, 1200);
+  }
+}
+
+function drawBobber(t) {
+  const f = FISHING;
+  if (!f.phase || !f.spot || G.scene !== 'village') return;
+  const bx = f.spot.gx * T + 8, by = f.spot.gy * T + 9;
+  const bob = f.phase === 'bite' ? Math.round(Math.sin(t / 50) * 2) + 1 : f.phase === 'reel' ? 2 : Math.round(Math.sin(t / 380));
+  // 낚싯줄
+  const p = G.player;
+  const hx = p.x + (p.dir === 'left' ? -12 : p.dir === 'right' ? 12 : 4), hy = p.y - 40;
+  ctx.fillStyle = 'rgba(245,238,220,0.7)';
+  const steps = 18;
+  for (let i = 0; i <= steps; i++) {
+    const k = i / steps;
+    const sag = Math.sin(Math.PI * k) * 8;
+    ctx.fillRect(Math.round(hx + (bx - hx) * k), Math.round(hy + (by - hy) * k + sag), 1, 1);
+  }
+  // 물결 고리
+  ctx.fillStyle = 'rgba(220,240,250,0.55)';
+  const r = 3 + ((t / 160) % 4);
+  ctx.fillRect(Math.round(bx - r), by + 3, Math.round(r * 2), 1);
+  // 찌 (빨강/흰색)
+  ctx.fillStyle = '#d9534a';
+  ctx.fillRect(bx - 1, by - 2 + bob, 3, 2);
+  ctx.fillStyle = '#f4efe4';
+  ctx.fillRect(bx - 1, by + bob, 3, 2);
+  if (f.phase === 'bite') {
+    const p2 = G.player;
+    ctx.fillStyle = '#ffe478';
+    ctx.fillRect(Math.round(p2.x) - 1, Math.round(p2.y) - 92, 3, 8);
+    ctx.fillRect(Math.round(p2.x) - 1, Math.round(p2.y) - 82, 3, 3);
+  }
+}
+
+/** 화면 오른쪽 릴 게이지 (화면 좌표) */
+function drawFishingUI() {
+  const f = FISHING;
+  if (f.phase !== 'reel' && f.phase !== 'bite' && f.phase !== 'wait') return;
+  const k = DPR;
+  ctx.save();
+  ctx.setTransform(k, 0, 0, k, 0, 0);
+  if (f.phase === 'reel') {
+    // 상단 바(~56px)와 아래 핫바(~96px) 사이에 맞춰 그립니다 — 아이폰 가로에서도 가리지 않게
+    const top = 58, bottom = VH - (IS_MOBILE ? 104 : 96);
+    const labelH = f.practice ? 34 : 20;
+    const H = Math.max(110, Math.min(REEL_H, bottom - top - labelH - 20));
+    const sc = H / REEL_H;
+    const W = 40;
+    const x = Math.round(VW - W - (IS_MOBILE ? 160 : 90));
+    const y = Math.round(top + labelH + 10 + (bottom - top - labelH - 20 - H) / 2);
+    ctx.fillStyle = 'rgba(40,28,18,0.84)';
+    ctx.fillRect(x - 10, y - labelH - 8, W + 34, H + labelH + 16);
+    ctx.font = '700 11px system-ui, sans-serif';
+    ctx.fillStyle = '#fff6dc';
+    ctx.textAlign = 'center';
+    ctx.fillText(IS_MOBILE ? 'A 꾹 = 위로' : 'Space 꾹 = 위로', x + W / 2 + 7, y - labelH + 6);
+    if (f.practice) {
+      ctx.fillStyle = '#ffe478';
+      ctx.fillText(`연습 · 남은 ${practiceLeft()}번`, x + W / 2 + 7, y - labelH + 20);
+    }
+    ctx.fillStyle = '#7fb6cf';
+    ctx.fillRect(x, y, W, H);
+    ctx.fillStyle = '#5f9ab5';
+    for (let i = 0; i < H; i += 12) ctx.fillRect(x, y + i, W, 2);
+    // 내 막대
+    const bh = f.barH * sc, by = y + H - f.barY * sc - bh;
+    ctx.fillStyle = f.inside ? 'rgba(150,220,110,0.95)' : 'rgba(150,220,110,0.6)';
+    ctx.fillRect(x + 3, by, W - 6, bh);
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    ctx.fillRect(x + 3, by, W - 6, 2);
+    // 물고기 마커 (어떤 물고기인지는 잡은 뒤에 공개)
+    const fy = y + H - f.fishY * sc;
+    const icon = ICONS.fish1;
+    if (icon) ctx.drawImage(icon, x + W / 2 - 11, fy - 11, 22, 22);
+    // 진행도
+    ctx.fillStyle = '#3b2a1c';
+    ctx.fillRect(x + W + 6, y, 10, H);
+    const ph = Math.round(H * Math.max(0, Math.min(1, f.progress)));
+    ctx.fillStyle = f.progress > 0.66 ? '#8fd16a' : f.progress > 0.33 ? '#e8c24a' : '#d9534a';
+    ctx.fillRect(x + W + 7, y + H - ph, 8, ph);
+  } else {
+    ctx.font = '600 14px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    const msg = f.phase === 'bite' ? '지금이에요! 눌러요!' : '찌를 지켜봐요…';
+    const w = ctx.measureText(msg).width + 28;
+    ctx.fillStyle = f.phase === 'bite' ? 'rgba(120,70,20,0.9)' : 'rgba(40,28,18,0.7)';
+    ctx.fillRect(VW / 2 - w / 2, 64, w, 30);
+    ctx.fillStyle = f.phase === 'bite' ? '#ffe478' : '#fff6dc';
+    ctx.fillText(msg, VW / 2, 84);
+  }
+  ctx.restore();
 }
 
 // ── 집 ──────────────────────────────────────────────────
@@ -1661,7 +2162,7 @@ function enterHouse(slot) {
 function leaveHouse(slot) {
   sfx('door');
   const h = CFG.houses[slot] || CFG.houses[0];
-  G.scene = 'world';
+  G.scene = 'farm';
   G.player.x = h.doorX * T + 8;
   G.player.y = (h.y + h.h) * T + 16;
   G.player.dir = 'down';
@@ -1671,7 +2172,7 @@ function leaveHouse(slot) {
 }
 
 async function trySleep() {
-  if (G.scene === 'world') { toast('침대에서 잘 수 있어요'); return; }
+  if (isMap()) { toast('침대에서 잘 수 있어요'); return; }
   const slot = Number(G.scene.split(':')[1]) || 0;
   if (slot !== S?.me.slot) { toast('내 침대에서 자야 해요'); return; }
   G.sleeping = true;
@@ -1780,7 +2281,7 @@ function showMorning(day, from) {
     </div>
     ${rows ? `<div class="m-list">${rows}</div>` : '<div class="m-empty">어제는 상자에 넣어 둔 게 없어요</div>'}
     <div class="m-line">${morningSummary(rep)}</div>
-    <div class="m-foot"><span>기력이 가득 찾어요</span><span class="m-chip">🌱 농사 Lv.${farmLv}</span></div>`;
+    <div class="m-foot"><span>기력이 가득 찼어요</span><span class="m-chip">🌱 농사 Lv.${farmLv}</span></div>`;
   $('#morning').hidden = false;
   paintModalIcons();
   countUp($('#m-count'), total);
@@ -1883,10 +2384,15 @@ function toolShopHTML() {
       <button data-upgrade="${tool}" ${can ? '' : 'disabled'}>강화</button></div>`;
   }).join('');
 
+  const jars = S.life?.jars || { unlocked: false, count: 0, max: 4, nextPrice: 800 };
+  const jarRow = `<div class="row tool-row">${icon('pickle-turnip')}<div class="nm">절임통 <b>${jars.count}/${jars.max}</b>
+      <small>${jars.unlocked ? '작물 하나 → 다음 날 아침 ×3 값 절임 · 농장 출하 상자 옆에 놓여요' : '회관 3단계(공동 주방)를 고치면 살 수 있어요'}</small></div>
+      ${jars.nextPrice == null ? '<div class="price">MAX</div>' : `<div class="price">${jars.nextPrice.toLocaleString()} G</div>
+      <button data-buy-jar ${jars.unlocked && S.me.coins >= jars.nextPrice ? '' : 'disabled'}>사기</button>`}</div>`;
   const f = S.me.farming || { level: 0, xp: 0, pct: 0, need: 0, next: null };
   const rewards = (CFG.farming.rewards || []).map((r) =>
     `<li class="${r.level <= f.level ? 'got' : ''}">Lv.${r.level} — ${r.text}</li>`).join('');
-  return `<div class="tool-list">${rows}</div>
+  return `<div class="tool-list">${rows}${jarRow}</div>
     <h3>🌱 농사 스킬</h3>
     <div class="skill-box">
       <div class="skill-head"><b>Lv.${f.level}</b><span>${f.next == null ? '최고 레벨' : `다음까지 ${f.need} XP`}</span></div>
@@ -1926,13 +2432,20 @@ function openBag() {
     const g = (CFG.toolGrades || [])[lv] || { name: '기본', color: '#9a8f80' };
     return `<span class="grade-pill" style="--gc:${g.color}">${CFG.toolNames[tool]} <b>${g.name}</b> · 기력 ${toolCostNow(tool)}</span>`;
   }).join('');
-  openModal(`<h2>가방</h2><p>동화 <b>${S.me.coins} G</b> · 기력 <b>${S.me.stamina}</b>/100</p>
+  const tabs = `<div class="shop-tabs">
+      <button data-bag-tab="items" class="${bagTab === 'items' ? 'on' : ''}">🎒 가방</button>
+      <button data-bag-tab="dex" class="${bagTab === 'dex' ? 'on' : ''}">📖 도감</button>
+      <button data-bag-tab="town" class="${bagTab === 'town' ? 'on' : ''}">🏡 마을</button>
+    </div>`;
+  const inner = bagTab === 'dex' ? collectionHTML() : bagTab === 'town' ? villageTabHTML() : `
     <div class="skill-box compact">
       <div class="skill-head"><b>🌱 농사 Lv.${f.level}</b><span>${f.next == null ? '최고 레벨' : `다음까지 ${f.need} XP`}</span></div>
       <div class="skill-bar"><i style="width:${f.pct}%"></i></div>
       <div class="grade-row">${grades}</div>
     </div>
-    ${rows || '<div class="empty">가방이 비었어요.</div>'}
+    ${rows || '<div class="empty">가방이 비었어요.</div>'}`;
+  openModal(`<h2>가방</h2><p>동화 <b>${S.me.coins} G</b> · 기력 <b>${S.me.stamina}</b>/${S.me.maxStamina || 100}</p>
+    ${tabs}${inner}
     <button class="close" data-close>닫기</button>`);
   paintModalIcons();
 }
@@ -1953,6 +2466,10 @@ function openHelp() {
     <p><b>모바일</b> · 왼쪽 조이스틱 이동 · A 버튼 도구/대화 · 아래 핫바로 도구 전환</p>
     <p><b>농사</b> · 괭이로 밭을 갈고 → 씨앗을 심고 → 매일 물을 주면 자라요 → 손으로 수확 → 출하 상자에 넣으면 다음 날 아침 정산!</p>
     <p><b>기력</b> · 도구를 쓸 때마다 줄어요. 빵이나 커피를 먹거나 침대에서 자면 회복돼요.</p>
+    <p><b>마을</b> · 농장 아래쪽 큰길을 따라 오른쪽(동쪽) 끝까지 가면 마을이에요. 상점·회관·의뢰 게시판·강이 있어요.</p>
+    <p><b>낚시</b> · 8번 낚싯대를 들고 강을 바라보며 A. 찌가 흔들리고 "!"가 뜨면 바로 누르고, 누르고 있으면 초록 막대가 올라가요. 물고기를 막대 안에 두면 끌려 와요.</p>
+    <p><b>마을 회관</b> · 재료와 동화를 모아 5단계를 고치면 마을 축제가 열려요. 단계마다 기력·의뢰·절임통·전설의 물고기가 열려요.</p>
+    <p><b>주민</b> · 하루 한 번 이야기하고 선물하면 친해져요. 하트 3·4·5개에 선물을 받아요.</p>
     <button class="close" data-close>알겠어요</button>`);
 }
 
@@ -1964,6 +2481,151 @@ function openInvite() {
     <button class="close" data-close>닫기</button>`);
 }
 
+// ── v17 의뢰 게시판 · 회관 · 절임통 · 선물 · 도감 ──────────
+function npcName(id) { return (CFG.villagers[id] || {}).name || id; }
+function josa(word, a, b) {
+  const ch = String(word).charCodeAt(String(word).length - 1);
+  if (ch < 0xac00 || ch > 0xd7a3) return word + a;
+  return word + ((ch - 0xac00) % 28 ? a : b);
+}
+function invOf(id) { return id === 'coins' ? (S?.me?.coins || 0) : (S?.inventory?.[id] || 0); }
+
+function openBoard() {
+  sfx('ui');
+  const reqs = S.life?.requests || [];
+  const rows = reqs.map((r) => {
+    const life = CFG.villagerLife[r.npc];
+    const line = (life?.requestLines[r.line] || '{item} {qty}개가 필요해요.')
+      .replace('{item}', itemName(r.item)).replace('{qty}', r.qty);
+    const have = invOf(r.item);
+    const who = r.doneBy ? ((S.players || []).find((p) => p.id === r.doneBy)?.name || '친구') : '';
+    const right = r.done
+      ? `<div class="price done">완료 · ${escapeHtml(who)}</div>`
+      : `<div class="price">${r.reward} G</div><button data-deliver="${r.slot}" ${have >= r.qty ? '' : 'disabled'}>납품</button>`;
+    return `<div class="row req-row ${r.done ? 'done' : ''}">${icon(r.item)}
+      <div class="nm"><b>${npcName(r.npc)}</b> ${escapeHtml(line)}<small>가방 ${have}/${r.qty}개 · 호감 +${CFG.friendship.request}</small></div>${right}</div>`;
+  }).join('');
+  openModal(`<h2>의뢰 게시판</h2>
+    <p>오늘의 부탁이에요. 납품하면 바로 동화를 받고 주민과 더 친해져요. 의뢰는 매일 아침 새로 붙어요.</p>
+    ${rows || '<div class="empty">오늘은 의뢰가 없어요.</div>'}
+    <button class="close" data-close>닫기</button>`);
+  paintModalIcons();
+}
+
+function openHall() {
+  sfx('door');
+  const h = S.life?.hall || { stage: 0, need: [], ledger: [] };
+  const pips = CFG.hallStages.map((st) => `<span class="pip ${st.stage <= h.stage ? 'on' : ''}" title="${st.name}">${st.stage}</span>`).join('');
+  const doneList = CFG.hallStages.filter((st) => st.stage <= h.stage)
+    .map((st) => `<li>✔ ${st.name} — <b>${st.effect}</b></li>`).join('');
+  let body;
+  if (h.done) {
+    body = `<div class="hall-done"><b>마을 회관이 완전히 되살아났어요!</b><p>${CFG.ending.title}</p>
+      <button data-replay-ending>축제 다시 보기</button></div>`;
+  } else {
+    const def = CFG.hallStages[h.stage];
+    const rows = h.need.map((n) => {
+      const mine = invOf(n.item);
+      const left = n.qty - n.have;
+      const nm = n.item === 'coins' ? '동화' : itemName(n.item);
+      const ic = n.item === 'coins' ? '<span class="coin-ic"></span>' : icon(n.item);
+      const pct = Math.round((n.have / n.qty) * 100);
+      const btn = left <= 0 ? '<div class="price done">다 모였어요</div>'
+        : `<button data-donate="${n.item}" ${mine > 0 ? '' : 'disabled'}>${n.item === 'coins' ? Math.min(left, mine).toLocaleString() + ' G 내기' : '기부'}</button>`;
+      return `<div class="row hall-row">${ic}<div class="nm">${nm} <b>${n.have.toLocaleString()}/${n.qty.toLocaleString()}</b>
+        <i class="hall-bar"><b style="width:${pct}%"></b></i><small>내 가방 ${mine.toLocaleString()}</small></div>${btn}</div>`;
+    }).join('');
+    body = `<div class="hall-stage"><em>${def.stage}단계</em><b>${def.name}</b><p>${def.desc}</p><span class="effect">완성하면: ${def.effect}</span></div>${rows}`;
+  }
+  const names = Object.fromEntries((S.players || []).map((p) => [p.id, p.name]));
+  const per = {};
+  for (const l of h.ledger || []) {
+    const k = names[l.player] || '친구';
+    per[k] = (per[k] || 0) + (l.item === 'coins' ? 0 : l.qty);
+  }
+  const ledger = Object.entries(per).map(([n, q]) => `${escapeHtml(n)} 재료 ${q}개`).join(' · ');
+  openModal(`<h2>마을 회관</h2>
+    <div class="hall-pips">${pips}</div>
+    ${body}
+    ${doneList ? `<ul class="hall-list">${doneList}</ul>` : ''}
+    <p class="ledger">${ledger ? '함께 낸 것 — ' + ledger : '둘이 함께 채우면 두 배 빨라요. 혼자서도 끝까지 갈 수 있어요.'}</p>
+    <button class="close" data-close>닫기</button>`);
+  paintModalIcons();
+}
+
+function openJar(slot) {
+  sfx('ui');
+  const j = (S.life?.jars?.slots || [])[slot];
+  if (!j) return;
+  let body;
+  if (j.item && j.ready && j.mine) {
+    body = `<div class="row">${icon('pickle-' + j.item)}<div class="nm">${itemName('pickle-' + j.item)} 완성!<small>${CFG.items['pickle-' + j.item].price} G</small></div>
+      <button data-jar-take="${slot}">꺼내기</button></div>`;
+  } else if (j.item) {
+    body = `<div class="row">${icon(j.item)}<div class="nm">${itemName(j.item)} 절이는 중…<small>${j.mine ? '하룻밤 자고 나면 익어요' : '친구가 담근 절임이에요'}</small></div></div>`;
+  } else {
+    const crops = Object.keys(CFG.crops).filter((c) => invOf(c) > 0);
+    body = crops.map((c) => `<div class="row">${icon(c)}<div class="nm">${itemName(c)} ×${invOf(c)}<small>→ ${itemName('pickle-' + c)} ${CFG.items['pickle-' + c].price} G</small></div>
+      <button data-jar-put="${slot}" data-item="${c}">넣기</button></div>`).join('')
+      || '<div class="empty">넣을 작물이 없어요. 밭에서 거둔 작물을 넣으면 다음 날 아침 ×3 값 절임이 돼요.</div>';
+  }
+  openModal(`<h2>절임통 ${slot + 1}호</h2>${body}<button class="close" data-close>닫기</button>`);
+  paintModalIcons();
+}
+
+function openGiftPicker(npc) {
+  const items = Object.entries(S.inventory || {}).filter(([id, q]) => q > 0 && CFG.items[id] && !CFG.items[id].seed);
+  const life = CFG.villagerLife[npc];
+  const fr = S.life?.friends?.[npc] || { hearts: 0 };
+  const rows = items.map(([id, q]) => {
+    // 하트 2개부터는 취향 힌트가 보여요
+    const hint = fr.hearts >= 2 && life ? (life.loved.includes(id) ? '<em class="taste love">아주 좋아해요</em>' : life.liked.includes(id) ? '<em class="taste like">좋아해요</em>' : '') : '';
+    return `<div class="row">${icon(id)}<div class="nm">${itemName(id)} ×${q}${hint}</div><button data-gift="${npc}" data-item="${id}">주기</button></div>`;
+  }).join('');
+  openModal(`<h2>${npcName(npc)}에게 선물</h2><p>하루에 한 번 줄 수 있어요. ${fr.hearts >= 2 ? '' : '하트 2개가 되면 좋아하는 게 보여요.'}</p>
+    ${rows || '<div class="empty">줄 수 있는 게 없어요.</div>'}<button class="close" data-close>취소</button>`);
+  paintModalIcons();
+}
+
+let bagTab = 'items';
+function collectionHTML() {
+  const groups = [
+    ['작물', Object.keys(CFG.crops)],
+    ['물고기', Object.keys(CFG.fish)],
+    ['절임', Object.keys(CFG.pickles)],
+  ];
+  const col = S.life?.collection || {};
+  let got = 0, all = 0;
+  const html = groups.map(([title, ids]) => {
+    const cells = ids.map((id) => {
+      all++;
+      const c = col[id];
+      if (c) got++;
+      const desc = CFG.fish[id]?.desc || '';
+      return `<div class="dex ${c ? 'got' : ''}" title="${c ? itemName(id) : '???'}">${icon(id, c ? '' : 'unknown')}
+        <b>${c ? itemName(id) : '???'}</b><small>${c ? `${c.count}개 · ${c.first}일차${desc ? ' · ' + desc : ''}` : '아직 못 만났어요'}</small></div>`;
+    }).join('');
+    return `<h3>${title}</h3><div class="dex-grid">${cells}</div>`;
+  }).join('');
+  return `<p class="dex-count">도감 <b>${got}/${all}</b></p>${html}`;
+}
+
+function villageTabHTML() {
+  const fr = S.life?.friends || {};
+  const rows = Object.keys(CFG.villagerLife).map((id) => {
+    const f = fr[id] || { hearts: 0, points: 0 };
+    const v = CFG.villagers[id];
+    return `<div class="row"><div class="nm"><b>${v.name}</b> <span class="hearts">${heartsText(f.hearts)}</span>
+      <small>${v.role} · ${f.talked ? '오늘 이야기함' : '오늘 아직 못 만남'} · ${f.gifted ? '선물 완료' : '선물 가능'}</small></div></div>`;
+  }).join('');
+  const h = S.life?.hall || { stage: 0 };
+  const fishing = S.life?.fishing || { caught: 0, cap: 4 };
+  return `<h3>주민</h3>${rows}
+    <h3>마을</h3>
+    <div class="row"><div class="nm">마을 회관 <b>${h.stage}/5단계</b><small>${h.done ? '완성! 축제가 열렸어요' : `다음: ${h.next?.name} — ${h.next?.effect}`}</small></div></div>
+    <div class="row"><div class="nm">오늘 낚시 <b>${fishing.caught}/${fishing.cap}마리</b><small>${fishing.legend ? '전설의 물고기가 나타나요' : '회관 4단계나 모모 하트 4개면 전설의 물고기가 나와요'}</small></div></div>`;
+}
+
 // ── HUD ─────────────────────────────────────────────────
 const TOOL_META = {
   hoe: { name: '괭이', icon: 'hoe' },
@@ -1973,6 +2635,7 @@ const TOOL_META = {
   scythe: { name: '낫', icon: 'scythe' },
   seeds: { name: '씨앗', icon: 'seeds' },
   hand: { name: '손', icon: 'hand' },
+  rod: { name: '낚싯대', icon: 'rod' },
 };
 
 function buildHotbar() {
@@ -1985,7 +2648,7 @@ function buildHotbar() {
   for (const c of bar.querySelectorAll('canvas')) {
     const g = c.getContext('2d');
     g.imageSmoothingEnabled = false;
-    g.drawImage(ICONS[c.dataset.icon], 0, 0, 32, 32);
+    if (ICONS[c.dataset.icon]) g.drawImage(ICONS[c.dataset.icon], 0, 0, 32, 32);
   }
 }
 
@@ -2020,8 +2683,10 @@ function renderHUD() {
   }
   $('#coins').textContent = S.me.coins;
   const st = S.me.stamina;
-  $('#stamina-fill').style.width = `${st}%`;
+  const maxSt = S.me.maxStamina || 100;
+  $('#stamina-fill').style.width = `${Math.round((st / maxSt) * 100)}%`;
   $('.stamina').classList.toggle('low', st < 30);
+  $('.stamina').title = `기력 ${st}/${maxSt}`;
   $('#clock-day').textContent = `${CLK.day}일차`;
   const minute = clockMinute() % 1440;
   const hh = Math.floor(minute / 60), mm = Math.floor(minute % 60);
@@ -2060,22 +2725,24 @@ function showLevelUp(title, sub, variant = 'skill') {
   const el = document.getElementById('levelup');
   if (!el) return;
   el.className = `levelup ${variant}`;
-  el.innerHTML = `<span class="lv-icon">${variant === 'tool' ? '🔨' : '🌱'}</span>` +
+  const ic = { tool: '🔨', fish: '🐟', heart: '💗', hall: '🏛️' }[variant] || '🌱';
+  el.innerHTML = `<span class="lv-icon">${ic}</span>` +
     `<b>${title}</b><em>${sub || ''}</em>`;
   el.hidden = false;
   void el.offsetWidth;
   el.classList.add('pop');
-  sfx(variant === 'tool' ? 'upgrade' : 'levelup');
+  if (variant !== 'fish') sfx(variant === 'tool' ? 'upgrade' : 'levelup');
   clearTimeout(levelUpTimer);
-  levelUpTimer = setTimeout(() => { el.hidden = true; }, 2500);
+  levelUpTimer = setTimeout(() => { el.hidden = true; }, variant === 'fish' || variant === 'hall' ? 3600 : 2500);
 }
 
 function zoneName() {
-  if (G.scene !== 'world') return S?.me.slot === Number(G.scene.split(':')[1]) ? '우리 집' : '친구 집';
+  if (!isMap()) return S?.me.slot === Number(G.scene.split(':')[1]) ? '우리 집' : '친구 집';
   const f = tileOfFeet();
-  if (inFarmTile(f.gx, f.gy)) return '공용 농장';
-  if (f.gx >= 34) return f.gx >= 52 ? '강가' : '마을 광장';
-  return '';
+  if (G.scene === 'farm') return inFarmTile(f.gx, f.gy) ? '공용 농장' : '우리 농장';
+  if (f.gx >= 22) return '강가';
+  if (f.gy >= 16 && f.gy <= 27 && f.gx >= 7 && f.gx <= 21) return '마을 광장';
+  return '마을';
 }
 
 let labelLayer = null;
@@ -2091,19 +2758,45 @@ function updateLabels() {
     want.push({ id: 'p' + peer.id, text: peer.name, x: peer.rx, y: peer.ry });
   }
   // 집 이름표
-  if (G.scene === 'world') {
+  if (G.scene === 'farm') {
     for (const pl of S?.players || []) {
       const h = CFG.houses.find((x) => x.slot === pl.slot);
       if (!h) continue;
       want.push({ id: 'h' + pl.slot, text: `${pl.name}의 집`, x: h.doorX * T + 8, y: (h.y + h.h) * T - 18, house: true });
     }
+    if (binNear()) want.push({ id: 'bin', text: '출하 상자', x: CFG.bin.x * T + 8, y: CFG.bin.y * T - 2 });
+    const j = jarAhead();
+    if (j >= 0) {
+      const js = S.life.jars.slots[j];
+      const at = CFG.jarSlots[j];
+      const txt = !js.item ? '절임통 (비었어요)' : js.ready && js.mine ? '절임 완성!' : '절이는 중…';
+      want.push({ id: 'jar', text: txt, x: at.x * T + 8, y: at.y * T + 12 });
+    }
   }
-  if (G.scene === 'world' && binNear()) {
-    want.push({ id: 'bin', text: '출하 상자', x: CFG.bin.x * T + 8, y: CFG.bin.y * T - 2 });
+  if (isMap()) {
+    for (const o of mapOf().objects) {
+      if (o.type === 'sign' && o.label && nearPoint(o.x * T + 8, o.y * T + 12, 56)) {
+        want.push({ id: 's' + o.x + ',' + o.y, text: o.label, x: o.x * T + 8, y: o.y * T + 30 });
+      }
+    }
+  }
+  if (G.scene === 'village') {
+    const hl = CFG.hall;
+    if (nearPoint(hl.doorX * T + 8, (hl.y + hl.h) * T + 6, 70)) {
+      const st = S?.life?.hall?.stage || 0;
+      want.push({ id: 'hall', text: st >= 5 ? '마을 회관 ✨' : `마을 회관 ${st}/5`, x: hl.doorX * T + 8, y: (hl.y + hl.h) * T - 12, house: true });
+    }
+    if (nearPoint(CFG.shop.doorX * T + 8, (CFG.shop.y + CFG.shop.h) * T + 6, 70)) {
+      want.push({ id: 'shop', text: '달이의 잡화점', x: CFG.shop.doorX * T + 8, y: (CFG.shop.y + CFG.shop.h) * T - 12, house: true });
+    }
+    if (boardNear() || nearPoint((CFG.board.x + 1) * T, (CFG.board.y + 1) * T, 60)) {
+      const left = (S?.life?.requests || []).filter((r) => !r.done).length;
+      want.push({ id: 'board', text: left ? `의뢰 게시판 · ${left}개` : '의뢰 게시판 · 다 했어요', x: (CFG.board.x + 1) * T, y: CFG.board.y * T + 40 });
+    }
   }
   const tNow = performance.now();
   for (const n of G.npcs) {
-    if (G.scene !== 'world') continue;
+    if (G.scene !== 'village') continue;
     if (n.bubble && tNow < n.bubbleAt) {
       want.push({ id: 'd' + n.id, text: n.bubble, x: n.x, y: n.y, bubble: true, dur: (n.bubbleAt - tNow) });
     } else if (Math.hypot(n.x - G.player.x, n.y - G.player.y) < 74) {
@@ -2133,6 +2826,10 @@ function updateLabels() {
 function tickHud() {
   if (!S) return;
   $('#coins').textContent = S.me.coins;
+  const zone = zoneName();
+  const chip = $('#zone-chip');
+  if (chip.textContent !== zone) chip.textContent = zone;
+  chip.hidden = !zone;
   const minute = clockMinute() % 1440;
   const hh = Math.floor(minute / 60), mm = Math.floor(minute % 60);
   const ampm = hh < 12 ? '오전' : '오후';
@@ -2200,12 +2897,12 @@ function setupInput() {
     if (KEY[e.key]) { keys.add(KEY[e.key]); e.preventDefault(); return; }
     if (e.key === ' ' || e.code === 'Space') {
       e.preventDefault();
-      if (!$('#intro').hidden) return;
+      if (!$('#intro').hidden || e.repeat) return;
       useTool();
       return;
     }
     if (e.key === 'e' || e.key === 'E') { interact(); return; }
-    if (/^[1-7]$/.test(e.key)) {
+    if (/^[1-8]$/.test(e.key)) {
       const tool = Object.keys(TOOL_META)[Number(e.key) - 1];
       if (tool) setTool(tool);
       return;
@@ -2285,6 +2982,73 @@ function setupInput() {
       openBag();
       return;
     }
+    const bagT = e.target.closest('[data-bag-tab]');
+    if (bagT) { bagTab = bagT.dataset.bagTab; openBag(); return; }
+    const deliver = e.target.closest('[data-deliver]');
+    if (deliver) {
+      deliver.disabled = true;
+      const res = await action('request', { slot: Number(deliver.dataset.deliver) });
+      if (res?.delivered) {
+        sfx('coin');
+        toast(`${npcName(res.delivered.npc)}의 부탁을 들어줬어요! +${res.delivered.reward} G`);
+        onHeart(res.heart);
+      }
+      openBoard();
+      return;
+    }
+    const don = e.target.closest('[data-donate]');
+    if (don) {
+      don.disabled = true;
+      const res = await action('donate', { item: don.dataset.donate });
+      if (res?.donated) {
+        sfx('coin');
+        if (res.finished) {
+          closeModal();
+          onHallFinished(res.finished);
+          return;
+        }
+        const what = res.donated.item === 'coins' ? res.donated.qty.toLocaleString() + '동화' : itemName(res.donated.item) + ' ' + res.donated.qty + '개';
+        toast(`${josa(what, '을', '를')} 회관에 냈어요`);
+      }
+      openHall();
+      return;
+    }
+    if (e.target.closest('[data-replay-ending]')) { closeModal(); showEnding(true); return; }
+    const buyJar = e.target.closest('[data-buy-jar]');
+    if (buyJar) {
+      buyJar.disabled = true;
+      const res = await action('buyJar', {});
+      if (res?.jar) { sfx('upgrade'); toast(`절임통 ${res.jar.slot + 1}호를 들였어요. 농장 출하 상자 옆에 있어요`); }
+      openShop('tools');
+      return;
+    }
+    const jp = e.target.closest('[data-jar-put]');
+    if (jp) {
+      const res = await action('jarPut', { slot: Number(jp.dataset.jarPut), item: jp.dataset.item });
+      if (res?.jarPut) { sfx('splash'); toast(`${josa(itemName(res.jarPut.item), '을', '를')} 절이기 시작했어요. 내일 아침이면 익어요`); }
+      closeModal();
+      return;
+    }
+    const jt = e.target.closest('[data-jar-take]');
+    if (jt) {
+      const res = await action('jarTake', { slot: Number(jt.dataset.jarTake) });
+      if (res?.jarTake) { sfx('harvest'); toast(`${res.jarTake.name} 완성! 가방에 넣었어요`); }
+      closeModal();
+      return;
+    }
+    const gf = e.target.closest('[data-gift]');
+    if (gf) {
+      const npc = gf.dataset.gift;
+      const res = await action('gift', { npc, item: gf.dataset.item });
+      closeModal();
+      if (res?.gift) {
+        const v = CFG.villagers[npc];
+        showDialogue(v.name, v.role, res.gift.reply, npc);
+        sfx(res.gift.taste === 'loved' || res.gift.taste === 'liked' ? 'harvest' : 'ui');
+        onHeart(res.heart);
+      }
+      return;
+    }
     const seed = e.target.closest('[data-seed]');
     if (seed) {
       G.seed = seed.dataset.seed;
@@ -2303,6 +3067,16 @@ function setupInput() {
   $('#invite-btn').addEventListener('click', openInvite);
   $('#bag-btn').addEventListener('click', () => { if (S) openBag(); });
   $('#dlg-close').addEventListener('click', () => { $('#dialogue').hidden = true; });
+  $('#dlg-gift').addEventListener('click', () => {
+    const npc = $('#dialogue').dataset.npc;
+    if (!npc) return;
+    $('#dialogue').hidden = true;
+    openGiftPicker(npc);
+  });
+  // 낚시 릴 — 누르고 있는 동안 막대가 올라갑니다
+  window.addEventListener('keyup', (e) => { if (e.key === ' ' || e.code === 'Space') G.fishHold = false; });
+  window.addEventListener('pointerup', () => { G.fishHold = false; });
+  window.addEventListener('pointercancel', () => { G.fishHold = false; });
 
   // 채팅
   $('#chat-fab').addEventListener('click', toggleChat);
@@ -2331,6 +3105,7 @@ function setupInput() {
 let canvasTap = null;
 function onCanvasTap(e) {
   if (!S || modalOpen() || G.sleeping) return;
+  if (FISHING.phase) { fishingPress(); return; }
   const rect = canvas.getBoundingClientRect();
   const x = (e.clientX - rect.left), y = (e.clientY - rect.top);
   const w = screenToWorld(x, y);
@@ -2422,7 +3197,8 @@ function loop(t) {
   const dt = Math.min(0.05, (t - last) / 1000);
   last = t;
   if (S) {
-    if (!G.sleeping && !modalOpen() && !G.poseLock) movePlayer(dt);
+    updateFishing(dt);
+    if (!G.sleeping && !modalOpen() && !G.poseLock && !FISHING.phase && !G.warping) movePlayer(dt);
     else if (!G.poseLock) { G.player.moving = false; G.player.anim += dt; }
     updateNPCs(dt);
     updateDust(dt);
@@ -2538,7 +3314,7 @@ function startGame() {
   G.player.x = spawn.x; G.player.y = spawn.y;
   G.player.lookKey = S.me.character === 'girl' ? 'girl' : 'boy';
   G.player.placed = true;
-  G.scene = 'world';
+  G.scene = 'farm';
   G.cam.init = false;
   buildHotbar();
   renderHUD();
@@ -2628,6 +3404,12 @@ async function boot() {
       return res;
     },
     joinHouse(slot) { enterHouse(slot); },
+    goScene, openBoard, openHall, openJar, openGiftPicker, showEnding, waterAhead,
+    get fishing() { return { ...FISHING }; },
+    fishingPress, beginReel,
+    fishNearlyWon() { if (FISHING.phase === 'reel') FISHING.progress = 0.995; },
+    biteNow() { if (FISHING.phase === 'wait') FISHING.biteAt = 0; },
+    setFishHold(v) { G.fishHold = !!v; },
     sleep: trySleep,
     scene(s) { G.scene = s; G.cam.init = false; },
     renderNow: () => render(performance.now()),

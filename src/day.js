@@ -1,5 +1,6 @@
 // 포근한 마을 v6 — 하루 마감(출하 정산 · 작물 성장 · 기력 회복)
 import { CROPS, CLOCK } from './world.js';
+import { maxStamina } from './life.js';
 
 export async function ensureVillage(env, village) {
   let row = await env.DB.prepare('SELECT code, day FROM villages WHERE code = ?').bind(village).first();
@@ -56,7 +57,8 @@ export async function advanceDay(env, village, expectedDay, opts = {}) {
   await env.DB.prepare('UPDATE plots SET watered_day = 0 WHERE village = ?').bind(village).run();
 
   // 3) 기력 회복 (잠들지 못하고 날이 바뀐 경우엔 조금 덜)
-  const restore = opts.passOut ? Math.round(CLOCK.maxStamina * 0.6) : CLOCK.maxStamina;
+  const cap = await maxStamina(env, village);
+  const restore = opts.passOut ? Math.round(cap * 0.6) : cap;
   await env.DB.prepare('UPDATE players SET stamina = ? WHERE village = ?').bind(restore, village).run();
 
   // 4) 잠자기 표시 지우기

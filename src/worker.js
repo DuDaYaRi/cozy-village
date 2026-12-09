@@ -1,4 +1,4 @@
-// 포근한 마을 v9 — Cloudflare Worker (API + D1 + Durable Object)
+// 포근한 마을 v17 — Cloudflare Worker (API + D1 + Durable Object)
 // 픽셀 도트 2인 협동 농장 생활 게임. 공용 농장 하나를 둘이 함께 가꿉니다.
 import {
   CROPS, ITEMS, SHOP_STOCK, START_ITEMS, START_COINS, STAMINA_COST,
@@ -8,6 +8,7 @@ import {
   farmingProgress, farmingRewardText,
 } from './world.js';
 import { advanceDay, ensureVillage, harvestReport } from './day.js';
+import { lifeState, lifeAction, LIFE_ACTIONS, recordCollectionStmt, maxStamina } from './life.js';
 
 export { VillageHub } from './hub.js';
 
@@ -102,6 +103,13 @@ async function buildState(env, me) {
     };
   });
   const shipOut = ships.results.map((s) => ({ item: s.item, qty: s.qty, price: s.price }));
+  let life = null;
+  try {
+    life = await lifeState(env, me, day);
+  } catch (err) {
+    // 0006 마이그레이션 전이어도 농사는 돌아가야 합니다.
+    console.warn('[v17] life 상태 읽기 실패', err && err.message);
+  }
   return {
     ok: true,
     village: { code: v, day },
@@ -109,6 +117,7 @@ async function buildState(env, me) {
     me: {
       id: me.id, name: me.name, character: me.character, shirt: me.shirt,
       coins: me.coins, stamina: me.stamina, slot: me.slot, x: me.x, y: me.y,
+      maxStamina: life ? life.maxStamina : 100,
       tools: prog.tools,
       skills: prog.skills,
       farming: farmingProgress(prog.skills.farming.xp),
@@ -128,6 +137,7 @@ async function buildState(env, me) {
     shipmentTotal: shipOut.reduce((n, s) => n + s.qty * s.price, 0),
     sleepers: sleepers.results.map((s) => s.player),
     report,
+    life,
   };
 }
 
@@ -216,6 +226,24 @@ async function doAction(env, me, body) {
   const type = body.type;
   const p = body.payload || {};
   const v = me.village;
+
+  if (LIFE_ACTIONS.has(type)) {
+    const vill = await ensureVillage(env, v);
+    const res = await lifeAction(env, me, type, p, {
+      day: vill.day,
+      minute: async () => {
+        try {
+          const r = await hubFor(env, v).fetch('https://hub.internal/clock?v=' + encodeURIComponent(v));
+          const c = await r.json();
+          return Number(c.minute) || 360;
+        } catch { return 360; }
+      },
+    });
+    if (!res.ok) return fail(res.error, res.message, res.status || 400);
+    const fresh = await env.DB.prepare('SELECT * FROM players WHERE id = ?').bind(me.id).first();
+    const { status, ...rest } = res;
+    return json({ ...rest, state: await buildState(env, fresh) });
+  }
 
   if (type === 'till') {
     const t = readTile(p);
@@ -323,6 +351,10 @@ async function doAction(env, me, body) {
         'INSERT INTO inventory (player, item, qty) VALUES (?,?,?) ON CONFLICT(player,item) DO UPDATE SET qty = qty + excluded.qty'
       ).bind(me.id, plot.item, got),
     ]);
+    try {
+      const vd = (await ensureVillage(env, v)).day;
+      await recordCollectionStmt(env, me.id, plot.item, got, vd).run();
+    } catch { /* 0006 전 */ }
     const xp = await gainFarmingXp(env, me.id, FARMING.xp.harvest, prog.skills.farming);
     const fresh = await env.DB.prepare('SELECT * FROM players WHERE id = ?').bind(me.id).first();
     return json({
@@ -387,7 +419,7 @@ async function doAction(env, me, body) {
     if (!inv || inv.qty < 1) return fail('no_item', '가방에 그게 없어요.');
     await env.DB.batch([
       env.DB.prepare('UPDATE inventory SET qty = qty - 1 WHERE player = ? AND item = ?').bind(me.id, item),
-      env.DB.prepare('UPDATE players SET stamina = MIN(100, stamina + ?) WHERE id = ?').bind(meta.stamina, me.id),
+      env.DB.prepare('UPDATE players SET stamina = MIN(?, stamina + ?) WHERE id = ?').bind(await maxStamina(env, v), meta.stamina, me.id),
     ]);
     const fresh = await env.DB.prepare('SELECT * FROM players WHERE id = ?').bind(me.id).first();
     return json({ ok: true, ate: { item, stamina: meta.stamina }, state: await buildState(env, fresh) });
@@ -418,6 +450,12 @@ async function doAction(env, me, body) {
     if (coins) await env.DB.prepare('UPDATE players SET coins = coins + ? WHERE id = ?').bind(coins, me.id).run();
     if (p.item && ITEMS[p.item]) await addItem(env, me.id, p.item, Math.max(1, Math.min(20, Number(p.qty) || 1)));
     if (p.stamina) await env.DB.prepare('UPDATE players SET stamina = 100 WHERE id = ?').bind(me.id).run();
+  } else if (type === 'sethall') {
+    if (env.TEST_MODE !== '1') return fail('not_found', '없는 동작이에요.', 404);
+    const st = Math.max(0, Math.min(5, Math.floor(Number(p.stage) || 0)));
+    const vd = (await ensureVillage(env, v)).day;
+    await env.DB.prepare('INSERT OR IGNORE INTO village_meta (village, hall_stage, ending_day, jars, updated) VALUES (?,0,0,0,0)').bind(v).run();
+    await env.DB.prepare('UPDATE village_meta SET hall_stage = ?, ending_day = ? WHERE village = ?').bind(st, st >= 5 ? vd : 0, v).run();
   } else if (type === 'growall') {
     if (env.TEST_MODE !== '1') return fail('not_found', '없는 동작이에요.', 404);
     await env.DB.prepare('UPDATE plots SET growth = growth + 9, watered_day = 0 WHERE village = ? AND item IS NOT NULL')
@@ -435,20 +473,23 @@ async function doAction(env, me, body) {
   return json({ ok: true, state: await buildState(env, fresh) });
 }
 
+function hubFor(env, village) {
+  return env.VILLAGE_HUB.get(env.VILLAGE_HUB.idFromName(village));
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
 
-    if (path === '/health') return json({ ok: true, service: 'cozy-village', version: 'v16-cozy' });
+    if (path === '/health') return json({ ok: true, service: 'cozy-village', version: 'v17-village' });
     if (path === '/api/config') return json({ ok: true, config: publicConfig() });
 
-    const hubFor = (village) => env.VILLAGE_HUB.get(env.VILLAGE_HUB.idFromName(village));
 
     if (path === '/ws') {
       const me = await auth(env, Object.fromEntries(url.searchParams));
       if (!me) return fail('auth', '다시 입장해 주세요.', 401);
-      return hubFor(me.village).fetch(request);
+      return hubFor(env, me.village).fetch(request);
     }
 
     if (path.startsWith('/api/')) {
@@ -466,7 +507,7 @@ export default {
       if (path === '/api/clock') {
         const me = await auth(env, Object.fromEntries(url.searchParams));
         if (!me) return fail('auth', '다시 입장해 주세요.', 401);
-        const res = await hubFor(me.village).fetch('https://hub.internal/clock?v=' + encodeURIComponent(me.village));
+        const res = await hubFor(env, me.village).fetch('https://hub.internal/clock?v=' + encodeURIComponent(me.village));
         return new Response(res.body, {
           status: res.status,
           headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
@@ -475,7 +516,7 @@ export default {
       if (path === '/api/sleep' && request.method === 'POST') {
         const me = await auth(env, body);
         if (!me) return fail('auth', '다시 입장해 주세요.', 401);
-        const res = await hubFor(me.village).fetch(
+        const res = await hubFor(env, me.village).fetch(
           'https://hub.internal/sleep?p=' + encodeURIComponent(me.id) + '&v=' + encodeURIComponent(me.village),
           { method: 'POST' }
         );
@@ -490,14 +531,14 @@ export default {
         const q = new URLSearchParams({ v: me.village });
         if (body.minute != null) q.set('m', String(body.minute));
         if (body.day != null) q.set('d', String(body.day));
-        const res = await hubFor(me.village).fetch('https://hub.internal/setclock?' + q, { method: 'POST' });
+        const res = await hubFor(env, me.village).fetch('https://hub.internal/setclock?' + q, { method: 'POST' });
         return json({ ok: true, clock: await res.json() });
       }
       if (path === '/api/debug/endday' && request.method === 'POST') {
         if (env.TEST_MODE !== '1') return fail('not_found', '없는 주소예요.', 404);
         const me = await auth(env, body);
         if (!me) return fail('auth', '다시 입장해 주세요.', 401);
-        const res = await hubFor(me.village).fetch('https://hub.internal/endday?v=' + encodeURIComponent(me.village), { method: 'POST' });
+        const res = await hubFor(env, me.village).fetch('https://hub.internal/endday?v=' + encodeURIComponent(me.village), { method: 'POST' });
         return json({ ok: true, ...(await res.json()) });
       }
       if (path === '/api/action' && request.method === 'POST') {

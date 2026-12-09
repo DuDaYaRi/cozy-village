@@ -10,12 +10,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="apple-mobile-web-app-title" content="포근한 마을" />
 <meta name="application-name" content="포근한 마을" />
-<meta name="app-version" content="16.0.0" />
+<meta name="app-version" content="17.0.0" />
 <meta name="format-detection" content="telephone=no" />
 <title>포근한 마을 · 도트 농장</title>
 <link rel="manifest" href="/manifest.webmanifest" />
 <link rel="apple-touch-icon" href="/icon-180.png" />
-<link rel="stylesheet" href="/styles.css" />
+<link rel="stylesheet" href="/styles.css?v=17" />
 <script>
   document.documentElement.classList.toggle(
     'is-mobile',
@@ -33,7 +33,7 @@
       <div class="logo">
         <span class="logo-pixel"></span>
         <h1>포근한 마을</h1>
-        <p class="logo-sub">둘이 함께 가꾸는 도트 농장</p>
+        <p class="logo-sub">둘이 함께 가꾸는 도트 농장 · 마을 회관을 되살려요</p>
       </div>
 
       <div class="tabs" role="tablist">
@@ -103,9 +103,12 @@
 
     <!-- 대화 -->
     <div class="dialogue" id="dialogue" hidden>
-      <div class="dlg-name"><b id="dlg-name">달이</b><span id="dlg-role">잡화점 주인</span></div>
+      <div class="dlg-name"><b id="dlg-name">달이</b><span id="dlg-role">잡화점 주인</span><span class="dlg-hearts" id="dlg-hearts"></span></div>
       <p id="dlg-text"></p>
-      <button class="dlg-close" id="dlg-close">닫기</button>
+      <div class="dlg-btns">
+        <button class="dlg-gift" id="dlg-gift" hidden>선물하기</button>
+        <button class="dlg-close" id="dlg-close">닫기</button>
+      </div>
     </div>
 
     <!-- 출하 · 가방 · 상점 모달 -->
@@ -153,6 +156,6 @@
     <button id="rotate-continue" type="button">세로로 계속</button>
   </div>
 </div>
-<script type="module" src="/app.js"></script>
+<script type="module" src="/app.js?v=17"></script>
 </body>
 </html>

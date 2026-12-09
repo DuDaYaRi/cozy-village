@@ -1,15 +1,15 @@
 {
   "name": "cozy-village",
   "private": true,
-  "version": "16.0.0",
-  "description": "포근한 마을 v16 — 주인공 4방향 도구 사용 모션(준비·타격·마무리) 실제 동작으로 교체 + v15 좁은 돌길·v14 경계 타일링·코지 톤·도구 스윙·농사 스킬 2인 협동 농장 생활 게임",
+  "version": "17.0.0",
+  "description": "포근한 마을 v17 — 농장/마을 두 지도 분리 · 마을 회관 5단계(축제 엔딩) · 주민 호감도·선물 · 의뢰 게시판 · 낚시 미니게임·물고기 8종 · 도감 · 절임통 + v16 4방향 도구 모션 2인 협동 농장",
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "db:local": "wrangler d1 migrations apply cozy-village-db --local",
     "db:remote": "wrangler d1 migrations apply cozy-village-db --remote",
-    "check": "node --check src/worker.js && node --check src/hub.js && node --check src/world.js && node --check src/day.js && node --check public/app.js && node --check public/art.js",
+    "check": "node --check src/worker.js && node --check src/hub.js && node --check src/world.js && node --check src/day.js && node --check src/life.js && node --check public/app.js && node --check public/art.js",
     "test:v12": "sh tests/run-local.sh tests/v12-api.mjs",
     "test:v12:e2e": "sh tests/run-local.sh tests/v12-e2e.mjs",
     "shots:v12": "sh tests/run-local.sh tests/v12-capture.mjs",
@@ -43,7 +43,12 @@
     "chars:v16": "python3 scripts/build_v16_action_sheets.py",
     "test:v16": "sh tests/run-local.sh tests/v12-api.mjs",
     "test:v16:e2e": "sh tests/run-local.sh tests/v12-e2e.mjs",
-    "shots:v16": "sh tests/run-local.sh tests/v16-capture.mjs"
+    "shots:v16": "sh tests/run-local.sh tests/v16-capture.mjs",
+    "local": "node tests/local-server.mjs",
+    "test:v17": "sh tests/run-v17.sh tests/v17-api.mjs",
+    "test:v17:e2e": "sh tests/run-v17.sh tests/v17-e2e.mjs",
+    "test:v17:migration": "node tests/v17-migration.mjs",
+    "assets:v17": "python3 scripts/build_v17_assets.py"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"

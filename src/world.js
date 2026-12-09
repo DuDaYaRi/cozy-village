@@ -2,8 +2,16 @@
 // 서버와 클라이언트가 같은 지도를 쓰도록 /api/config 로 그대로 내려 줍니다.
 
 export const TILE = 16;
-export const MAP_W = 64;
+// v17 — 농장과 마을을 서로 다른 지도로 나눴습니다(스타듀밸리처럼 큰길 끝에서 넘어갑니다).
+//   · 농장 지도(36×46)는 옛 통합 지도의 왼쪽을 그대로 씁니다 → 밭·장애물 좌표가 바뀌지 않아 운영 데이터가 그대로 이어집니다.
+//   · 마을 지도(34×46)는 옛 지도의 x 30~63 을 왼쪽으로 30칸 옮긴 것입니다.
+const LEGACY_W = 64;
+const VILLAGE_X0 = 30;            // 옛 통합 지도에서 마을 지도가 시작하던 x
+export const FARM_MAP_W = 36;
+export const VILLAGE_MAP_W = 34;
+export const MAP_W = FARM_MAP_W;  // 서버 판정(밭·장애물)은 모두 농장 지도 기준
 export const MAP_H = 46;
+export const ROAD_ROWS = [33, 34]; // 두 지도를 잇는 큰길
 
 export const FARM = { x1: 3, y1: 11, x2: 31, y2: 32 };
 
@@ -12,14 +20,23 @@ export const HOUSES = [
   { slot: 1, x: 13, y: 3, w: 6, h: 5, doorX: 15, roof: 'blue' },
 ];
 
-export const SHOP = { x: 43, y: 9, w: 6, h: 5, doorX: 45 };
-export const BIN = { x: 11, y: 10 };
+// ── 마을 지도 좌표 ──
+export const SHOP = { x: 13, y: 9, w: 6, h: 5, doorX: 15 };
+export const HALL = { x: 17, y: 2, w: 6, h: 5, doorX: 19 };
+export const BOARD = { x: 11, y: 16, w: 2 };
+export const BIN = { x: 11, y: 10 };            // 농장 지도
+export const JAR_SLOTS = [{ x: 17, y: 10 }, { x: 18, y: 10 }, { x: 19, y: 10 }, { x: 20, y: 10 }]; // 농장 지도
 
 export const NPC_HOUSES = [
-  { id: 'dal', name: '달이네', x: 37, y: 6, w: 5, h: 5, doorX: 39 },
-  { id: 'momo', name: '모모네', x: 46, y: 27, w: 5, h: 5, doorX: 48 },
-  { id: 'bori', name: '보리네', x: 38, y: 27, w: 5, h: 5, doorX: 40 },
+  { id: 'dal', name: '달이네', x: 7, y: 6, w: 5, h: 5, doorX: 9 },
+  { id: 'momo', name: '모모네', x: 16, y: 27, w: 5, h: 5, doorX: 18 },
+  { id: 'bori', name: '보리네', x: 8, y: 27, w: 5, h: 5, doorX: 10 },
 ];
+
+export const WARPS = {
+  farm: { edge: 'east', x: FARM_MAP_W - 1, rows: ROAD_ROWS, to: 'village', tx: 2 },
+  village: { edge: 'west', x: 0, rows: ROAD_ROWS, to: 'farm', tx: FARM_MAP_W - 3 },
+};
 
 export const SPAWN = { x: 7 * TILE + 8, y: 9 * TILE + 12 };
 export const SPAWN2 = { x: 15 * TILE + 8, y: 9 * TILE + 12 };
@@ -198,10 +215,10 @@ export const VILLAGERS = {
     name: '달이', role: '잡화점 주인',
     look: { hair: '#7a3f2a', shirt: '#c9694a', pants: '#4a3a52', hat: null, apron: '#f2e2c8' },
     spots: {
-      home: { x: 39, y: 12, dir: 'down' },
-      shop: { x: 45, y: 14, dir: 'down' },
-      plaza: { x: 41, y: 23, dir: 'down' },
-      river: { x: 52, y: 20, dir: 'right' },
+      home: { x: 9, y: 12, dir: 'down' },
+      shop: { x: 15, y: 14, dir: 'down' },
+      plaza: { x: 11, y: 23, dir: 'down' },
+      river: { x: 22, y: 20, dir: 'right' },
     },
     schedule: [
       { from: 360, to: 540, spot: 'home' },
@@ -223,10 +240,10 @@ export const VILLAGERS = {
     name: '모모', role: '낚시꾼',
     look: { hair: '#33363f', shirt: '#5f86b8', pants: '#33414f', hat: '#d8b06a', apron: null },
     spots: {
-      bridge: { x: 56, y: 21, dir: 'right' },
-      river: { x: 52, y: 25, dir: 'right' },
-      plaza: { x: 41, y: 20, dir: 'down' },
-      home: { x: 48, y: 33, dir: 'down' },
+      bridge: { x: 26, y: 21, dir: 'right' },
+      river: { x: 22, y: 25, dir: 'right' },
+      plaza: { x: 11, y: 20, dir: 'down' },
+      home: { x: 18, y: 33, dir: 'down' },
     },
     schedule: [
       { from: 360, to: 600, spot: 'river' },
@@ -247,10 +264,10 @@ export const VILLAGERS = {
     name: '보리', role: '이웃 농부',
     look: { hair: '#5a3a22', shirt: '#7f9a54', pants: '#5a4632', hat: null, apron: '#ded2b0' },
     spots: {
-      field: { x: 29, y: 24, dir: 'left' },
-      plaza: { x: 46, y: 24, dir: 'down' },
-      river: { x: 52, y: 22, dir: 'right' },
-      home: { x: 40, y: 33, dir: 'down' },
+      field: { x: 5, y: 24, dir: 'left' },
+      plaza: { x: 16, y: 24, dir: 'down' },
+      river: { x: 22, y: 22, dir: 'right' },
+      home: { x: 10, y: 33, dir: 'down' },
     },
     schedule: [
       { from: 360, to: 540, spot: 'field' },
@@ -294,18 +311,20 @@ const h2 = (x, y) => {
   return ((n ^ (n >> 16)) >>> 0) / 4294967296;
 };
 
-export function buildGround() {
-  const g = Array.from({ length: MAP_H }, () => Array(MAP_W).fill('.'));
+// 옛 통합 지도(64×46) — 두 지도를 잘라 내는 원본입니다.
+function buildLegacyGround() {
+  const W = LEGACY_W;
+  const g = Array.from({ length: MAP_H }, () => Array(W).fill('.'));
   for (let y = 0; y < MAP_H; y++) {
-    for (let x = 0; x < MAP_W; x++) {
+    for (let x = 0; x < W; x++) {
       const r = h2(x, y);
       if (r < 0.055) g[y][x] = ',';          // 들꽃
       else if (r < 0.075) g[y][x] = ';';     // 마른 풀
     }
   }
   // 테두리 절벽
-  for (let x = 0; x < MAP_W; x++) { g[0][x] = '#'; g[1][x] = '#'; g[MAP_H - 1][x] = '#'; g[MAP_H - 2][x] = '#'; }
-  for (let y = 0; y < MAP_H; y++) { g[y][0] = '#'; g[y][1] = '#'; g[y][MAP_W - 1] = '#'; g[y][MAP_W - 2] = '#'; }
+  for (let x = 0; x < W; x++) { g[0][x] = '#'; g[1][x] = '#'; g[MAP_H - 1][x] = '#'; g[MAP_H - 2][x] = '#'; }
+  for (let y = 0; y < MAP_H; y++) { g[y][0] = '#'; g[y][1] = '#'; g[y][W - 1] = '#'; g[y][W - 2] = '#'; }
 
   // 강 (오른쪽)
   for (let y = 2; y < MAP_H - 2; y++) {
@@ -336,17 +355,48 @@ export function buildGround() {
   // 농장 안 흙길
   for (let y = 11; y <= 32; y++) { g[y][3] = ':'; }
   for (let x = 3; x <= 7; x++) g[12][x] = ':';
-
-  return g.map((row) => row.join(''));
+  return g;
 }
 
-export const GROUND = buildGround();
+const LEGACY = buildLegacyGround();
+
+/** 농장 지도 — 옛 지도 x 0~35. 오른쪽 끝 큰길로 마을에 갑니다. */
+export function buildFarmGround() {
+  const g = LEGACY.map((row) => row.slice(0, FARM_MAP_W));
+  for (let y = 0; y < MAP_H; y++) {
+    for (const x of [FARM_MAP_W - 2, FARM_MAP_W - 1]) g[y][x] = ROAD_ROWS.includes(y) ? ':' : '#';
+  }
+  // 절임통 자리 앞 작은 마당
+  for (let x = 17; x <= 20; x++) g[9][x] = ':';
+  return g.map((r) => r.join(''));
+}
+
+/** 마을 지도 — 옛 지도 x 30~63 을 왼쪽으로 옮긴 것. 왼쪽 끝 큰길로 농장에 갑니다. */
+export function buildVillageGround() {
+  const g = LEGACY.map((row) => row.slice(VILLAGE_X0, VILLAGE_X0 + VILLAGE_MAP_W));
+  for (let y = 0; y < MAP_H; y++) {
+    for (const x of [0, 1]) g[y][x] = ROAD_ROWS.includes(y) ? ':' : '#';
+  }
+  // 회관 앞길 — 회관 문에서 광장까지
+  for (let y = HALL.y + HALL.h; y <= 16; y++) g[y][HALL.doorX] = ':';
+  // 게시판 앞
+  for (let x = BOARD.x; x < BOARD.x + BOARD.w; x++) g[17][x] = '=';
+  return g.map((r) => r.join(''));
+}
+
+export const GROUND = buildFarmGround();          // 농장 (서버 판정 기준)
+export const VILLAGE_GROUND = buildVillageGround();
 
 export const BLOCKED_GROUND = new Set(['~', '#']);
 
 export function groundAt(gx, gy) {
   if (gy < 0 || gy >= MAP_H || gx < 0 || gx >= MAP_W) return '#';
   return GROUND[gy][gx];
+}
+
+export function villageGroundAt(gx, gy) {
+  if (gy < 0 || gy >= MAP_H || gx < 0 || gx >= VILLAGE_MAP_W) return '#';
+  return VILLAGE_GROUND[gy][gx];
 }
 
 export function inFarm(gx, gy) {
@@ -358,48 +408,66 @@ export function farmGroundOk(gx, gy) {
   return inFarm(gx, gy) && (c === '.' || c === ',' || c === ';');
 }
 
-// 장식물(충돌 포함) — 지도 전체에 고정
-export function buildObjects() {
+// 옛 지도에 있던 나무 자리 (옛 좌표)
+const LEGACY_TREES = [
+  [34, 12], [35, 16], [33, 20], [35, 26], [33, 30],
+  [40, 15], [50, 15], [37, 20], [37, 25], [52, 17], [52, 28],
+  [42, 30], [44, 31], [51, 33], [36, 33], [35, 8], [50, 6],
+  [21, 4], [27, 5], [32, 7], [33, 3], [52, 3], [60, 12], [60, 30],
+  [4, 36], [18, 36], [25, 36], [30, 36], [8, 34], [60, 38], [36, 40], [44, 40],
+  [20, 33], [24, 34], [28, 34],
+];
+
+/** 농장 지도 장식물(충돌 포함) */
+export function buildFarmObjects() {
   const objs = [];
   const add = (type, x, y, extra = {}) => objs.push({ type, x, y, ...extra });
-
   for (const h of HOUSES) add('house', h.x, h.y, { w: h.w, h: h.h, slot: h.slot, roof: h.roof, doorX: h.doorX });
-  add('shop', SHOP.x, SHOP.y, { w: SHOP.w, h: SHOP.h, doorX: SHOP.doorX });
-  for (const nh of NPC_HOUSES) add('npc-house', nh.x, nh.y, { w: nh.w, h: nh.h, id: nh.id, doorX: nh.doorX });
   add('bin', BIN.x, BIN.y);
-
   // 농장 입구 표지판 · 허수아비 · 건초
   add('sign', 13, 11);
   add('scarecrow', 17, 15);
   add('hay', 12, 12);
   add('hay', 13, 12);
-
-  // 마을 나무
-  const trees = [
-    [34, 12], [35, 16], [33, 20], [35, 26], [33, 30],
-    [40, 15], [50, 15], [37, 20], [37, 25], [52, 17], [52, 28],
-    [42, 30], [44, 31], [51, 33], [36, 33], [35, 8], [50, 6],
-    [21, 4], [27, 5], [32, 7], [33, 3], [52, 3], [60, 12], [60, 30],
-    [4, 36], [18, 36], [25, 36], [30, 36], [8, 34], [60, 38], [36, 40], [44, 40],
-    [20, 33], [24, 34], [28, 34],
-  ];
-  for (const [x, y] of trees) add('tree', x, y);
-  // 다리 난간
-  for (let x = 52; x <= 60; x++) { if (x % 2 === 0) add('post', x, 20); }
-  // 광장 벤치 · 등불 · 화분
-  add('bench', 39, 18); add('bench', 48, 25);
-  add('fountain', 43, 20);
-  add('stall', 37, 24);
-  add('stall', 48, 18);
-  add('pot', 39, 17); add('pot', 50, 17); add('pot', 39, 26); add('pot', 50, 26);
-  add('lamp', 40, 17); add('lamp', 49, 17); add('lamp', 40, 26); add('lamp', 49, 26);
-  add('pot', 44, 15); add('pot', 47, 15);
-  // 강가 바위
-  add('rock', 52, 30); add('rock', 52, 8); add('rock', 59, 35);
+  // 마을 가는 길 표지판
+  add('sign', 32, 32, { label: '마을 →' });
+  for (const [x, y] of LEGACY_TREES) if (x < FARM_MAP_W - 2) add('tree', x, y);
   return objs;
 }
 
-export const OBJECTS = buildObjects();
+/** 마을 지도 장식물(충돌 포함) */
+export function buildVillageObjects() {
+  const objs = [];
+  const add = (type, x, y, extra = {}) => objs.push({ type, x, y, ...extra });
+  const L = (x) => x - VILLAGE_X0;          // 옛 좌표 → 마을 좌표
+  add('shop', SHOP.x, SHOP.y, { w: SHOP.w, h: SHOP.h, doorX: SHOP.doorX });
+  add('hall', HALL.x, HALL.y, { w: HALL.w, h: HALL.h, doorX: HALL.doorX });
+  add('board', BOARD.x, BOARD.y, { w: BOARD.w });
+  for (const nh of NPC_HOUSES) add('npc-house', nh.x, nh.y, { w: nh.w, h: nh.h, id: nh.id, doorX: nh.doorX });
+  const hallCells = (x, y) => x >= HALL.x - 1 && x <= HALL.x + HALL.w && y >= HALL.y - 1 && y <= HALL.y + HALL.h;
+  for (const [ox, y] of LEGACY_TREES) {
+    const x = L(ox);
+    if (x < 2 || hallCells(x, y)) continue;
+    add('tree', x, y);
+  }
+  add('sign', 3, 31, { label: '← 농장' });
+  // 다리 난간
+  for (let ox = 52; ox <= 60; ox++) { if (ox % 2 === 0) add('post', L(ox), 20); }
+  // 광장 벤치 · 등불 · 화분
+  add('bench', L(39), 18); add('bench', L(48), 25);
+  add('fountain', L(43), 20);
+  add('stall', L(37), 24);
+  add('stall', L(48), 18);
+  add('pot', L(39), 17); add('pot', L(50), 17); add('pot', L(39), 26); add('pot', L(50), 26);
+  add('lamp', L(40), 17); add('lamp', L(49), 17); add('lamp', L(40), 26); add('lamp', L(49), 26);
+  add('pot', L(47), 15);
+  // 강가 바위
+  add('rock', L(52), 30); add('rock', L(52), 8); add('rock', L(59), 35);
+  return objs;
+}
+
+export const OBJECTS = buildFarmObjects();
+export const VILLAGE_OBJECTS = buildVillageObjects();
 
 // ── 마을 생성 시 뿌리는 농장 장애물 ────────────────────────
 export function initialObstacles(seed) {
@@ -462,6 +530,275 @@ export function initialObstacles(seed) {
   return out;
 }
 
+// ── v17 마을 생활 · 낚시 · 회관 ───────────────────────────
+// 글(물고기 이름·주민 대사·회관 단계·엔딩)은 Gemini가 쓰고, 수치·규칙은 Claude가 맞췄습니다.
+
+// 물고기 8종 — tier 가 미니게임 난이도(막대 크기·마커 속도)를 정합니다.
+export const FISH = {
+  fish1: { name: '송사리', desc: '맑은 시냇물에서 떼 지어 헤엄친다.', tier: 'common', price: 30, time: 'any' },
+  fish2: { name: '붕어', desc: '잔잔한 연못 바닥을 느긋하게 다닌다.', tier: 'common', price: 40, time: 'day' },
+  fish3: { name: '은어', desc: '아침 햇살에 비늘이 은빛으로 빛난다.', tier: 'normal', price: 55, time: 'morning' },
+  fish4: { name: '메기', desc: '긴 수염으로 어두운 물속을 더듬는다.', tier: 'normal', price: 65, time: 'night' },
+  fish5: { name: '무지개송어', desc: '옆구리에 고운 무지갯빛 줄이 있다.', tier: 'hard', price: 80, time: 'morning' },
+  fish6: { name: '뱀장어', desc: '미끄럽고 힘이 세서 놓치기 쉽다.', tier: 'hard', price: 90, time: 'evening' },
+  fish7: { name: '황금잉어', desc: '마을 연못의 행운을 부르는 물고기.', tier: 'legend', price: 110, time: 'day' },
+  fish8: { name: '별빛연어', desc: '밤하늘 별가루를 머금은 신비한 연어.', tier: 'legend', price: 120, time: 'night' },
+};
+
+// 릴 미니게임 수치 (기획서 6.1 — 막대 px · 마커 재선택 ms · 진행 증감/초)
+export const FISH_TIERS = {
+  common: { weight: 60, bar: 64, every: 780, gain: 0.30, loss: 0.17, label: '흔함' },
+  normal: { weight: 28, bar: 56, every: 560, gain: 0.27, loss: 0.21, label: '보통' },
+  hard: { weight: 9, bar: 48, every: 400, gain: 0.23, loss: 0.27, label: '어려움' },
+  legend: { weight: 3, bar: 42, every: 300, gain: 0.19, loss: 0.33, label: '전설' },
+};
+
+export const FISHING = {
+  capEarly: 4,        // 1~3일차 하루 어획 상한(사람마다)
+  cap: 6,             // 4일차부터
+  treasure: 0.07,     // 잡을 때 보물상자 확률
+  minReelMs: 1200,    // 던지고 이만큼은 지나야 잡은 것으로 인정
+  maxReelMs: 60000,
+};
+
+export function fishCap(day) { return day <= 3 ? FISHING.capEarly : FISHING.cap; }
+
+/** 지금 시간대에 낚일 수 있는 물고기 중 하나를 고릅니다. legendOk 가 아니면 전설은 빼요. */
+export function pickFish(minute, rnd, legendOk) {
+  const band = bandOf(minute);
+  const pool = Object.entries(FISH).filter(([, f]) =>
+    (f.time === 'any' || f.time === band) && (legendOk || f.tier !== 'legend'));
+  const total = pool.reduce((n, [, f]) => n + FISH_TIERS[f.tier].weight, 0);
+  let r = rnd() * total;
+  for (const [id, f] of pool) {
+    r -= FISH_TIERS[f.tier].weight;
+    if (r <= 0) return id;
+  }
+  return pool[0][0];
+}
+
+// 절임통 — 작물 하나를 넣고 자면 다음 날 아침 절임(원물 ×3)이 됩니다.
+export const PICKLES = Object.fromEntries(Object.entries(CROPS).map(([id, c]) => [
+  'pickle-' + id, { name: c.name + ' 절임', from: id, price: c.price * 3 },
+]));
+export const JARS = { max: 4, prices: [800, 1200, 1800, 2700] };
+
+Object.assign(ITEMS,
+  Object.fromEntries(Object.entries(FISH).map(([id, f]) => [id, { name: f.name, price: f.price, icon: id, fish: true }])),
+  Object.fromEntries(Object.entries(PICKLES).map(([id, p]) => [id, { name: p.name, price: p.price, icon: id, pickle: true }])),
+);
+
+// 주민 호감도 — 하트 1개 = 20점(최대 5개). 대화 하루 +2, 선물 하루 1번.
+export const FRIENDSHIP = {
+  perHeart: 20,
+  maxHearts: 5,
+  talk: 2,
+  gift: { loved: 14, liked: 8, neutral: 4, disliked: 1 },
+  request: 6,
+};
+
+export function heartsOf(points) {
+  return Math.max(0, Math.min(FRIENDSHIP.maxHearts, Math.floor((Number(points) || 0) / FRIENDSHIP.perHeart)));
+}
+
+export const VILLAGER_LIFE = {
+  dal: {
+    loved: ['coffee', 'strawberry', 'pickle-strawberry'],
+    liked: ['bread', 'corn', 'fish7'],
+    disliked: ['stone', 'fiber', 'fish4'],
+    heartLines: [
+      ['어서 오세요! 필요한 물건이 있으면 편하게 둘러보세요.', '아직 마을 길이 낯설죠? 궁금한 건 언제든 물어봐요.'],
+      ['장부 정리하다가 창밖을 보면 두 분이 열심히 일하는 게 보여요.', '덕분에 요즘 잡화점에도 활기가 도는 기분이에요.'],
+      ['오늘 들어온 원두 향이 참 좋죠? 일하다 지치면 잠깐 들러요.', '둘이서 함께 농장을 가꾸는 모습이 참 보기 좋아요.'],
+      ['예전엔 조용하기만 하던 마을인데, 요즘은 웃음소리가 끊이질 않네요.', '두 분이 오고 나서부터 매일 가게 문을 여는 게 즐거워졌어요.'],
+      ['밤늦게까지 불 켜진 농장을 보면 제가 다 든든해져요.', '항상 고마워요. 두 분은 이제 이 마을에 꼭 필요한 사람들이에요.'],
+      ['우리가 함께 이룬 것들을 보면 가슴이 뭉클해져요.', '앞으로도 오래오래 이 따뜻한 마을에서 같이 지내요!'],
+    ],
+    requestLines: [
+      '가게 진열대를 채우려는데 {item} {qty}개만 구해줄 수 있을까요?',
+      '손님들이 {item} {qty}개를 찾으시네요. 혹시 여유가 있다면 부탁드려요!',
+      '오늘따라 {item} {qty}개가 꼭 필요해요. 도와주시면 정말 감사하겠어요.',
+    ],
+    giftReplies: {
+      loved: '어머, 제가 제일 좋아하는 거예요! 어떻게 아셨어요? 정말 고마워요!',
+      liked: '와, 딱 필요하던 건데! 마음 써주셔서 정말 감사해요.',
+      neutral: '선물인가요? 고마워요, 소중히 잘 쓸게요.',
+      disliked: '아... 음, 마음은 고맙지만 이건 저한테 조금 어렵네요.',
+    },
+  },
+  momo: {
+    loved: ['fish5', 'fish8', 'pickle-turnip'],
+    liked: ['fish3', 'fish6', 'coffee'],
+    disliked: ['turnip', 'potato', 'fiber'],
+    heartLines: [
+      ['쉿, 물고기 도망가... 아, 새로 온 농부들이구나. 반가워.', '물가에선 조용히 기다리는 게 제일 중요해.'],
+      ['낚싯대 잡는 폼이 제법인데? 강가 바람 쐬러 자주 나와.', '물결 소리 듣고 있으면 복잡하던 생각도 싹 사라져.'],
+      ['오늘은 물때가 좋아서 찌가 유난히 잘 움직이네.', '농사일도 바쁠 텐데 강가까지 찾아와 줘서 고마워.'],
+      ['사실 나, 누구랑 이렇게 오래 수다 떠는 거 처음이야.', '둘이 호흡 척척 맞추는 거 보면 왠지 부럽기도 하고 그래.'],
+      ['내가 아끼는 비밀 낚시 포인트, 이제 너한테만 알려줄게.', '같이 물멍 때릴 친구가 생겨서 요즘 하루하루가 참 좋아.'],
+      ['바다보다 이 강가가 좋아진 건 다 너희 둘 덕분이야.', '언제든 쉬고 싶을 땐 강가로 와. 내가 제일 좋은 자리 비워둘게.'],
+    ],
+    requestLines: [
+      '미끼랑 간식으로 쓸 {item} {qty}개가 필요한데, 좀 구해줄래?',
+      '강가에 오래 앉아 있으려니 {item} {qty}개가 아쉽네. 부탁해도 될까?',
+      '혹시 농장에 {item} {qty}개 남는 거 있으면 나한테 좀 넘겨줘.',
+    ],
+    giftReplies: {
+      loved: '우와, 이거 진짜 귀한 건데! 오늘 낚시 대박 날 예감이야, 고마워!',
+      liked: '오, 센스 있는데? 강가에서 요긴하게 잘 쓸게.',
+      neutral: '나 주는 거야? 고마워, 잘 받아둘게.',
+      disliked: '으음... 이건 물고기들도 별로 안 좋아할 것 같아.',
+    },
+  },
+  bori: {
+    loved: ['bread', 'potato', 'pickle-potato'],
+    liked: ['turnip', 'corn', 'wood'],
+    disliked: ['fish1', 'fish6', 'coffee'],
+    heartLines: [
+      ['허허, 옆집 새 식구들이구만! 흙 만지는 손이 야무져 보여.', '모르는 작물 있으면 언제든 울타리 너머로 부르게.'],
+      ['새벽 이슬 맞으며 밭을 갈아야 곡식이 튼실하게 자라는 법이지.', '둘이서 힘을 합치니 잡초 뽑는 속도도 배는 빠르구만!'],
+      ['자네들 밭에서 나는 흙냄새가 아주 구수해졌어.', '농사라는 게 정직해서, 땀 흘린 만큼 꼭 보답을 주거든.'],
+      ['예전엔 혼자 밭을 매면 허리가 뻐근했는데, 요즘은 말벗이 있어 든든해.', '이웃사촌이 최고라더니, 자네들 덕분에 밭일할 맛이 나네.'],
+      ['올해 수확은 마을이 생긴 이래 가장 풍성할 것 같구만!', '자네들처럼 성실한 젊은이들이 와줘서 이 늙은이가 참 고마워.'],
+      ['이제 자네들 농장은 내 농장이나 다름없어. 언제든 기댈 곳이 되어줄게.', '함께 가꾼 이 땅에서 오래오래 행복하게 농사짓세나!'],
+    ],
+    requestLines: [
+      '허허, 밭일을 하다 보니 {item} {qty}개가 모자라네. 좀 보태줄 수 있겠나?',
+      '이웃끼리 돕고 살아야지! 혹시 {item} {qty}개만 빌려줄 수 있겠나?',
+      '오늘 일과를 마치려면 {item} {qty}개가 꼭 필요하구만. 부탁 좀 하네.',
+    ],
+    giftReplies: {
+      loved: '허허헛! 이걸 어찌 알았나! 밭일 고단함이 눈 녹듯 사라지는구만!',
+      liked: '오호, 튼실하고 좋은 물건이군! 요긴하게 잘 쓰겠네.',
+      neutral: '허허, 빈손으로 와도 되는데 뭘 이런 걸 다 챙겼나. 고맙네.',
+      disliked: '음... 이건 내 취향과는 조금 거리가 멀구만, 허허.',
+    },
+  },
+};
+
+export function giftTaste(villager, item) {
+  const v = VILLAGER_LIFE[villager];
+  if (!v) return 'neutral';
+  if (v.loved.includes(item)) return 'loved';
+  if (v.liked.includes(item)) return 'liked';
+  if (v.disliked.includes(item)) return 'disliked';
+  return 'neutral';
+}
+
+// 하트 보상 — 3·4·5하트에 처음 닿으면 한 번씩 받습니다. (bit 는 friendship.rewards 비트)
+export const HEART_REWARDS = {
+  dal: [
+    { hearts: 3, bit: 1, items: { coffee: 3 }, text: '달이가 갓 볶은 원두로 커피 세 잔을 챙겨 줬어요.' },
+    { hearts: 5, bit: 4, coins: 1000, text: '달이가 "단골 감사금"이라며 1,000동화를 건넸어요.' },
+  ],
+  momo: [
+    { hearts: 3, bit: 1, items: { fish3: 2 }, text: '모모가 아침에 낚은 은어 두 마리를 나눠 줬어요.' },
+    { hearts: 4, bit: 2, secret: true, text: '모모가 비밀 낚시 포인트를 알려 줬어요. 이제 전설의 물고기가 낚일지도 몰라요!' },
+    { hearts: 5, bit: 4, coins: 600, text: '모모가 "낚시 대회 상금 나눠 줄게"라며 600동화를 줬어요.' },
+  ],
+  bori: [
+    { hearts: 3, bit: 1, items: { 'seed-strawberry': 3, 'seed-corn': 3 }, text: '보리가 아껴 둔 딸기·옥수수 씨앗을 세 봉지씩 줬어요.' },
+    { hearts: 5, bit: 4, items: { wood: 30, stone: 20 }, text: '보리가 회관 고치는 데 쓰라며 나무 30·돌 20을 실어 줬어요.' },
+  ],
+};
+
+// 마을 회관 5단계 — 둘이 함께 채우는 공동 목표. 혼자서도 끝까지 갈 수 있습니다.
+export const HALL_STAGES = [
+  {
+    stage: 1, name: '지붕과 기둥 보수', desc: '낡은 회관의 뼈대와 지붕을 튼튼히 고친다.',
+    unlockText: '마을 회관의 새는 지붕이 깔끔히 수리되었다!',
+    effect: '최대 기력 +20', needs: { wood: 30, stone: 20, fiber: 15 },
+  },
+  {
+    stage: 2, name: '따뜻한 벽난로와 창문', desc: '바람을 막아줄 새 창문과 벽난로를 설치한다.',
+    unlockText: '회관 안에 온기가 감돌고 환한 빛이 든다!',
+    effect: '의뢰 게시판 하루 4개', needs: { stone: 30, wood: 20, coins: 800 },
+  },
+  {
+    stage: 3, name: '공동 주방과 긴 식탁', desc: '모두가 둘러앉아 음식을 나눌 공간을 만든다.',
+    unlockText: '고소한 음식 냄새가 퍼지는 주방이 완성되었다!',
+    effect: '절임통을 살 수 있어요 (작물 ×3)', needs: { turnip: 10, potato: 8, fish1: 3, coins: 1500 },
+  },
+  {
+    stage: 4, name: '작은 도서관과 게시판', desc: '마을의 기록과 이야기를 모으는 서가를 채운다.',
+    unlockText: '주민들의 추억이 담긴 아늑한 서가가 열렸다!',
+    effect: '전설의 물고기가 나타나요', needs: { strawberry: 6, corn: 6, 'pickle-turnip': 3, fish3: 2, coins: 3000 },
+  },
+  {
+    stage: 5, name: '축제 광장과 꽃길 조성', desc: '마을의 완성을 축하할 화려한 광장을 꾸민다.',
+    unlockText: '마을 회관이 완벽히 되살아나 축제가 열린다!',
+    effect: '마을 축제 (엔딩)', needs: { corn: 10, 'pickle-strawberry': 3, fish7: 1, coins: 6000 },
+  },
+];
+
+export const ENDING = {
+  title: '별빛 아래 피어난 우리 마을 축제',
+  lines: [
+    { who: 'narrator', text: '마지막 꽃등이 회관 처마에 걸리자, 조용하던 마을 광장이 환한 빛으로 물들었습니다.' },
+    { who: 'dal', text: '와... 정말 해냈네요! 먼지 쌓였던 회관이 이렇게 따뜻하게 변할 줄은 상상도 못 했어요.' },
+    { who: 'bori', text: '허허, 두 사람이 흘린 땀방울이 이 마을에 다시 숨을 불어넣었구만. 정말 장하네!' },
+    { who: 'momo', text: '강바람 타고 음악 소리까지 들리니까... 왠지 가슴이 간질간질하고 기분이 좋아.' },
+    { who: 'dal', text: '혼자였다면 절대 못 했을 거예요. 서로 도와가며 채운 시간이라 더 값진 것 같아요.' },
+    { who: 'bori', text: '자, 자! 오늘만큼은 일 걱정 내려놓고 우리가 수확한 음식으로 배불리 즐기자고!' },
+    { who: 'momo', text: '다음엔 내가 잡은 월척으로 맛있는 구이도 해줄게. 우리, 앞으로도 계속 함께하는 거다?' },
+    { who: 'narrator', text: '두 농부가 함께 일군 작은 기적 속에서, 마을의 가장 따뜻하고 행복한 밤이 깊어갑니다.' },
+  ],
+};
+
+export const BASE_STAMINA = 100;
+export function maxStaminaFor(hallStage) { return BASE_STAMINA + (hallStage >= 1 ? 20 : 0); }
+export function requestsPerDay(hallStage) { return hallStage >= 2 ? 4 : 3; }
+
+/** 마을·날짜로 정해지는 오늘의 의뢰 (같은 날 두 사람이 보면 같은 의뢰입니다). */
+export function makeRequests(village, day, hallStage) {
+  // mulberry32 — 마을 코드와 날짜로 씨앗을 정해, 같은 날엔 두 사람이 같은 의뢰를 봅니다.
+  let a = ([...String(village)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 2654435761), 2166136261) ^ Math.imul(day, 0x9e3779b1)) >>> 0;
+  const rnd = () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  // 날마다 열리는 품목: 1일차 재료 → 2일차 물고기 → 4일차 첫 수확 작물 → 6일차 비싼 작물
+  const pool = [
+    { item: 'wood', min: 4, max: 8, w: 3 },
+    { item: 'fiber', min: 3, max: 6, w: 2 },
+    { item: 'stone', min: 3, max: 6, w: 2 },
+  ];
+  if (day >= 2) pool.push({ item: 'fish1', min: 1, max: 2, w: 2 }, { item: 'fish2', min: 1, max: 1, w: 1 });
+  if (day >= 4) pool.push({ item: 'turnip', min: 2, max: 4, w: 3 }, { item: 'potato', min: 2, max: 3, w: 2 });
+  if (day >= 6) pool.push({ item: 'strawberry', min: 1, max: 3, w: 1 }, { item: 'corn', min: 1, max: 2, w: 1 }, { item: 'fish3', min: 1, max: 1, w: 1 });
+  const npcs = Object.keys(VILLAGER_LIFE);
+  const count = requestsPerDay(hallStage);
+  const out = [];
+  const used = new Set();
+  // 첫날 첫 의뢰는 시작 짐(나뭇가지 2)과 잡초·가지 몇 번이면 끝나도록 쉽게
+  if (day === 1) used.add('wood');
+  for (let slot = 0; slot < count; slot++) {
+    let pick = null;
+    if (day === 1 && slot === 0) pick = { item: 'wood', min: 4, max: 4 };
+    for (let k = 0; k < 8 && !pick; k++) {
+      const total = pool.reduce((a, p) => a + p.w, 0);
+      let r = rnd() * total;
+      for (const p of pool) { r -= p.w; if (r <= 0) { pick = p; break; } }
+      if (pick && used.has(pick.item)) pick = null;
+    }
+    if (!pick) pick = pool.find((p) => !used.has(p.item)) || pool[slot % pool.length];
+    used.add(pick.item);
+    const qty = pick.min + Math.floor(rnd() * (pick.max - pick.min + 1));
+    const item = pick.item;
+    const price = (ITEMS[item] || { price: 5 }).price;
+    const npc = npcs[Math.floor(rnd() * npcs.length)];
+    out.push({
+      slot, npc, item, qty,
+      reward: Math.round((price * qty * 1.5 + 25) / 5) * 5,
+      line: Math.floor(rnd() * 3),
+    });
+  }
+  return out;
+}
+
 export function publicConfig() {
   return {
     tile: TILE,
@@ -498,6 +835,25 @@ export function publicConfig() {
     startCoins: START_COINS,
     startItems: START_ITEMS,
     interiors: buildInteriors(),
+    // v17 — 두 지도
+    maps: {
+      farm: { w: FARM_MAP_W, h: MAP_H, ground: GROUND, objects: OBJECTS, warp: WARPS.farm },
+      village: { w: VILLAGE_MAP_W, h: MAP_H, ground: VILLAGE_GROUND, objects: VILLAGE_OBJECTS, warp: WARPS.village },
+    },
+    hall: HALL,
+    board: BOARD,
+    jarSlots: JAR_SLOTS,
+    jars: JARS,
+    fish: FISH,
+    fishTiers: FISH_TIERS,
+    fishing: FISHING,
+    pickles: PICKLES,
+    friendship: FRIENDSHIP,
+    villagerLife: VILLAGER_LIFE,
+    heartRewards: HEART_REWARDS,
+    hallStages: HALL_STAGES,
+    ending: ENDING,
+    baseStamina: BASE_STAMINA,
   };
 }
 

@@ -655,7 +655,7 @@ function buildObjectsCode() {
 // `scripts/build_cozy_world.py` 가 `images` 원화를 게임 픽셀 크기로 구워 둔 PNG 를 읽습니다.
 // 바닥은 256×256 무봉제 주기 시트라, (x%16, y%16) 칸을 이어 그리면 타일 격자가 보이지 않습니다.
 // 로드에 실패한 자리는 코드 판(v9) 그림이 그대로 남습니다.
-const WORLD_VERSION = 'v15';
+const WORLD_VERSION = 'v17';
 const WORLD_BASE = '/assets/world/';
 const WORLD_GROUND = {
   grass: 'ground/grass.png',
@@ -683,9 +683,14 @@ const WORLD_OBJS = {
   houseRed: 'objs/house_red.png', houseBlue: 'objs/house_blue.png',
   shop: 'objs/shop.png', npcHouse: 'objs/npc_house.png',
   npcHouseB: 'objs/npc_house_b.png', npcHouseC: 'objs/npc_house_c.png',
+  // v17
+  hall: 'objs/hall.png', hallRuin: 'objs/hall_ruin.png', board: 'objs/board.png', jar: 'objs/jar.png',
 };
 const WORLD_ICONS = ['hoe', 'water', 'axe', 'pickaxe', 'scythe', 'seeds', 'hand', 'wood',
-  'stone', 'fiber', 'bread', 'coffee', 'turnip', 'potato', 'strawberry', 'corn'];
+  'stone', 'fiber', 'bread', 'coffee', 'turnip', 'potato', 'strawberry', 'corn',
+  // v17 — 낚싯대 · 물고기 8종 · 절임 4종
+  'rod', 'fish1', 'fish2', 'fish3', 'fish4', 'fish5', 'fish6', 'fish7', 'fish8',
+  'pickle-turnip', 'pickle-potato', 'pickle-strawberry', 'pickle-corn'];
 
 function worldUrl(rel) { return `${WORLD_BASE}${rel}?v=${WORLD_VERSION}`; }
 

@@ -1130,16 +1130,16 @@ const ACTION_HAND = {
 const HAND_EASE = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
 function handPose(dir, prog) {
-  const list = ACTION_HAND[dir] || ACTION_HAND.down;
+  const flip = dir === 'right';                    // 우측은 좌측의 정확한 거울상
+  const list = ACTION_HAND[flip ? 'left' : (ACTION_HAND[dir] ? dir : 'down')];
   const p = clamp(prog, 0, 1);
   const seg = p < 0.5 ? 0 : 1;
   const a = list[seg], b = list[seg + 1];
   const t = HAND_EASE(clamp((p - seg * 0.5) / 0.5, 0, 1));
-  return {
-    dx: a[0] + (b[0] - a[0]) * t,
-    dy: a[1] + (b[1] - a[1]) * t,
-    ang: a[2] + (b[2] - a[2]) * t,
-  };
+  const dx = a[0] + (b[0] - a[0]) * t;
+  const dy = a[1] + (b[1] - a[1]) * t;
+  const ang = a[2] + (b[2] - a[2]) * t;
+  return flip ? { dx: -dx, dy, ang: 180 - ang } : { dx, dy, ang };
 }
 
 function drawToolArc({ tool, dir, prog, x, y, trail = true }) {

@@ -2,7 +2,8 @@
 import { G, T } from './core.js';
 import { DPR, canvas, ctx, zoom } from './view.js';
 import { clockMinute } from './net.js';
-import { targetTile } from './map.js';
+import { OBS, PLOT_MAP } from './state.js';
+import { key, targetTile } from './map.js';
 import { drawGround } from './ground.js';
 import { drawObjects } from './actors.js';
 import { drawFx } from './fx.js';
@@ -15,14 +16,17 @@ export function drawTarget() {
   if (G.hideTarget) return;
   if (G.scene === 'world' && (modalOpen() || G.sleeping)) return;
   const tg = targetTile();
-  const useArea = G.scene === 'world' && (G.tool === 'hoe' || G.tool === 'water');
+  // 장애물·다 자란 작물은 들고 있는 도구와 상관없이 그 한 칸을 바로 칠 수 있습니다.
+  const fk = key(tg.gx, tg.gy);
+  const direct = G.scene === 'world' && (OBS.has(fk) || !!PLOT_MAP.get(fk)?.ready);
+  const useArea = !direct && G.scene === 'world' && (G.tool === 'hoe' || G.tool === 'water');
   const shape = useArea ? areaShape(G.tool) : 'single';
   const tiles = areaTiles(shape, tg.gx, tg.gy, G.player.dir);
   const action = targetActionInfo();
   const multi = tiles.length > 1;
   let minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
   for (const t of tiles) {
-    const ok = tileReady(t, G.tool);
+    const ok = direct || tileReady(t, G.tool);
     const x = t.gx * T, y = t.gy * T;
     minX = Math.min(minX, x); minY = Math.min(minY, y);
     maxX = Math.max(maxX, x + T); maxY = Math.max(maxY, y + T);

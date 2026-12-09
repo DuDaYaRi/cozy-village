@@ -48,7 +48,18 @@ export function impactFx(tiles, kind) {
   }
 }
 
+// ── 치운 장애물 잔상 ─────────────────────────────────────
+// 나무·돌이 툭 사라지지 않고 0.3초 동안 눌리며 흐려집니다(actors.js 의 drawObjects 가 그립니다).
+export const GHOST_LIFE = 0.3;
+export function spawnGhost(kind, gx, gy) {
+  (G.ghosts ||= []).push({ kind, gx, gy, t: 0 });
+}
+
 export function updateFx(dt) {
+  if (G.ghosts && G.ghosts.length) {
+    for (const g of G.ghosts) g.t += dt;
+    G.ghosts = G.ghosts.filter((g) => g.t < GHOST_LIFE);
+  }
   for (const p of G.fx) {
     p.t += dt;
     p.vy += p.g * dt;

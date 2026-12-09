@@ -126,9 +126,17 @@ export let refreshTimer = null;
 export function refreshStateSoon() {
   clearTimeout(refreshTimer);
   refreshTimer = setTimeout(async () => {
+    // 내 동작 응답을 기다리는 중이면 미룹니다 — 그 응답이 더 새 상태를 가져오고,
+    // 옛 상태가 방금 즉시 반영한 화면을 잠깐 되돌리는 깜빡임을 막습니다.
+    if (G.inflight > 0) { refreshStateSoon(); return; }
     try {
       const st = await api('/api/state');
-      if (st.ok) applyState(st);
+      if (st.ok && !(G.inflight > 0)) applyState(st);
     } catch { /* noop */ }
   }, 160);
+}
+
+/** 내가 농장을 바꿨다고 친구에게 알립니다 — 친구 화면이 15초 폴링을 기다리지 않고 바로 새로 받습니다. */
+export function notifyPeers() {
+  try { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'state' })); } catch { /* noop */ }
 }

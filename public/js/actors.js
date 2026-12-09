@@ -3,6 +3,7 @@ import * as ART from '../art.js';
 import { G, T, clamp, lerp, swingOf } from './core.js';
 import { CFG, CHARS, ICONS, OBJS, OBS } from './state.js';
 import { ctx } from './view.js';
+import { GHOST_LIFE } from './fx.js';
 import { now } from './render.js';
 
 export function objAnchor(o) {
@@ -62,6 +63,14 @@ export function drawObjects() {
         sort: (gy + 1) * T, kind: 'obs', gx, gy,
       });
     }
+    for (const g of G.ghosts || []) {
+      const art = OBSTACLE_ART[g.kind];
+      if (!art) continue;
+      drawList.push({
+        spr: art.spr(), x: g.gx * T + (art.x || 0), y: g.gy * T + (art.y || 0),
+        sort: (g.gy + 1) * T, kind: 'ghost', gx: g.gx, gy: g.gy, p: g.t / GHOST_LIFE, tree: g.kind === 'tree',
+      });
+    }
   } else {
     drawList.push({ spr: OBJS.bed, x: 2 * T, y: 3 * T, w: 16, h: 32, sort: 5.5 * T, kind: 'bed' });
   }
@@ -93,6 +102,18 @@ export function drawObjects() {
       ctx.drawImage(d.spr, d.x, d.y);
       ctx.fillStyle = 'rgba(255,255,255,0.9)';
       ctx.fillRect(d.x + 6, d.y + 4, 4, 3);
+    } else if (d.kind === 'ghost') {
+      // 밑동을 기준으로 납작하게 눌리며 흐려집니다. 나무는 살짝 옆으로 기울며 쓰러지는 느낌.
+      const w = d.spr.width, h = d.spr.height;
+      const flip = (d.gx * 7 + d.gy * 13) & 1;
+      const sx = 1 + 0.2 * d.p, sy = 1 - 0.6 * d.p;
+      ctx.save();
+      ctx.globalAlpha = 1 - d.p;
+      ctx.translate(Math.round(d.x) + w / 2, Math.round(d.y) + h);
+      if (d.tree) ctx.rotate((flip ? -1 : 1) * 0.5 * d.p);
+      ctx.scale(flip ? -sx : sx, sy);
+      ctx.drawImage(d.spr, -w / 2, -h);
+      ctx.restore();
     } else if (d.kind === 'obs' && ((d.gx * 7 + d.gy * 13) & 1)) {
       // 장애물은 자리마다 좌우를 뒤집어 같은 그림이 반복돼 보이지 않게
       ctx.save();

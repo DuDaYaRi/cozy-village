@@ -1,15 +1,15 @@
 // 포근한 마을 — 상호작용: 도구 사용 · 서버 동작 요청 · 대화
 import { $, CLK, G, T, swingOf } from './core.js';
-import { CFG, OBS, PLOT_MAP, S, applyState } from './state.js';
-import { api, clockMinute } from './net.js';
+import { CFG, OBS, PLOT_MAP, S, applyState, predict } from './state.js';
+import { api, clockMinute, notifyPeers, refreshStateSoon } from './net.js';
 import { sfx } from './audio.js';
 import { key, solidAt, targetTile, tileOfFeet } from './map.js';
 import { swingProgress } from './actors.js';
-import { impactFx } from './fx.js';
+import { impactFx, spawnGhost } from './fx.js';
 import { areaShape, areaTiles } from './tools.js';
 import { enterHouse, leaveHouse, trySleep } from './days.js';
-import { itemName, openBin, openSeedPicker, openShop } from './modals.js';
-import { renderHUD, toast } from './hud.js';
+import { openBin, openSeedPicker, openShop } from './modals.js';
+import { pickupPopup, renderHUD, toast } from './hud.js';
 
 // ── 상호작용 ────────────────────────────────────────────
 export function modalOpen() { return !$('#modal').hidden || !$('#morning').hidden; }
@@ -84,6 +84,7 @@ export function startSwing(tool) {
   G.swing = spec.dur;
   G.swingTool = tool;
   G.swingDir = G.player.dir;
+  G.swingCount = (G.swingCount || 0) + 1;
   sfx('swing');
 }
 
@@ -101,34 +102,62 @@ export function frontTiles() {
   return areaTiles(shape, tg.gx, tg.gy, G.player.dir);
 }
 
+// 장애물마다 알맞은 도구 · 떨어지는 것 · 기력 (서버 src/worker.js 의 CLEAR_RULES 와 같은 값)
+const OBSTACLE_RULES = {
+  weed: { tool: 'scythe', item: 'fiber', qty: 1, cost: 'weed', fx: 'leaf', sfx: 'scythe' },
+  branch: { tool: 'scythe', item: 'wood', qty: 1, cost: 'weed', fx: 'leaf', sfx: 'scythe' },
+  stone: { tool: 'pickaxe', item: 'stone', qty: 1, cost: 'mine', fx: 'stone', sfx: 'pick' },
+  tree: { tool: 'axe', item: 'wood', qty: 3, cost: 'chop', fx: 'wood', sfx: 'chop' },
+};
+
+/** 기력이 모자라면 알리고 false. 길게 누르고 있던 연속 사용도 멈춥니다. */
+function enoughStamina(cost) {
+  if ((S.me.stamina || 0) >= cost) return true;
+  G.useHeld = false;
+  sfx('error');
+  toast('기력이 부족해요. 빵을 먹거나 집에서 자요');
+  return false;
+}
+
+/**
+ * 스윙 중에 누른 입력은 버리지 않고 한 번 기억해 두었다가, 스윙이 타격을 지나면 바로 이어 씁니다.
+ * 버튼·스페이스를 누르고 있으면 스윙이 끝날 때마다 계속 씁니다. (main.js 루프에서 매 프레임 부릅니다)
+ */
+export const SWING_CHAIN_AT = 0.62;
+export function tickToolInput() {
+  if (!S || G.sleeping || modalOpen()) { G.queuedUse = false; return; }
+  const free = G.swing <= 0 || swingProgress() >= SWING_CHAIN_AT;
+  if (!free) return;
+  if (G.queuedUse) { G.queuedUse = false; useTool(); return; }
+  if (G.useHeld && G.swing <= 0) useTool();
+}
+
 export async function useTool() {
   if (!S || G.sleeping || modalOpen()) return;
-  // 스윙 초반에는 입력을 삼켜 모션이 뚝 끊기지 않게 합니다.
-  if (G.swing > 0 && swingProgress() < 0.38) return;
+  if (G.swing > 0 && swingProgress() < SWING_CHAIN_AT) { G.queuedUse = true; return; }
   const tool = G.tool;
   const tg = targetTile();
   const k = key(tg.gx, tg.gy);
 
-  // 1) 장애물 — 도구가 맞아야 합니다
+  // 1) 장애물 — 들고 있는 도구와 상관없이 알맞은 도구로 바로 칩니다.
   if (G.scene === 'world' && OBS.has(k)) {
     const kind = OBS.get(k);
-    const need = { weed: 'scythe', branch: 'scythe', stone: 'pickaxe', tree: 'axe' }[kind];
-    if (need && tool !== need) {
-      const name = { scythe: '낫', pickaxe: '곡괭이', axe: '도끼' }[need];
-      sfx('error');
-      toast(`이건 ${name}이 필요해요`);
-      return;
-    }
-    swingThen(tool, async () => {
-      if (kind === 'tree') sfx('chop');
-      else if (kind === 'stone') sfx('pick');
-      else sfx('scythe');
-      const res = await action('clear', { gx: tg.gx, gy: tg.gy });
-      if (res?.cleared) {
-        impactFx([tg], kind === 'tree' ? 'wood' : kind === 'stone' ? 'stone' : 'leaf');
-        toast(`${itemName(res.cleared.item)} ${res.cleared.qty}개를 얻었어요`);
-        if (res.cleared.kind === 'tree') sfx('chop');
-      }
+    const rule = OBSTACLE_RULES[kind];
+    if (!rule) return;
+    const cost = (CFG.staminaCost || {})[rule.cost] || 0;
+    if (!enoughStamina(cost)) return;
+    swingThen(rule.tool, () => {
+      sfx(rule.sfx);
+      // 타격 순간 바로: 장애물 치우기 · 가방에 넣기 · 기력 차감 · 잔상 · 파편 · 획득 팝업
+      predict((s) => {
+        s.obstacles = s.obstacles.filter((o) => !(o.gx === tg.gx && o.gy === tg.gy));
+        s.inventory[rule.item] = (s.inventory[rule.item] || 0) + rule.qty;
+        s.me.stamina = Math.max(0, s.me.stamina - cost);
+      });
+      spawnGhost(kind, tg.gx, tg.gy);
+      impactFx([tg], rule.fx);
+      pickupPopup(rule.item, rule.qty, tg);
+      action('clear', { gx: tg.gx, gy: tg.gy, tool: rule.tool });
     });
     return;
   }
@@ -137,39 +166,57 @@ export async function useTool() {
   if (G.scene === 'world') {
     const plot = PLOT_MAP.get(k);
     if (plot) {
+      // 다 자란 작물은 어떤 도구를 들고 있어도 손으로 거둡니다.
       if (plot.ready) {
-        if (tool !== 'hand') { toast('수확은 손으로 해요 (7번)'); sfx('error'); return; }
-        swingThen(tool, async () => {
+        const cost = (CFG.staminaCost || {}).harvest || 0;
+        if (!enoughStamina(cost)) return;
+        const crop = plot.item;
+        swingThen('hand', () => {
           sfx('harvest');
-          const res = await action('harvest', { gx: tg.gx, gy: tg.gy });
-          if (res?.harvested) {
-            impactFx([tg], 'harvest');
-            const bonus = res.harvested.bonus ? ' (보너스 +1!)' : '';
-            toast(`${res.harvested.name}을(를) 수확했어요!${bonus}`);
-          }
+          predict((s) => {
+            const pl = s.plots.find((x) => x.gx === tg.gx && x.gy === tg.gy);
+            if (pl) Object.assign(pl, { item: null, growth: 0, ready: false, watered: false, growDays: 0 });
+            s.inventory[crop] = (s.inventory[crop] || 0) + 1;
+            s.me.stamina = Math.max(0, s.me.stamina - cost);
+          });
+          impactFx([tg], 'harvest');
+          pickupPopup(crop, 1, tg);
+          action('harvest', { gx: tg.gx, gy: tg.gy }).then((res) => {
+            if (res?.harvested?.bonus) pickupPopup(crop, res.harvested.bonus, tg, '보너스!');
+          });
         });
         return;
       }
       if (plot.item) {
         if (tool !== 'water') { toast('물뿌리개로 물을 줄 수 있어요 (2번)'); return; }
         if (plot.watered) { toast('오늘은 이미 물을 줬어요'); return; }
-        const tiles = frontTiles();
-        swingThen(tool, async () => {
+        const cost = S.me.staminaCost?.water ?? 1;
+        if (!enoughStamina(cost)) return;
+        const dir = G.player.dir;
+        const tiles = frontTiles().filter((t) => {
+          const pl = PLOT_MAP.get(key(t.gx, t.gy));
+          return pl && pl.item && !pl.watered;
+        });
+        swingThen(tool, () => {
           sfx('splash');
-          const res = await action('water', { gx: tg.gx, gy: tg.gy, dir: G.player.dir });
-          if (res?.applied) {
-            impactFx(res.tiles || [tg], 'water');
-            if (res.applied > 1) toast(`${res.applied}칸에 물을 줬어요`);
-          }
+          predict((s) => {
+            for (const t of tiles) {
+              const pl = s.plots.find((x) => x.gx === t.gx && x.gy === t.gy);
+              if (pl) pl.watered = true;
+            }
+            s.me.stamina = Math.max(0, s.me.stamina - cost);
+          });
+          impactFx(tiles.length ? tiles : [tg], 'water');
+          if (tiles.length > 1) toast(`${tiles.length}칸에 물을 줬어요`, 1400);
+          action('water', { gx: tg.gx, gy: tg.gy, dir });
         });
         return;
       }
       if (tool === 'seeds') {
         const seeds = currentSeedList();
         if (!seeds.length) { toast('가방에 씨앗이 없어요. 잡화점에서 사요'); sfx('error'); return; }
-        if (seeds.length === 1 || G.seed === seeds[0] || (G.seed && S.inventory[G.seed])) {
-          if (G.seed && S.inventory[G.seed]) { plant(G.seed, tg.gx, tg.gy); return; }
-        }
+        if (G.seed && S.inventory[G.seed]) { plant(G.seed, tg.gx, tg.gy); return; }
+        G.useHeld = false;
         openSeedPicker((seed) => plant(seed, tg.gx, tg.gy));
         return;
       }
@@ -178,13 +225,23 @@ export async function useTool() {
       return;
     }
     if (tool === 'hoe' && inFarmTile(tg.gx, tg.gy) && !solidAt(tg.gx, tg.gy)) {
-      swingThen(tool, async () => {
+      const cost = S.me.staminaCost?.hoe ?? 2;
+      if (!enoughStamina(cost)) return;
+      const dir = G.player.dir;
+      const tiles = frontTiles().filter((t) => inFarmTile(t.gx, t.gy) && !solidAt(t.gx, t.gy) && !PLOT_MAP.has(key(t.gx, t.gy)));
+      swingThen(tool, () => {
         sfx('hoe');
-        const res = await action('till', { gx: tg.gx, gy: tg.gy, dir: G.player.dir });
-        if (res?.applied) {
-          impactFx(res.tiles || [tg], 'dirt');
-          if (res.applied > 1) toast(`${res.applied}칸을 갈았어요`);
-        }
+        predict((s) => {
+          for (const t of tiles) {
+            if (!s.plots.some((x) => x.gx === t.gx && x.gy === t.gy)) {
+              s.plots.push({ gx: t.gx, gy: t.gy, item: null, growth: 0, watered: false, ready: false, growDays: 0 });
+            }
+          }
+          s.me.stamina = Math.max(0, s.me.stamina - cost);
+        });
+        impactFx(tiles.length ? tiles : [tg], 'dirt');
+        if (tiles.length > 1) toast(`${tiles.length}칸을 갈았어요`, 1400);
+        action('till', { gx: tg.gx, gy: tg.gy, dir });
       });
       return;
     }
@@ -198,33 +255,45 @@ export async function useTool() {
 }
 
 export async function plant(seed, gx, gy) {
+  if (!(S.inventory?.[seed] > 0)) { toast('가방에 그 씨앗이 없어요'); sfx('error'); return; }
+  const crop = (CFG.items[seed] || {}).seed;
   startSwing('seeds');
-  const res = await action('plant', { gx, gy, seed });
-  if (res?.ok) {
-    impactFx([{ gx, gy }], 'seed');
-    const nm = (CFG.items[seed] || {}).name || '씨앗';
-    toast(`${nm}을(를) 심었어요`);
-    if ((S.inventory?.[seed] || 0) <= 0) {
-      const rest = currentSeedList();
-      if (rest.length) G.seed = rest[0];
-    }
+  predict((s) => {
+    const pl = s.plots.find((x) => x.gx === gx && x.gy === gy);
+    if (pl && !pl.item) Object.assign(pl, { item: crop, growth: 0, ready: false, watered: false, growDays: (CFG.crops[crop] || {}).growDays || 0 });
+    s.inventory[seed] = Math.max(0, (s.inventory[seed] || 0) - 1);
+  });
+  impactFx([{ gx, gy }], 'seed');
+  if ((S.inventory?.[seed] || 0) <= 0) {
+    const rest = currentSeedList();
+    if (rest.length) G.seed = rest[0];
   }
+  await action('plant', { gx, gy, seed });
 }
 
+/**
+ * 서버에 동작을 보냅니다. 화면은 이미 predict 로 바뀌어 있으니 응답을 기다리게 하지 않습니다.
+ * 여러 동작이 겹쳐 날아가면 마지막 응답만 상태에 반영합니다 — 먼저 온 옛 상태가
+ * 방금 즉시 반영한 화면을 되돌리지 않게. 실패하면 서버 상태를 다시 받아 되돌립니다.
+ */
 export async function action(type, payload = {}) {
   if (!S) return null;
+  G.inflight = (G.inflight || 0) + 1;
+  let res;
   try {
-    const res = await api('/api/action', { body: { type, payload } });
-    if (res.state) applyState(res.state);
-    if (!res.ok) {
-      if (res.message) { toast(res.message); sfx('error'); }
-      return null;
-    }
-    return res;
+    res = await api('/api/action', { body: { type, payload } });
   } catch {
-    toast('연결이 잠시 끊겼어요');
+    res = { ok: false, error: 'network', message: '연결이 잠시 끊겼어요' };
+  }
+  G.inflight--;
+  if (res.state && G.inflight === 0) applyState(res.state);
+  if (!res.ok) {
+    if (res.message) { toast(res.message); sfx('error'); }
+    if (G.inflight === 0 && !res.state) refreshStateSoon();
     return null;
   }
+  notifyPeers();
+  return res;
 }
 
 export function interact() {

@@ -651,27 +651,28 @@ function buildObjectsCode() {
   };
 }
 
-// ── v11 월드 에셋 (실제 픽셀 아트 PNG) ─────────────────────
-// `scripts/build_v11_world.py` 가 게임 크기 그대로 찍어 둔 PNG 를 읽어 씁니다.
+// ── v13 코지 톤 월드 에셋 (실제 픽셀 아트 PNG) ──────────────
+// `scripts/build_cozy_world.py` 가 `images` 원화를 게임 픽셀 크기로 구워 둔 PNG 를 읽습니다.
+// 바닥은 256×256 무봉제 주기 시트라, (x%16, y%16) 칸을 이어 그리면 타일 격자가 보이지 않습니다.
 // 로드에 실패한 자리는 코드 판(v9) 그림이 그대로 남습니다.
-const WORLD_VERSION = 'v11';
+const WORLD_VERSION = 'v13';
 const WORLD_BASE = '/assets/world/';
-const WORLD_TILES = {
-  grass: ['tiles/grass0.png', 'tiles/grass1.png', 'tiles/grass2.png', 'tiles/grass3.png', 'tiles/grass4.png'],
-  flowers: ['tiles/flowers.png'],
-  dry: ['tiles/dry.png'],
-  path: ['tiles/path0.png', 'tiles/path1.png', 'tiles/path2.png', 'tiles/path3.png'],
-  plaza: ['tiles/plaza0.png'],
-  plazaB: ['tiles/plaza1.png'],
-  water: ['tiles/water0.png', 'tiles/water1.png'],
-  sand: ['tiles/sand.png'],
-  bridge: ['tiles/bridge.png'],
-  cliff: ['tiles/cliff.png'],
-  floor: ['tiles/floor.png'],
-  wall: ['tiles/wall.png'],
-  tilled: ['tiles/tilled.png'],
-  watered: ['tiles/watered.png'],
+const WORLD_GROUND = {
+  grass: 'ground/grass.png',
+  dry: 'ground/grass_dry.png',
+  path: 'ground/path.png',
+  plaza: 'ground/plaza.png',
+  water: 'ground/water.png',
+  sand: 'ground/sand.png',
+  bridge: 'ground/bridge.png',
+  cliff: 'ground/cliff.png',
+  floor: 'ground/floor.png',
+  wall: 'ground/wall.png',
+  tilled: 'ground/tilled.png',
+  watered: 'ground/watered.png',
 };
+const WORLD_DECOR = ['tuft', 'clover', 'flower_white', 'flower_pink',
+  'flower_yellow', 'pebbles', 'leaves', 'twig', 'dry_tuft'];
 const WORLD_OBJS = {
   tree: 'objs/tree.png', blossom: 'objs/blossom.png',
   rock: 'objs/rock.png', weed: 'objs/weed.png', branch: 'objs/branch.png', stump: 'objs/stump.png',
@@ -681,6 +682,7 @@ const WORLD_OBJS = {
   fountain: 'objs/fountain.png', stall: 'objs/stall.png',
   houseRed: 'objs/house_red.png', houseBlue: 'objs/house_blue.png',
   shop: 'objs/shop.png', npcHouse: 'objs/npc_house.png',
+  npcHouseB: 'objs/npc_house_b.png', npcHouseC: 'objs/npc_house_c.png',
 };
 const WORLD_ICONS = ['hoe', 'water', 'axe', 'pickaxe', 'scythe', 'seeds', 'hand', 'wood',
   'stone', 'fiber', 'bread', 'coffee', 'turnip', 'potato', 'strawberry', 'corn'];
@@ -705,12 +707,38 @@ async function loadWorldImage(rel) {
 }
 
 export async function buildTiles() {
-  const set = buildTilesCode();
-  await Promise.all(Object.entries(WORLD_TILES).map(async ([key, list]) => {
-    const imgs = await Promise.all(list.map(loadWorldImage));
-    if (imgs.every(Boolean)) set[key] = imgs.length === 1 ? imgs[0] : imgs;
+  const code = buildTilesCode();
+  const one = (c) => ({ img: c, n: 1 });
+  const set = {
+    grass: one(code.grass[0]),
+    dry: one(code.dry),
+    path: one(code.path[0]),
+    plaza: one(code.plaza),
+    water: one(code.water[0]),
+    sand: one(code.sand),
+    bridge: one(code.bridge),
+    cliff: one(code.cliff),
+    floor: one(code.floor),
+    wall: one(code.wall),
+    tilled: one(code.tilled),
+    watered: one(code.watered),
+  };
+  // 256×256 주기 시트 — n = 시트 한 변의 타일 수(16)
+  await Promise.all(Object.entries(WORLD_GROUND).map(async ([key, rel]) => {
+    const img = await loadWorldImage(rel);
+    if (img) set[key] = { img, n: Math.max(1, Math.round(img.width / T)) };
   }));
   return set;
+}
+
+// 바닥에 흩뿌리는 작은 디테일(풀포기·들꽂·조약돌·낙엽)
+export async function buildDecor() {
+  const slots = new Array(WORLD_DECOR.length).fill(null);
+  await Promise.all(WORLD_DECOR.map(async (id, i) => {
+    const img = await loadWorldImage(`decor/${id}.png`);
+    if (img) slots[i] = img;
+  }));
+  return slots.filter(Boolean);
 }
 
 export async function buildObjects() {
@@ -800,7 +828,7 @@ export async function buildChars() {
   const sets = {};
   await Promise.all(Object.entries(CHAR_FILES).map(async ([key, file]) => {
     try {
-      const img = await loadImage(`/assets/chars/${file}.png?v=11`);
+      const img = await loadImage(`/assets/chars/${file}.png?v=13`);
       sets[key] = sliceSheet(img);
     } catch (err) {
       console.warn('[chars] 시트 로드 실패, 코드 판으로 대체:', key, err);
@@ -810,7 +838,7 @@ export async function buildChars() {
   // 도구 사용 액션 시트 (v12). 없으면 보행 프레임을 그대로 씁니다.
   await Promise.all(Object.entries(CHAR_ACTION_FILES).map(async ([key, file]) => {
     try {
-      const img = await loadImage(`/assets/chars/${file}.png?v=12`);
+      const img = await loadImage(`/assets/chars/${file}.png?v=13`);
       if (sets[key]) sets[key].action = sliceAction(img);
     } catch (err) {
       console.warn('[chars] 액션 시트 로드 실패, 보행 프레임으로 대체:', key, err.message);

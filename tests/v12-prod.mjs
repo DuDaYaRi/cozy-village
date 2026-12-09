@@ -54,7 +54,7 @@ await page.waitForTimeout(300);
 await page.screenshot({ path: `${OUT}/prod-game.png` });
 
 const bad = [];
-if (info.version !== '12.0.0') bad.push('app-version ' + info.version);
+if (info.version !== '13.0.0') bad.push('app-version ' + info.version);
 if (!info.tools || typeof info.tools.hoe !== 'number') bad.push('tools');
 if (!info.farming) bad.push('farming');
 if (!info.actionSheet) bad.push('actionSheet');

@@ -1,8 +1,8 @@
 {
   "name": "cozy-village",
   "private": true,
-  "version": "12.0.0",
-  "description": "포근한 마을 v12 — 도구 스윙·도구 강화·농사 스킬·아침 정산 연출이 들어간 2인 협동 농장 생활 게임 (Cloudflare Workers + Durable Objects + D1)",
+  "version": "13.0.0",
+  "description": "포근한 마을 v13 — 코지 톤 비주얼 통일(배경·구조물·접지 그림자) + 도구 스윙·강화·농사 스킬 2인 협동 농장 생활 게임 (Cloudflare Workers + Durable Objects + D1)",
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
@@ -27,7 +27,10 @@
     "chars:v11": "python3 scripts/build_v11_char_sheets.py",
     "lineup:v10": "sh tests/run-local.sh tests/v10-lineup.mjs",
     "chars:v10": "python3 scripts/build_v10_char_sheets.py",
-    "icons": "python3 scripts/make_icons.py"
+    "icons": "python3 scripts/make_icons.py",
+    "world:cozy": "python3 scripts/build_cozy_world.py",
+    "shots:cozy": "sh tests/run-local.sh tests/cozy-capture.mjs",
+    "tone:npc": "python3 scripts/tone_npc_sheets.py"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"

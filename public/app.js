@@ -7,7 +7,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 
 let CFG = null;
-let TILES, OBJS, CHARS, ICONS, CROP_ART;
+let TILES, DECOR = [], OBJS, CHARS, ICONS, CROP_ART;
 let S = null;              // 서버 상태
 let PLOT_MAP = new Map();
 let session = null;        // { v, p, t }
@@ -564,21 +564,30 @@ function resize() {
   ctx.imageSmoothingEnabled = false;
 }
 
-function tileSprite(ch, now) {
-  switch (ch) {
-    case '.': return TILES.grass[0];
-    case ',': return TILES.flowers;
-    case ';': return TILES.dry;
-    case ':': return TILES.path[0];
-    case '=': return TILES.plaza;
-    case '~': return TILES.water[Math.floor(now / 620) % 2];
-    case 's': return TILES.sand;
-    case 'B': return TILES.bridge;
-    case '#': return TILES.cliff;
-    case 'f': return TILES.floor;
-    case 'w': return TILES.wall;
-    default: return TILES.grass[0];
-  }
+// ── v13 바닥: 주기 시트에서 이 칸의 16×16 조각을 그립니다 ─────────
+// 시트가 이어지는 주기 텍스처라 옆 칸과 자연스럽게 연결됩니다.
+function drawTile(g, x, y, offY = 0) {
+  if (!g || !g.img) return;
+  const n = g.n || 1;
+  const sx = ((((x % n) + n) % n) * T);
+  const sy = (((((y % n) + n) % n) * T) + offY) % g.img.height;
+  ctx.drawImage(g.img, sx, sy, T, T, x * T, y * T, T, T);
+}
+
+function vhash(x, y, seed) {
+  let n = (x * 374761393 + y * 668265263 + seed * 2147483647) | 0;
+  n = (n ^ (n >>> 13)) * 1274126177 | 0;
+  return (((n ^ (n >>> 16)) >>> 0) % 1000003) / 1000003;
+}
+
+function decal(x, y, seed, list, chance, spread = 4) {
+  if (!DECOR || !DECOR.length) return;
+  if (vhash(x, y, seed) > chance) return;
+  const d = DECOR[Math.floor(vhash(x, y, seed + 1) * DECOR.length) % DECOR.length];
+  if (!d) return;
+  const dx = Math.round(vhash(x, y, seed + 2) * spread * 2 - spread);
+  const dy = Math.round(vhash(x, y, seed + 3) * spread * 1.4 - spread * 0.5);
+  ctx.drawImage(d, Math.round(x * T + dx), Math.round(y * T + dy));
 }
 
 function drawGround(now) {
@@ -587,34 +596,77 @@ function drawGround(now) {
   const y0 = Math.max(0, Math.floor(G.cam.y / T) - 1);
   const x1 = Math.min(sceneW() - 1, Math.ceil((G.cam.x + VW / zoom) / T) + 1);
   const y1 = Math.min(sceneH() - 1, Math.ceil((G.cam.y + VH / zoom) / T) + 1);
+  const wave = (Math.floor(now / 620) % 2) * 3;
   for (let y = y0; y <= y1; y++) {
     for (let x = x0; x <= x1; x++) {
       const ch = g[y][x];
-      // 잔디는 3종 중 하나를 좌표 해시로 골라 자연스럽게
-      let spr;
-      if (ch === '.') {
-        const h = ((x * 73856093) ^ (y * 19349663)) >>> 0;
-        spr = TILES.grass[h % TILES.grass.length];
-      } else if (ch === ':') {
-        const h = ((x * 19349663) ^ (y * 73856093)) >>> 0;
-        spr = TILES.path[h % TILES.path.length];
-      } else spr = tileSprite(ch, now);
-      ctx.drawImage(spr, x * T, y * T);
-      // 농장 밭 표시
-      if (G.scene === 'world') {
-        const plot = PLOT_MAP.get(key(x, y));
-        if (plot) {
-          ctx.drawImage(plot.watered ? TILES.watered : TILES.tilled, x * T, y * T);
-          if (plot.item && CROP_ART[plot.item]) {
-            const crop = CFG.crops[plot.item];
-            const st = plot.ready ? 3 : plot.growth <= 0 ? 0 : plot.growth < crop.growDays - 1 ? 1 : 2;
-            ctx.drawImage(CROP_ART[plot.item][st], x * T, y * T);
-            if (plot.ready) {
-              const tw = (Math.sin(now / 260 + x + y) + 1) / 2;
-              ctx.fillStyle = `rgba(255,255,200,${0.25 + tw * 0.35})`;
-              ctx.fillRect(x * T + 6, y * T + 2, 2, 2);
-              ctx.fillRect(x * T + 11, y * T + 6, 1, 1);
+      const plot = G.scene === 'world' ? PLOT_MAP.get(key(x, y)) : null;
+      const wild = !plot && G.scene === 'world';
+      switch (ch) {
+        case ',':
+          drawTile(TILES.grass, x, y);
+          if (wild) {
+            const d = DECOR && DECOR[2 + Math.floor(vhash(x, y, 31) * 3)];
+            if (d) ctx.drawImage(d, x * T - 1, y * T - 2);
+          }
+          break;
+        case ';':
+          // 마른 풀 — 타일 색을 바꾸는 대신 마른 풀포기를 얹어 사각 경계가 보이지 않게
+          drawTile(TILES.grass, x, y);
+          if (wild && DECOR && DECOR[8]) {
+            ctx.drawImage(DECOR[8], Math.round(x * T + vhash(x, y, 41) * 7), y * T + 2);
+            if (vhash(x, y, 43) > 0.45) ctx.drawImage(DECOR[8], Math.round(x * T + vhash(x, y, 44) * 7), y * T + 5);
+          }
+          break;
+        case ':':
+          drawTile(TILES.path, x, y);
+          // 길가에 드문드문 올라온 풀포기 (길이 붙여 놓은 느낌을 없앨니다)
+          if (wild && vhash(x, y, 51) < 0.10) {
+            const near = g[y - 1] && g[y - 1][x] !== ':' || (g[y + 1] && g[y + 1][x] !== ':')
+              || g[y][x - 1] !== ':' || g[y][x + 1] !== ':';
+            if (near && DECOR && DECOR[0]) ctx.drawImage(DECOR[0], x * T, y * T + 4);
+          }
+          break;
+        case '=': drawTile(TILES.plaza, x, y); if (wild) decal(x, y, 61, 0, 0.045, 5); break;
+        case '~': drawTile(TILES.water, x, y, wave); break;
+        case 's': drawTile(TILES.sand, x, y); break;
+        case 'B':
+          drawTile(TILES.bridge, x, y);
+          // 다리 양쪽 난간 — 위/아래가 다리가 아닌 칸에만 기둥과 가로대를 얹습니다
+          {
+            const up = g[y - 1] && g[y - 1][x] === 'B';
+            const dn = g[y + 1] && g[y + 1][x] === 'B';
+            const railY = !up ? y * T : (!dn ? y * T + T - 3 : null);
+            if (railY != null) {
+              ctx.fillStyle = '#4b3524';
+              ctx.fillRect(x * T, railY, T, 3);
+              ctx.fillStyle = '#8a6a48';
+              ctx.fillRect(x * T, railY, T, 1);
+              ctx.fillStyle = '#5c422c';
+              ctx.fillRect(x * T + 2, railY + 1, 2, 2);
+              ctx.fillRect(x * T + T - 4, railY + 1, 2, 2);
             }
+          }
+          break;
+        case '#': drawTile(TILES.cliff, x, y); break;
+        case 'f': drawTile(TILES.floor, x, y); break;
+        case 'w': drawTile(TILES.wall, x, y); break;
+        default:
+          drawTile(TILES.grass, x, y);
+          if (wild) decal(x, y, 71, 0, 0.13, 5);
+      }
+      // 농장 밭 표시
+      if (plot) {
+        drawTile(plot.watered ? TILES.watered : TILES.tilled, x, y);
+        if (plot.item && CROP_ART[plot.item]) {
+          const crop = CFG.crops[plot.item];
+          const st = plot.ready ? 3 : plot.growth <= 0 ? 0 : plot.growth < crop.growDays - 1 ? 1 : 2;
+          ctx.drawImage(CROP_ART[plot.item][st], x * T, y * T);
+          if (plot.ready) {
+            const tw = (Math.sin(now / 260 + x + y) + 1) / 2;
+            ctx.fillStyle = `rgba(255,255,200,${0.22 + tw * 0.3})`;
+            ctx.fillRect(x * T + 6, y * T + 2, 2, 2);
+            ctx.fillRect(x * T + 11, y * T + 6, 1, 1);
           }
         }
       }
@@ -636,23 +688,31 @@ function objAnchor(o) {
   const bottomFit = (spr, ox, oy) => ({
     spr, x: ox * T + Math.round((o.w * T - spr.width) / 2),
     y: (oy + o.h) * T - spr.height, w: spr.width, h: spr.height, sort: (oy + o.h) * T,
+    sh: { cx: ox * T + (o.w * T) / 2, cy: (oy + o.h) * T - 2, rx: Math.round((o.w * T) / 2) + 3, ry: 4, a: 0.20 },
   });
   switch (o.type) {
     case 'house': return bottomFit(o.roof === 'blue' ? OBJS.houseBlue : OBJS.houseRed, o.x, o.y);
     case 'shop': return bottomFit(OBJS.shop, o.x, o.y);
-    case 'npc-house': return bottomFit(OBJS.npcHouse, o.x, o.y);
-    case 'bin': return { spr: OBJS.bin, x: o.x * T - 2, y: o.y * T - 4, w: 20, h: 20, sort: (o.y + 1) * T };
-    case 'tree': return { spr: Math.abs(o.x * 7 + o.y) % 5 === 0 ? OBJS.blossom : OBJS.tree, x: o.x * T + 8 - 23, y: (o.y + 1) * T - 64, w: 46, h: 64, sort: (o.y + 1) * T };
-    case 'rock': return { spr: OBJS.rock, x: o.x * T, y: o.y * T + 2, w: 16, h: 14, sort: (o.y + 1) * T };
-    case 'bench': return { spr: OBJS.bench, x: o.x * T, y: o.y * T + 2, w: 32, h: 14, sort: (o.y + 1) * T };
-    case 'lamp': return { spr: OBJS.lamp, x: o.x * T, y: o.y * T, w: 16, h: 16, sort: (o.y + 1) * T };
-    case 'pot': return { spr: OBJS.pot, x: o.x * T + 1, y: o.y * T + 2, w: 14, h: 14, sort: (o.y + 1) * T };
-    case 'sign': return { spr: OBJS.sign, x: o.x * T, y: o.y * T, w: 16, h: 16, sort: (o.y + 1) * T };
-    case 'post': return { spr: OBJS.post, x: o.x * T + 5, y: o.y * T + 2, w: 6, h: 14, sort: (o.y + 1) * T };
-    case 'scarecrow': return { spr: OBJS.scarecrow, x: o.x * T, y: o.y * T - 14, w: 16, h: 30, sort: (o.y + 1) * T };
-    case 'hay': return { spr: OBJS.hay, x: o.x * T, y: o.y * T + 1, w: 16, h: 15, sort: (o.y + 1) * T };
-    case 'fountain': return { spr: OBJS.fountain, x: o.x * T, y: o.y * T, w: 48, h: 48, sort: (o.y + 3) * T };
-    case 'stall': return { spr: OBJS.stall, x: o.x * T, y: o.y * T, w: 32, h: 32, sort: (o.y + 2) * T };
+    case 'npc-house': {
+      const spr = o.id === 'momo' ? OBJS.npcHouseB : o.id === 'bori' ? OBJS.npcHouseC : OBJS.npcHouse;
+      return bottomFit(spr, o.x, o.y);
+    }
+    case 'bin': return { spr: OBJS.bin, x: o.x * T - 4, y: (o.y + 1) * T - 24, w: 24, h: 24, sort: (o.y + 1) * T, sh: { cx: o.x * T + 8, cy: (o.y + 1) * T - 2, rx: 10, ry: 3, a: 0.24 } };
+    case 'tree': return {
+      spr: Math.abs(o.x * 7 + o.y) % 5 === 0 ? OBJS.blossom : OBJS.tree,
+      x: o.x * T + 8 - 23, y: (o.y + 1) * T - 64, w: 46, h: 64, sort: (o.y + 1) * T,
+      sh: { cx: o.x * T + 8, cy: (o.y + 1) * T - 3, rx: 12, ry: 4, a: 0.24 },
+    };
+    case 'rock': return { spr: OBJS.rock, x: o.x * T, y: o.y * T + 2, w: 16, h: 14, sort: (o.y + 1) * T, sh: { cx: o.x * T + 8, cy: (o.y + 1) * T - 2, rx: 7, ry: 3, a: 0.22 } };
+    case 'bench': return { spr: OBJS.bench, x: o.x * T, y: o.y * T + 2, w: 32, h: 14, sort: (o.y + 1) * T, sh: { cx: o.x * T + 16, cy: (o.y + 1) * T - 1, rx: 15, ry: 3, a: 0.22 } };
+    case 'lamp': return { spr: OBJS.lamp, x: o.x * T, y: o.y * T, w: 16, h: 16, sort: (o.y + 1) * T, sh: { cx: o.x * T + 8, cy: (o.y + 1) * T - 1, rx: 4, ry: 2, a: 0.24 } };
+    case 'pot': return { spr: OBJS.pot, x: o.x * T + 1, y: o.y * T + 2, w: 14, h: 14, sort: (o.y + 1) * T, sh: { cx: o.x * T + 8, cy: (o.y + 1) * T - 1, rx: 5, ry: 2, a: 0.22 } };
+    case 'sign': return { spr: OBJS.sign, x: o.x * T, y: o.y * T, w: 16, h: 16, sort: (o.y + 1) * T, sh: { cx: o.x * T + 8, cy: (o.y + 1) * T - 1, rx: 4, ry: 2, a: 0.22 } };
+    case 'post': return { spr: OBJS.post, x: o.x * T + 5, y: o.y * T + 2, w: 6, h: 14, sort: (o.y + 1) * T, sh: { cx: o.x * T + 8, cy: (o.y + 1) * T - 1, rx: 3, ry: 2, a: 0.20 } };
+    case 'scarecrow': return { spr: OBJS.scarecrow, x: o.x * T, y: o.y * T - 14, w: 16, h: 30, sort: (o.y + 1) * T, sh: { cx: o.x * T + 8, cy: (o.y + 1) * T - 2, rx: 6, ry: 2, a: 0.24 } };
+    case 'hay': return { spr: OBJS.hay, x: o.x * T - 1, y: (o.y + 1) * T - 16, w: 18, h: 16, sort: (o.y + 1) * T, sh: { cx: o.x * T + 8, cy: (o.y + 1) * T - 2, rx: 8, ry: 2, a: 0.22 } };
+    case 'fountain': return { spr: OBJS.fountain, x: o.x * T, y: o.y * T, w: 48, h: 48, sort: (o.y + 3) * T, sh: { cx: o.x * T + 24, cy: o.y * T + 40, rx: 22, ry: 6, a: 0.24 } };
+    case 'stall': return { spr: OBJS.stall, x: o.x * T - 6, y: (o.y + 2) * T - 40, w: 44, h: 40, sort: (o.y + 2) * T, sh: { cx: o.x * T + 16, cy: (o.y + 2) * T - 3, rx: 18, ry: 4, a: 0.24 } };
     default: return null;
   }
 }
@@ -695,6 +755,14 @@ function drawObjects() {
     for (const n of G.npcs) drawList.push({ char: true, x: n.x - CHAR_W / 2, y: n.y - CHAR_H, sort: n.y, who: 'npc', npc: n });
   }
   drawList.sort((a, b) => a.sort - b.sort);
+  // 접지 그림자 먼저 — 오브젝트가 땅에 붙어 보이게
+  for (const d of drawList) {
+    if (d.sh) groundShadow(d.sh.cx, d.sh.cy, d.sh.rx, d.sh.ry, d.sh.a);
+    else if (d.kind === 'obs') {
+      const gy = (d.sort || 0) - 1;
+      groundShadow(d.x + (d.w || 16) / 2, gy, d.w > 20 ? 11 : 6, 3, 0.22);
+    }
+  }
   for (const d of drawList) {
     if (d.char) {
       if (d.who === 'me') drawMe(now);
@@ -704,11 +772,15 @@ function drawObjects() {
       ctx.drawImage(d.spr, d.x, d.y);
       ctx.fillStyle = 'rgba(255,255,255,0.9)';
       ctx.fillRect(d.x + 6, d.y + 4, 4, 3);
+    } else if (d.kind === 'obs' && ((d.gx * 7 + d.gy * 13) & 1)) {
+      // 장애물은 자리마다 좌우를 뒤집어 같은 그림이 반복돼 보이지 않게
+      ctx.save();
+      ctx.translate(Math.round(d.x) + d.spr.width, Math.round(d.y));
+      ctx.scale(-1, 1);
+      ctx.drawImage(d.spr, 0, 0);
+      ctx.restore();
     } else {
       ctx.drawImage(d.spr, Math.round(d.x), Math.round(d.y));
-      if (d.kind === 'obs' && d.sort < (G.player.y + 8)) {
-        // 캐릭터 뒤에 있을 땐 그대로 (정렬로 처리)
-      }
     }
   }
 }
@@ -722,10 +794,21 @@ function charFrame(anim, moving) {
 
 const CHAR_W = ART.CHAR_W || 24, CHAR_H = ART.CHAR_H || 36;
 
+// 픽셀 단위 계단 타원 그림자 — 부드럽게 퍼지되 도트가 살아 있습니다.
+function groundShadow(cx, cy, rx, ry, a = 0.24) {
+  if (a == null) a = 0.24;
+  cx = Math.round(cx); cy = Math.round(cy);
+  for (let dy = -ry; dy <= ry; dy++) {
+    const fall = 1 - Math.abs(dy) / (ry + 1);
+    const w = Math.round(rx * Math.sqrt(Math.max(0, 1 - (dy * dy) / ((ry + 0.4) * (ry + 0.4)))));
+    if (w < 1) continue;
+    ctx.fillStyle = `rgba(48,33,22,${(a * fall).toFixed(3)})`;
+    ctx.fillRect(cx - w, cy + dy, w * 2, 1);
+  }
+}
+
 function drawShadow(x, y) {
-  ctx.fillStyle = 'rgba(0,0,0,0.22)';
-  ctx.fillRect(x - 8, y - 1, 16, 3);
-  ctx.fillRect(x - 5, y + 2, 10, 1);
+  groundShadow(x, y + 1, 7, 3, 0.34);
 }
 
 function drawCharSprite(spr, x, y) {
@@ -1047,7 +1130,7 @@ function drawAmbient(minute) {
   if (!color) return;
   ctx.fillStyle = color;
   ctx.globalAlpha = a;
-  ctx.fillRect(0, 0, VW, VH);
+  ctx.fillRect(0, 0, canvas.width, canvas.height);   // DPR 배율까지 덮도록 캔버스 크기 기준
   ctx.globalAlpha = 1;
 }
 
@@ -2144,6 +2227,7 @@ async function loadConfig() {
   const data = await res.json();
   CFG = data.config;
   TILES = await ART.buildTiles();
+  DECOR = await ART.buildDecor();
   OBJS = await ART.buildObjects();
   CHARS = await ART.buildChars();
   ICONS = await ART.buildIcons();

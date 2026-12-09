@@ -68,7 +68,7 @@ await page.screenshot({ path: `${SHOT}/06-bridge.png` });
 // 저녁 · 밤
 await go(page, 14, 8, 1290);
 await page.screenshot({ path: `${SHOT}/07-evening.png` });
-await go(page, 30, 22, 1400);
+await go(page, 41, 20, 1390);
 await page.screenshot({ path: `${SHOT}/08-night.png` });
 
 // v13과 같은 자리 (Before/After 비교 시트용)

@@ -65,8 +65,8 @@ export async function advanceDay(env, village, expectedDay, opts = {}) {
   return { ok: true, day: next, from: day, reports: perPlayer };
 }
 
-export async function harvestReport(env, player, day) {
-  const r = await env.DB.prepare('SELECT * FROM shipment_reports WHERE player = ? AND day = ?').bind(player, day).first();
+/** shipment_reports 행 하나를 아침 정산 화면용 { day, total, items } 로 바꿉니다. */
+export function parseReport(r) {
   if (!r) return null;
   let items = [];
   try {

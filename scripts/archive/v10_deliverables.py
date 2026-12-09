@@ -4,7 +4,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]  # scripts/archive/ → 저장소 루트
 OUT = ROOT.parent.parent / 'downloads' / 'cozy-village-pixel-v10'
 SHOTS = ROOT.parent.parent / 'downloads' / 'cozy-village-pixel-v5'
 CHARS = ROOT / 'public' / 'assets' / 'chars'

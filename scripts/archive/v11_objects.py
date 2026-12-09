@@ -1,6 +1,6 @@
 """v11 월드 오브젝트 — 나무·건물·소품·작물·아이콘.
 
-`build_v11_world.py` 가 불러 쓰는 모듈입니다. 크기는 app.js 의 앵커(objAnchor)가
+`build_v11_world.py` 가 불러 쓰는 모듈입니다. 크기는 public/js/actors.js 의 앵커(objAnchor)가
 쓰는 값과 정확히 같아야 합니다(집 96×112 · 주민 집 80×96 · 나무 46×64 …).
 """
 from __future__ import annotations

@@ -7,7 +7,7 @@ import {
   toolTiles, toolSpec, staminaForTool, farmingLevel, farmingBonusChance,
   farmingProgress, farmingRewardText,
 } from './world.js';
-import { advanceDay, ensureVillage, harvestReport } from './day.js';
+import { advanceDay, ensureVillage, parseReport } from './day.js';
 
 export { VillageHub } from './hub.js';
 
@@ -77,21 +77,27 @@ async function gainFarmingXp(env, pid, amount, cur) {
   return { xp, level, gained: n, leveledUp: level > cur.level, from: cur.level, reward: farmingRewardText(level) };
 }
 
+/**
+ * 한 사람이 보는 마을 상태 전체를 만듭니다.
+ * 왕복을 줄이려고 ① 날짜·도구/스킬을 함께 읽고 ② 나머지 읽기 7개를 D1 batch 한 번으로 보냅니다.
+ * 내 기력·동화·위치는 여기서 새로 읽으므로, 동작 뒤에 players 행을 다시 읽어 넘길 필요가 없습니다.
+ */
 async function buildState(env, me) {
   const v = me.village;
-  const vill = await ensureVillage(env, v);
+  const [vill, prog] = await Promise.all([ensureVillage(env, v), readProgress(env, me.id)]);
   const day = vill.day;
-  const prog = await readProgress(env, me.id);
   const farmLv = prog.skills.farming.level;
-  const [players, plots, obs, inv, ships, sleepers, report] = await Promise.all([
-    env.DB.prepare('SELECT id, name, character, shirt, slot, coins, stamina FROM players WHERE village = ? ORDER BY slot').bind(v).all(),
-    env.DB.prepare('SELECT * FROM plots WHERE village = ?').bind(v).all(),
-    env.DB.prepare('SELECT gx, gy, kind FROM obstacles WHERE village = ?').bind(v).all(),
-    env.DB.prepare('SELECT item, qty FROM inventory WHERE player = ? AND qty > 0').bind(me.id).all(),
-    env.DB.prepare('SELECT item, qty, price FROM shipments WHERE village = ? AND player = ? AND day = ?').bind(v, me.id, day).all(),
-    env.DB.prepare('SELECT player FROM sleeps WHERE village = ? AND day = ?').bind(v, day).all(),
-    harvestReport(env, me.id, day - 1),
+  const [players, plots, obs, inv, ships, sleepers, reportRows] = await env.DB.batch([
+    env.DB.prepare('SELECT id, name, character, shirt, slot, coins, stamina, x, y FROM players WHERE village = ? ORDER BY slot').bind(v),
+    env.DB.prepare('SELECT * FROM plots WHERE village = ?').bind(v),
+    env.DB.prepare('SELECT gx, gy, kind FROM obstacles WHERE village = ?').bind(v),
+    env.DB.prepare('SELECT item, qty FROM inventory WHERE player = ? AND qty > 0').bind(me.id),
+    env.DB.prepare('SELECT item, qty, price FROM shipments WHERE village = ? AND player = ? AND day = ?').bind(v, me.id, day),
+    env.DB.prepare('SELECT player FROM sleeps WHERE village = ? AND day = ?').bind(v, day),
+    env.DB.prepare('SELECT * FROM shipment_reports WHERE player = ? AND day = ?').bind(me.id, day - 1),
   ]);
+  const report = parseReport(reportRows.results[0]);
+  me = { ...me, ...(players.results.find((r) => r.id === me.id) || {}) };
   const plotsOut = plots.results.map((p) => {
     const c = p.item ? CROPS[p.item] : null;
     return {
@@ -244,10 +250,9 @@ async function doAction(env, me, body) {
         .bind(v, x.gx, x.gy)
     ));
     const xp = await gainFarmingXp(env, me.id, FARMING.xp.till * targets.length, prog.skills.farming);
-    const fresh = await env.DB.prepare('SELECT * FROM players WHERE id = ?').bind(me.id).first();
     return json({
       ok: true, applied: targets.length, tiles: targets, staminaCost: cost, xp,
-      state: await buildState(env, fresh),
+      state: await buildState(env, me),
     });
   } else if (type === 'plant') {
     const t = readTile(p);
@@ -295,10 +300,9 @@ async function doAction(env, me, body) {
         .bind(vill.day, v, x.gx, x.gy)
     ));
     const xp = await gainFarmingXp(env, me.id, FARMING.xp.water * targets.length, prog.skills.farming);
-    const fresh = await env.DB.prepare('SELECT * FROM players WHERE id = ?').bind(me.id).first();
     return json({
       ok: true, applied: targets.length, tiles: targets, staminaCost: cost, xp,
-      state: await buildState(env, fresh),
+      state: await buildState(env, me),
     });
   } else if (type === 'harvest') {
     const t = readTile(p);
@@ -324,10 +328,9 @@ async function doAction(env, me, body) {
       ).bind(me.id, plot.item, got),
     ]);
     const xp = await gainFarmingXp(env, me.id, FARMING.xp.harvest, prog.skills.farming);
-    const fresh = await env.DB.prepare('SELECT * FROM players WHERE id = ?').bind(me.id).first();
     return json({
       ok: true, harvested: { item: plot.item, name: crop.name, qty: got, bonus }, xp,
-      state: await buildState(env, fresh),
+      state: await buildState(env, me),
     });
   } else if (type === 'clear') {
     const t = readTile(p);
@@ -349,10 +352,9 @@ async function doAction(env, me, body) {
         'INSERT INTO inventory (player, item, qty) VALUES (?,?,?) ON CONFLICT(player,item) DO UPDATE SET qty = qty + excluded.qty'
       ).bind(me.id, reward.item, reward.qty),
     ]);
-    const fresh = await env.DB.prepare('SELECT * FROM players WHERE id = ?').bind(me.id).first();
     return json({
       ok: true, cleared: { kind: ob.kind, item: reward.item, qty: reward.qty },
-      state: await buildState(env, fresh),
+      state: await buildState(env, me),
     });
   } else if (type === 'ship') {
     const vill = await ensureVillage(env, v);
@@ -389,8 +391,7 @@ async function doAction(env, me, body) {
       env.DB.prepare('UPDATE inventory SET qty = qty - 1 WHERE player = ? AND item = ?').bind(me.id, item),
       env.DB.prepare('UPDATE players SET stamina = MIN(100, stamina + ?) WHERE id = ?').bind(meta.stamina, me.id),
     ]);
-    const fresh = await env.DB.prepare('SELECT * FROM players WHERE id = ?').bind(me.id).first();
-    return json({ ok: true, ate: { item, stamina: meta.stamina }, state: await buildState(env, fresh) });
+    return json({ ok: true, ate: { item, stamina: meta.stamina }, state: await buildState(env, me) });
   } else if (type === 'upgrade') {
     const tool = String(p.tool || '');
     if (!TOOL_KINDS.includes(tool)) return fail('unknown_tool', '그런 도구는 없어요.');
@@ -406,11 +407,10 @@ async function doAction(env, me, body) {
         'INSERT INTO tools (player, tool, level, updated) VALUES (?,?,?,?) ON CONFLICT(player,tool) DO UPDATE SET level = excluded.level, updated = excluded.updated'
       ).bind(me.id, tool, cur + 1, Date.now()),
     ]);
-    const fresh = await env.DB.prepare('SELECT * FROM players WHERE id = ?').bind(me.id).first();
     return json({
       ok: true,
       upgraded: { tool, name: TOOL_NAMES[tool], from: cur, to: cur + 1, coins: next.coins, label: next.label },
-      state: await buildState(env, fresh),
+      state: await buildState(env, me),
     });
   } else if (type === 'grant') {
     if (env.TEST_MODE !== '1') return fail('not_found', '없는 동작이에요.', 404);
@@ -425,14 +425,11 @@ async function doAction(env, me, body) {
   } else if (type === 'endday') {
     if (env.TEST_MODE !== '1') return fail('not_found', '없는 동작이에요.', 404);
     const res = await advanceDay(env, v);
-    const fresh = await env.DB.prepare('SELECT * FROM players WHERE id = ?').bind(me.id).first();
-    return json({ ok: res.ok, day: res.day, state: await buildState(env, fresh) });
+    return json({ ok: res.ok, day: res.day, state: await buildState(env, me) });
   } else {
     return fail('unknown_action', '없는 동작이에요.');
   }
-
-  const fresh = await env.DB.prepare('SELECT * FROM players WHERE id = ?').bind(me.id).first();
-  return json({ ok: true, state: await buildState(env, fresh) });
+  return json({ ok: true, state: await buildState(env, me) });
 }
 
 export default {
@@ -480,8 +477,7 @@ export default {
           { method: 'POST' }
         );
         const data = await res.json();
-        const fresh = await env.DB.prepare('SELECT * FROM players WHERE id = ?').bind(me.id).first();
-        return json({ ...data, state: data.ok ? await buildState(env, fresh) : undefined });
+        return json({ ...data, state: data.ok ? await buildState(env, me) : undefined });
       }
       if (path === '/api/debug/clock' && request.method === 'POST') {
         if (env.TEST_MODE !== '1') return fail('not_found', '없는 주소예요.', 404);

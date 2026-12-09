@@ -3,10 +3,10 @@
 # 사용: sh tests/run-local.sh [테스트 파일]
 set -e
 cd "$(dirname "$0")/.."
-export PATH=/workspace/tools/node-v22.14.0-linux-x64/bin:$PATH
+[ -d /workspace/tools/node-v22.14.0-linux-x64/bin ] && export PATH=/workspace/tools/node-v22.14.0-linux-x64/bin:$PATH
 export LD_LIBRARY_PATH=/workspace/tools-libs/root/usr/lib/x86_64-linux-gnu:/workspace/tools-libs/root/lib/x86_64-linux-gnu
 
-TEST_FILE=${1:-tests/e2e-test.mjs}
+TEST_FILE=${1:-tests/e2e.mjs}
 PORT=${PORT:-8787}
 
 if ! curl -s -m 2 "http://127.0.0.1:${PORT}/health" | grep -q '"ok":true'; then

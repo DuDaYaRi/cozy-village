@@ -14,10 +14,10 @@ from pathlib import Path
 
 from PIL import Image
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # archive/ 에서 scripts/ 의 cozy_art 를 씁니다
 from cozy_art import flatten_cells, ground_sheet, match_mean, moss_joints  # noqa: E402
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]  # scripts/archive/ → 저장소 루트
 SRC = ROOT.parent.parent / 'downloads' / 'cozy-village-cozy-tone-v3' / 'src'
 OUT = ROOT.parent.parent / 'downloads' / 'cozy-village-cozy-tone-v3' / 'candidates'
 REF = ROOT.parent.parent / 'downloads' / 'cozy-village-cozy-tone-v3' / '_before' / 'path-before.png'

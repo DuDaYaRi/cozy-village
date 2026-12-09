@@ -1,0 +1,49 @@
+// 포근한 마을 — 서버 설정(CFG)·그림 에셋·서버 상태(S)를 들고, 받아 온 상태를 반영합니다
+import * as ART from '../art.js';
+import { G } from './core.js';
+import { buildCollision, key, obstaclesMap } from './map.js';
+import { initNPCs } from './npc.js';
+import { renderHUD, showLevelUp } from './hud.js';
+
+export let CFG = null;
+export let TILES, DECOR = [], OBJS, CHARS, ICONS, CROP_ART;
+export let S = null;              // 서버 상태
+export let PLOT_MAP = new Map();
+
+export let OBS = new Map();
+
+export function applyState(st) {
+  const prev = S;
+  S = st;
+  OBS = obstaclesMap();
+  PLOT_MAP = new Map(st.plots.map((p) => [key(p.gx, p.gy), p]));
+  if (!G.player.placed) {
+    const spawn = st.me.slot === 1 ? CFG.spawn2 : CFG.spawn;
+    G.player.x = spawn.x; G.player.y = spawn.y;
+    G.player.placed = true;
+  }
+  // 농사 레벨업 축하 배너 (처음 상태를 받을 때는 띄우지 않습니다)
+  const nowLv = st.me?.farming?.level ?? 0;
+  if (G.stateReady && prev && nowLv > (prev.me?.farming?.level ?? 0)) {
+    const reward = (CFG.farming.rewards[nowLv - 1] || {}).text || '';
+    showLevelUp(`농사 Lv.${nowLv}`, reward);
+  }
+  G.stateReady = true;
+  renderHUD();
+}
+
+// ── 시작 ────────────────────────────────────────────────
+export async function loadConfig() {
+  const res = await fetch('/api/config');
+  const data = await res.json();
+  CFG = data.config;
+  TILES = await ART.buildTiles();
+  DECOR = await ART.buildDecor();
+  OBJS = await ART.buildObjects();
+  CHARS = await ART.buildChars();
+  ICONS = await ART.buildIcons();
+  CROP_ART = await ART.buildCrops(CFG.crops);
+
+  buildCollision();
+  initNPCs();
+}

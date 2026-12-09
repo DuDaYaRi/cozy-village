@@ -15,7 +15,7 @@ import numpy as np
 import os
 
 CELL_W, CELL_H = 64, 80
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # scripts/archive/ → 저장소 루트
 SRC = os.path.join(ROOT, 'public', 'assets', 'chars')
 DIRS = ['down', 'up', 'left']
 

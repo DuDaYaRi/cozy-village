@@ -7,7 +7,7 @@
 - **실서버**: https://cozy-village.kim-eundong.workers.dev
 - **GitHub**: https://github.com/DuDaYaRi/cozy-village
 - **스크린샷(v14 돌길·잔디 경계)**: `downloads/cozy-village-cozy-tone-v2/`
-  - `compare-01-house-path.png` · `compare-03-plaza.png` **Before(v13) / After(v14)** 나란히 비교
+  - `compare-01-house-path.png` · `compare-02-farm.png` · `compare-03-plaza.png` · `compare-05-bridge.png` **Before(v13) / After(v14)** 나란히 비교
   - `01-house-path.png` 집 앞 돌길 · `02-main-road.png` 큰 길 · `03-farm-lane.png` 농장 길목
   - `04-plaza-shop.png` 광장+잡화점 · `05-plaza-corner.png` 광장 모서리 · `06-bridge.png` 다리
   - `07-evening.png` 저녁 · `08-night.png` 밤 · `09-mobile-village.png` / `10-mobile-plaza.png` 모바일 가로

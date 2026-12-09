@@ -71,19 +71,15 @@ await page.screenshot({ path: `${SHOT}/07-evening.png` });
 await go(page, 30, 22, 1400);
 await page.screenshot({ path: `${SHOT}/08-night.png` });
 
-// 근접 확인용 — 같은 자리를 확대해 저장(경계 검증)
-for (const [name, gx, gy, m] of [
-  ['zoom-house-front', 11, 10, 600],
-  ['zoom-path-turn', 15, 20, 700],
-  ['zoom-plaza-edge', 44, 17, 720],
-  ['zoom-plaza-path', 43, 28, 700],
-]) {
-  await go(page, gx, gy, m);
-  await page.screenshot({
-    path: `${SHOT}/${name}.png`,
-    clip: { x: 320, y: 180, width: 640, height: 440 },
-  });
-}
+// v13과 같은 자리 (Before/After 비교 시트용)
+await go(page, 20, 15, 640);
+await page.screenshot({ path: `${SHOT}/_match-farm.png` });
+await go(page, 41, 19, 700);
+await page.screenshot({ path: `${SHOT}/_match-plaza.png` });
+await go(page, 44, 13, 720);
+await page.screenshot({ path: `${SHOT}/_match-shop.png` });
+await go(page, 52, 21, 760, 'right');
+await page.screenshot({ path: `${SHOT}/_match-bridge.png` });
 
 // 모바일 가로
 const mp = await newPage({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'mobile');

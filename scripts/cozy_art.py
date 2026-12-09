@@ -246,6 +246,18 @@ def match_mean(img: Image.Image, ref: Image.Image, strength: float = 1.0) -> Ima
     return Image.fromarray(np.clip(a + diff, 0, 255).astype(np.uint8), 'RGB')
 
 
+def match_mean_rgb(img: Image.Image, rgb, strength: float = 1.0) -> Image.Image:
+    """시트 평균색을 고정 RGB 로 맞춥니다.
+
+    이전 판 시트의 평균색을 상수로 들고 있으면, 그 시트를 기준으로 톤을 맞춘
+    이웃 타일(광장)이 다시 구워도 픽셀 그대로 유지됩니다.
+    """
+    a = np.asarray(img).astype(np.float32)
+    target = np.array(rgb, dtype=np.float32)
+    diff = (target - a.reshape(-1, 3).mean(axis=0)) * strength
+    return Image.fromarray(np.clip(a + diff, 0, 255).astype(np.uint8), 'RGB')
+
+
 def moss_joints(img: Image.Image, amount: float = 0.26, q: float = 0.35,
                 moss=(104, 118, 62)) -> Image.Image:
     """돌판 사이 어두운 틈새를 이끼·잔디빛 쪽으로 살짝 당깁니다.

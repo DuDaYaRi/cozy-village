@@ -20,7 +20,7 @@ const act = (s, type, payload = {}) => post('/api/action', { ...auth(s), type, p
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const health = await (await fetch(BASE + '/health')).json();
-check('버전 v14-cozy', health.version === 'v14-cozy', health.version);
+check('버전 v15-cozy', health.version === 'v15-cozy', health.version);
 
 // ── 1. 마을 만들기 · 새 필드 ───────────────────────
 const created = await post('/api/village/create', { name: '유준', character: 'boy', shirt: 'blue' });

@@ -21,7 +21,7 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cozy_art import (  # noqa: E402
     darken, fit_sprite, flatten_cells, ground_sheet, highpass, key_magenta, match_mean,
-    moss_joints, soften, split_grid,
+    match_mean_rgb, moss_joints, soften, split_grid,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -76,7 +76,12 @@ DECALS = ['tuft', 'clover', 'flower_white', 'flower_pink',
 GROUND = {
     'grass': dict(f='tex_grass2.png', hp=30.0, flat=0.85),
     'grass_dry': dict(f='tex_grass.png', hp=22.0, mul=(1.03, 0.98, 0.84), warm=(12, 7, 0), flat=0.7),
-    'path': dict(f='tex_path2.png', moss=0.26),
+    # v15 — 집·농장 쪽 좁은 돌길은 '작은 조약돌' 시트로 교체 (광장은 v14 그대로).
+    #   · 돌 지름 약 6px → 16px 폭 한 칸 길에도 온전한 돌이 2~3개 들어가 반토막이 나지 않습니다.
+    #   · tone_mean 은 v14 path 시트의 평균색 — 광장이 path 평균에 톤을 맞추므로 고정값으로 둬야
+    #     광장 시트가 픽셀 하나 바뀌지 않습니다.
+    'path': dict(f='tex_path_small.png', hp_post=26.0, moss=0.22, flat=0.7,
+                 tone_mean=(180.3, 156.8, 112.5)),
     'plaza': dict(f='tex_plaza2.png', hp=30.0, moss=0.24, tone_to='path', tone=0.9),
     'water': dict(f='tex_water2.png'),
     'sand': dict(f='tex_sand.png', hp=18.0, soften=0.18, mul=(0.94, 0.92, 0.86), flat=0.5),
@@ -197,10 +202,12 @@ def build_decals():
     return made
 
 
-def build_ground():
+def build_ground(only_names: set[str] | None = None):
     made = []
     built = {}
     for name, opt in GROUND.items():
+        if only_names and name not in only_names:
+            continue
         path = SRC / opt['f']
         if not path.exists():
             print(f'  ! 텍스처 없음: {opt["f"]}')
@@ -208,12 +215,16 @@ def build_ground():
         img = ground_sheet(path, base=opt.get('base', 256), crop_frac=opt.get('crop', 1.0),
                            ramp=opt.get('ramp', 0.18), hp=opt.get('hp', 0.0),
                            soften_amt=opt.get('soften', 0.0))
+        if opt.get('hp_post'):
+            img = highpass(img, opt['hp_post'])
         if opt.get('mul'):
             img = darken(img, mul=opt['mul'], warm=opt.get('warm', (0, 0, 0)))
         if opt.get('moss'):
             img = moss_joints(img, amount=opt['moss'])
         if opt.get('flat'):
             img = flatten_cells(img, strength=opt['flat'])
+        if opt.get('tone_mean'):
+            img = match_mean_rgb(img, opt['tone_mean'])
         built[name] = img
         made.append(name)
     # 바닥끼리 톤 맞춤 — 광장이 길보다 밝아 경계에서 색이 끊기는 문제
@@ -229,9 +240,25 @@ def build_ground():
 if __name__ == '__main__':
     if not SRC.exists():
         raise SystemExit(f'원화 폴더가 없습니다: {SRC}')
-    print('구조물:', ', '.join(f'{n}{s}' for n, s in build_objects()))
-    print('소품  :', ', '.join(f'{n}{s}' for n, s in build_props()))
-    print('작물  :', ', '.join(build_crops()))
-    print('아이콘:', ', '.join(build_icons()))
-    print('데칼  :', ', '.join(build_decals()))
-    print('바닥  :', ', '.join(build_ground()))
+    argv = sys.argv[1:]
+    # `--only ground` 처럼 한 묶음만 다시 굽습니다(부분 수정 시 다른 에셋은 건드리지 않음).
+    # `--only-ground path` 는 바닥 한 장만 다시 굽습니다.
+    only = None
+    if '--only' in argv:
+        only = set(argv[argv.index('--only') + 1].split(','))
+    only_ground = None
+    if '--only-ground' in argv:
+        only_ground = set(argv[argv.index('--only-ground') + 1].split(','))
+        if only is None:
+            only = {'ground'}
+    if only is None or 'objs' in only:
+        print('구조물:', ', '.join(f'{n}{s}' for n, s in build_objects()))
+        print('소품  :', ', '.join(f'{n}{s}' for n, s in build_props()))
+    if only is None or 'crops' in only:
+        print('작물  :', ', '.join(build_crops()))
+    if only is None or 'icons' in only:
+        print('아이콘:', ', '.join(build_icons()))
+    if only is None or 'decor' in only:
+        print('데칼  :', ', '.join(build_decals()))
+    if only is None or 'ground' in only:
+        print('바닥  :', ', '.join(build_ground(only_ground)))

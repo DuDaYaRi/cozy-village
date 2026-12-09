@@ -1,8 +1,8 @@
 {
   "name": "cozy-village",
   "private": true,
-  "version": "14.0.0",
-  "description": "포근한 마을 v14 — 돌길·광장·모래 경계 자동 타일링(둥글린 모서리·잔디 끝단·접지 그림자·틈새 이끼) + 코지 톤 비주얼·도구 스윙·농사 스킬 2인 협동 농장 생활 게임 (Cloudflare Workers + Durable Objects + D1)",
+  "version": "15.0.0",
+  "description": "포근한 마을 v15 — 좁은 돌길을 작은 조약돌 시트로 교체(광장 유지) + v14 돌길·광장 경계 자동 타일링 + 코지 톤 비주얼·도구 스윙·농사 스킬 2인 협동 농장 생활 게임 (Cloudflare Workers + Durable Objects + D1)",
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
@@ -34,7 +34,12 @@
     "shots:v14": "sh tests/run-local.sh tests/v14-capture.mjs",
     "zoom:v14": "sh tests/run-local.sh tests/v14-zoom.mjs",
     "test:v14": "sh tests/run-local.sh tests/v12-api.mjs",
-    "test:v14:e2e": "sh tests/run-local.sh tests/v12-e2e.mjs"
+    "test:v14:e2e": "sh tests/run-local.sh tests/v12-e2e.mjs",
+    "test:v15": "sh tests/run-local.sh tests/v12-api.mjs",
+    "test:v15:e2e": "sh tests/run-local.sh tests/v12-e2e.mjs",
+    "shots:v15": "sh tests/run-local.sh tests/v14-capture.mjs",
+    "prod:v15": "node tests/v15-prod.mjs",
+    "path:v15": "python3 scripts/build_cozy_world.py --only-ground path"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"

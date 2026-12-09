@@ -203,11 +203,9 @@ def build_ground():
         if not path.exists():
             print(f'  ! 텍스처 없음: {opt["f"]}')
             continue
-        img = ground_sheet(path, base=opt.get('base', 256), crop_frac=opt.get('crop', 1.0), ramp=opt.get('ramp', 0.18))
-        if opt.get('hp'):
-            img = highpass(img, opt['hp'])
-        if opt.get('soften'):
-            img = soften(img, opt['soften'], radius=2.4)
+        img = ground_sheet(path, base=opt.get('base', 256), crop_frac=opt.get('crop', 1.0),
+                           ramp=opt.get('ramp', 0.18), hp=opt.get('hp', 0.0),
+                           soften_amt=opt.get('soften', 0.0))
         if opt.get('mul'):
             img = darken(img, mul=opt['mul'], warm=opt.get('warm', (0, 0, 0)))
         save(img, f'ground/{name}.png')

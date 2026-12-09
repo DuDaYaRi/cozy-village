@@ -63,6 +63,33 @@ await page.screenshot({ path: `${SHOT}/06-evening.png` });
 await go(page, 30, 22, 1400);
 await page.screenshot({ path: `${SHOT}/07-night.png` });
 
+// ── 작물 4종 밭 (주인공 포함) ────────────────────────────
+await page.evaluate(async () => {
+  const g = window.__game;
+  const crops = ['seed-turnip', 'seed-potato', 'seed-strawberry', 'seed-corn'];
+  let n = 0;
+  for (let gy = 18; gy < 22; gy++) {
+    for (let gx = 16; gx < 20; gx++) {
+      await g.act('grant', { stamina: 1 });
+      await g.act('clear', { gx, gy });
+      await g.act('till', { gx, gy });
+      const seed = crops[n % crops.length];
+      await g.act('grant', { item: seed, qty: 1 });
+      await g.act('plant', { gx, gy, seed });
+      n++;
+    }
+  }
+  await g.act('growall'); await g.act('growall');
+  await g.refresh();
+  document.getElementById('toast').hidden = true;
+});
+await go(page, 17, 17, 660);
+await page.screenshot({ path: `${SHOT}/10-crops.png` });
+
+// ── 집 + 농장 한 화면 ────────────────────────────────────
+await go(page, 10, 12, 700);
+await page.screenshot({ path: `${SHOT}/11-houses-farm.png` });
+
 // ── 모바일 가로 ──────────────────────────────────────────
 const m = await newPage({
   viewport: { width: 844, height: 390 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true,

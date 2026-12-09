@@ -191,8 +191,13 @@ def soften(img: Image.Image, amount: float = 0.35, radius: float = 2.0) -> Image
 
 
 def ground_sheet(path: Path, base: int = 256, crop_frac: float = 1.0,
-                 colors: int = 128, ramp: float = 0.18) -> Image.Image:
-    """원화 텍스처를 base×base 로 줄이고 무봉제 주기 타일(2·base 정사각 시트)로 만듭니다."""
+                 colors: int = 128, ramp: float = 0.18,
+                 hp: float = 0.0, soften_amt: float = 0.0) -> Image.Image:
+    """원화 텍스처를 base×base 무봉제 주기 시트로 만듭니다.
+
+    대비 완화·고주파 보정은 반드시 offset_blend **전에** 겁니다.
+    (블러는 경계를 넘어 계산하지 않으므로, 섞은 뒤에 걸면 이음선이 다시 생깁니다.)
+    """
     im = Image.open(path).convert('RGB')
     s = min(im.size)
     im = im.crop(((im.width - s) // 2, (im.height - s) // 2,
@@ -204,8 +209,13 @@ def ground_sheet(path: Path, base: int = 256, crop_frac: float = 1.0,
     im = im.resize((base, base), Image.BOX)
     arr = grade(np.asarray(im).astype(np.float32))
     im = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), 'RGB')
+    if soften_amt:
+        im = soften(im, soften_amt, radius=2.4)
+    if hp:
+        im = highpass(im, hp)
     im = im.quantize(colors=colors, method=Image.MEDIANCUT, dither=Image.Dither.NONE).convert('RGB')
-    return offset_blend(im, ramp)
+    im = offset_blend(im, ramp)
+    return im.quantize(colors=colors, method=Image.MEDIANCUT, dither=Image.Dither.NONE).convert('RGB')
 
 
 def darken(img: Image.Image, mul=(0.86, 0.88, 0.92), warm=(4, 2, 0)) -> Image.Image:

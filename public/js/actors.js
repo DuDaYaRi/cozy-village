@@ -3,7 +3,7 @@ import * as ART from '../art.js';
 import { G, T, clamp, lerp, swingOf } from './core.js';
 import { CFG, CHARS, ICONS, OBJS, OBS, S } from './state.js';
 import { isMap, mapOf, sceneOfPeer } from './map.js';
-import { ctx } from './view.js';
+import { ctx, snap } from './view.js';
 import { GHOST_LIFE } from './fx.js';
 import { now } from './render.js';
 
@@ -165,7 +165,7 @@ export const CHAR_W = ART.CHAR_W || 24, CHAR_H = ART.CHAR_H || 36;
 // 픽셀 단위 계단 타원 그림자 — 부드럽게 퍼지되 도트가 살아 있습니다.
 export function groundShadow(cx, cy, rx, ry, a = 0.24) {
   if (a == null) a = 0.24;
-  cx = Math.round(cx); cy = Math.round(cy);
+  cx = snap(cx); cy = snap(cy);   // v18 — 캐릭터와 같은 디바이스 픽셀 격자
   for (let dy = -ry; dy <= ry; dy++) {
     const fall = 1 - Math.abs(dy) / (ry + 1);
     const w = Math.round(rx * Math.sqrt(Math.max(0, 1 - (dy * dy) / ((ry + 0.4) * (ry + 0.4)))));
@@ -180,7 +180,8 @@ export function drawShadow(x, y) {
 }
 
 export function drawCharSprite(spr, x, y) {
-  ctx.drawImage(spr, Math.round(x - CHAR_W / 2), Math.round(y - CHAR_H));
+  // v18 — 월드 정수 px 로 반올림하면 카메라와 따로 놀아 1px 떨렸습니다. 디바이스 픽셀 격자에 맞춥니다.
+  ctx.drawImage(spr, snap(x - CHAR_W / 2), snap(y - CHAR_H));
 }
 
 export function drawMe(t) {
@@ -203,8 +204,18 @@ export function drawMe(t) {
 export function drawPeer(peer, t) {
   const set = CHARS[peer.character === 'girl' ? 'girl' : 'boy'];
   const f = charFrame(t / 120 + peer.x * 0.1, peer.moving);
-  peer.rx = lerp(peer.rx, peer.x, 0.25);
-  peer.ry = lerp(peer.ry, peer.y, 0.25);
+  // v18 — 친구 위치는 이동 중 10Hz 로 옵니다. 프레임 수와 상관없이 같은 속도로 따라가도록 dt 기반 지수 보간
+  // (시간상수 1/12 초 ≈ 83ms, 다음 패킷 100ms 전에 약 70% 따라잡음). 한 번에 48px 넘게 튀면(장면 이동) 바로 옮깁니다.
+  const pdt = Math.min(0.1, Math.max(0, (t - (peer.drawAt || t)) / 1000));
+  peer.drawAt = t;
+  if (!Number.isFinite(peer.rx) || !Number.isFinite(peer.ry) || Math.hypot(peer.x - peer.rx, peer.y - peer.ry) > 48) {
+    peer.rx = peer.x; peer.ry = peer.y;
+  }
+  else {
+    const k = 1 - Math.exp(-12 * pdt);
+    peer.rx = lerp(peer.rx, peer.x, k);
+    peer.ry = lerp(peer.ry, peer.y, k);
+  }
   drawShadow(peer.rx, peer.ry);
   const swinging = peer.swing && t - (peer.swingAt || 0) < 480;
   if (swinging && set.action && set.action[peer.dir]) {
@@ -301,21 +312,21 @@ export function drawToolArc({ tool, dir, prog, x, y, trail = true }) {
       const sy = y + back.dy + Math.sin(aa) * sz * 0.55;
       const mx = x + back.dx + Math.cos(aa) * (sz * 0.95);
       const my = y + back.dy + Math.sin(aa) * (sz * 0.95);
-      ctx.fillRect(Math.round(sx) - 1, Math.round(sy) - 1, 3, 3);
-      ctx.fillRect(Math.round(mx) - 1, Math.round(my) - 1, 2, 2);
+      ctx.fillRect(snap(sx) - 1, snap(sy) - 1, 3, 3);
+      ctx.fillRect(snap(mx) - 1, snap(my) - 1, 2, 2);
     }
   }
 
   // 손 — 주먹 위에 손잡이 끝이 오도록 살색 손을 얹습니다.
   ctx.fillStyle = 'rgba(60,40,25,0.5)';
-  ctx.fillRect(Math.round(hx) - 2, Math.round(hy) + 1, 4, 1);
+  ctx.fillRect(snap(hx) - 2, snap(hy) + 1, 4, 1);
   ctx.fillStyle = '#f2c49a';
-  ctx.fillRect(Math.round(hx) - 1, Math.round(hy) - 1, 3, 3);
+  ctx.fillRect(snap(hx) - 1, snap(hy) - 1, 3, 3);
 
   // 아이콘은 손잡이 끝(왼쪽 아래 모서리)이 주먹에 오게 놓고, 손잡이가 ang 쪽을 향하게 돌립니다.
   // (아이콘 기본 손잡이 방향 = 오른쪽 위 45°)
   ctx.save();
-  ctx.translate(Math.round(hx), Math.round(hy));
+  ctx.translate(snap(hx), snap(hy));
   ctx.rotate(ang + Math.PI / 4);
   ctx.drawImage(icon, -sz * 0.06, -sz * 0.94, sz, sz);
   ctx.restore();

@@ -1,7 +1,7 @@
 // 포근한 마을 — HUD: 핫바 · 상단 정보 · 레벨업 배너 · 이름표 · 토스트 · 채팅
 import { $, CLK, G, IS_MOBILE, T } from './core.js';
 import { CFG, ICONS, S } from './state.js';
-import { zoom } from './view.js';
+import { toScreen } from './view.js';
 import { clockMinute, ws } from './net.js';
 import { sfx } from './audio.js';
 import { isMap, mapOf, sceneOfPeer, tileOfFeet } from './map.js';
@@ -199,9 +199,9 @@ export function updateLabels() {
     }
     el.classList.toggle('bubble', !!w.bubble);
     el.textContent = w.text;
-    const sx = (w.x - G.cam.x) * zoom;
-    const sy = (w.y - (w.bubble ? 72 : 56) - G.cam.y) * zoom;
-    el.style.transform = `translate(${Math.round(sx)}px, ${Math.round(sy)}px) translate(-50%, -100%)`;
+    // v18 — 캔버스와 같은 디바이스 픽셀 반올림(toScreen)으로 맞춥니다.
+    const sp = toScreen(w.x, w.y - (w.bubble ? 72 : 56));
+    el.style.transform = `translate(${sp.x}px, ${sp.y}px) translate(-50%, -100%)`;
   }
 }
 
@@ -248,9 +248,9 @@ export function updatePopups() {
     // 처음 0.15초에 톡 튀어 오르고, 그 뒤엔 천천히 떠오릅니다.
     const pop = Math.min(1, age / 0.15);
     const rise = 2 + 6 * pop + age * 8 + p.stack * 9;
-    const sx = (p.x - G.cam.x) * zoom, sy = (p.y - rise - G.cam.y) * zoom;
+    const sp = toScreen(p.x, p.y - rise);
     const scale = 0.7 + 0.3 * pop;
-    p.el.style.transform = `translate(${Math.round(sx)}px, ${Math.round(sy)}px) translate(-50%, -100%) scale(${scale.toFixed(2)})`;
+    p.el.style.transform = `translate(${sp.x}px, ${sp.y}px) translate(-50%, -100%) scale(${scale.toFixed(2)})`;
     p.el.style.opacity = String(age < 0.75 ? 1 : Math.max(0, 1 - (age - 0.75) / (POPUP_LIFE - 0.75)));
   }
 }

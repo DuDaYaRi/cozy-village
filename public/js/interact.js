@@ -5,7 +5,7 @@ import { api, clockMinute, notifyPeers, refreshStateSoon } from './net.js';
 import { sfx } from './audio.js';
 import { isMap, jarSlotAt, key, sceneGround, solidAt, targetTile, tileOfFeet } from './map.js';
 import { swingProgress } from './actors.js';
-import { impactFx, spawnGhost } from './fx.js';
+import { hitFeel, impactFx, spawnGhost } from './fx.js';
 import { areaShape, areaTiles } from './tools.js';
 import { enterHouse, leaveHouse, trySleep } from './days.js';
 import { openBin, openSeedPicker, openShop } from './modals.js';
@@ -165,7 +165,9 @@ export function tickToolInput() {
   const free = G.swing <= 0 || swingProgress() >= SWING_CHAIN_AT;
   if (!free) return;
   if (G.queuedUse) { G.queuedUse = false; useTool(); return; }
-  if (G.useHeld && G.swing <= 0) useTool();
+  // v18 ④ — 누르고 있을 때도 연타와 같은 지점(SWING_CHAIN_AT)에서 이어 씁니다. v17 은 스윙이 완전히 끝나야 다음을 써서
+  // 꾹 누르기가 연타보다 느렸습니다(괭이 440ms vs 273ms).
+  if (G.useHeld) useTool();
 }
 
 export async function useTool() {
@@ -203,6 +205,7 @@ export async function useTool() {
       });
       spawnGhost(kind, tg.gx, tg.gy);
       impactFx([tg], rule.fx);
+      hitFeel(kind === 'stone' || kind === 'tree' ? 2 : 1);   // v18 ⑤ 히트스톱·흔들림·진동
       pickupPopup(rule.item, rule.qty, tg);
       action('clear', { gx: tg.gx, gy: tg.gy, tool: rule.tool });
     });
@@ -278,6 +281,7 @@ export async function useTool() {
       const tiles = frontTiles().filter((t) => inFarmTile(t.gx, t.gy) && !solidAt(t.gx, t.gy) && !PLOT_MAP.has(key(t.gx, t.gy)));
       swingThen(tool, () => {
         sfx('hoe');
+        hitFeel(1);   // v18 ⑤ 괭이로 땅을 칠 때
         predict((s) => {
           for (const t of tiles) {
             if (!s.plots.some((x) => x.gx === t.gx && x.gy === t.gy)) {

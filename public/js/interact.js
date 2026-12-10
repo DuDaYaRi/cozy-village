@@ -5,7 +5,7 @@ import { api, clockMinute, notifyPeers, refreshStateSoon } from './net.js';
 import { sfx } from './audio.js';
 import { isMap, jarSlotAt, key, sceneGround, solidAt, targetTile, tileOfFeet } from './map.js';
 import { swingProgress } from './actors.js';
-import { hitFeel, impactFx, spawnGhost } from './fx.js';
+import { dropGhost, hitFeel, impactFx, spawnGhost } from './fx.js';
 import { areaShape, areaTiles } from './tools.js';
 import { enterHouse, leaveHouse, trySleep } from './days.js';
 import { openBin, openSeedPicker, openShop } from './modals.js';
@@ -122,13 +122,21 @@ export function startSwing(tool) {
   sfx('swing');
 }
 
-/** 스윙이 타격 지점에 닿는 순간에 실제 동작을 보냅니다(모션과 결과가 따로 놀지 않게). */
+/**
+ * 스윙을 시작하고, 타격 지점에 닿는 순간 fn(타격음·파편·히트스톱)을 부릅니다. 돌려주는 값은 타격까지 남은 초.
+ * v19 — 아이템 획득(가방 +1·팝업·획득음)과 서버 요청은 이 함수 밖에서 **입력 즉시** 합니다.
+ */
 export function swingThen(tool, fn) {
   if (G.pending) { const old = G.pending; G.pending = null; try { old.fn(); } catch { /* noop */ } }
   startSwing(tool);
   const spec = swingOf(tool);
-  G.pending = { at: performance.now() + spec.dur * spec.hit * 1000, fn };
+  const hold = spec.dur * spec.hit;
+  G.pending = { at: performance.now() + hold * 1000, fn };
+  return hold;
 }
+
+/** v19 — 획득 연출 계측용: 입력 → 팝업까지 걸린 ms 를 남깁니다(window.__game.lastPickup). */
+function markPickup(t0) { G.lastPickupMs = performance.now() - t0; }
 
 export function frontTiles() {
   const tg = targetTile();
@@ -195,19 +203,31 @@ export async function useTool() {
     if (!rule) return;
     const cost = (CFG.staminaCost || {})[rule.cost] || 0;
     if (!enoughStamina(cost)) return;
-    swingThen(rule.tool, () => {
+    const t0 = performance.now();
+    // 타격 순간: 타격음 · 파편 · 히트스톱 (모션에 맞춰)
+    const hold = swingThen(rule.tool, () => {
       sfx(rule.sfx);
-      // 타격 순간 바로: 장애물 치우기 · 가방에 넣기 · 기력 차감 · 잔상 · 파편 · 획득 팝업
-      predict((s) => {
-        s.obstacles = s.obstacles.filter((o) => !(o.gx === tg.gx && o.gy === tg.gy));
-        s.inventory[rule.item] = (s.inventory[rule.item] || 0) + rule.qty;
-        s.me.stamina = Math.max(0, s.me.stamina - cost);
-      });
-      spawnGhost(kind, tg.gx, tg.gy);
       impactFx([tg], rule.fx);
       hitFeel(kind === 'stone' || kind === 'tree' ? 2 : 1);   // v18 ⑤ 히트스톱·흔들림·진동
-      pickupPopup(rule.item, rule.qty, tg);
-      action('clear', { gx: tg.gx, gy: tg.gy, tool: rule.tool });
+    });
+    // v19 입력 즉시: 가방 +N · 기력 차감 · 획득 팝업·소리 · 서버 요청. 장애물 그림은 타격 때까지 잔상으로 서 있다가 쓰러집니다.
+    predict((s) => {
+      s.obstacles = s.obstacles.filter((o) => !(o.gx === tg.gx && o.gy === tg.gy));
+      s.inventory[rule.item] = (s.inventory[rule.item] || 0) + rule.qty;
+      s.me.stamina = Math.max(0, s.me.stamina - cost);
+    });
+    spawnGhost(kind, tg.gx, tg.gy, hold);
+    pickupPopup(rule.item, rule.qty, tg);
+    sfx('pickup');
+    markPickup(t0);
+    action('clear', { gx: tg.gx, gy: tg.gy, tool: rule.tool }, {
+      undo: (s, res) => {
+        s.inventory[rule.item] = Math.max(0, (s.inventory[rule.item] || 0) - rule.qty);
+        if (res.error !== 'too_tired') s.me.stamina += cost;
+        dropGhost(tg.gx, tg.gy);
+        // 친구가 먼저 치운 경우가 아니면 장애물을 다시 세웁니다(곧 오는 서버 상태가 최종 판정).
+        if (res.error !== 'nothing' && !s.obstacles.some((o) => o.gx === tg.gx && o.gy === tg.gy)) s.obstacles.push({ gx: tg.gx, gy: tg.gy, kind });
+      },
     });
     return;
   }
@@ -221,19 +241,31 @@ export async function useTool() {
         const cost = (CFG.staminaCost || {}).harvest || 0;
         if (!enoughStamina(cost)) return;
         const crop = plot.item;
-        swingThen('hand', () => {
-          sfx('harvest');
-          predict((s) => {
+        const before = { ...plot };
+        const t0 = performance.now();
+        const hold = swingThen('hand', () => impactFx([tg], 'harvest'));
+        // v19 입력 즉시: 가방 +1 · 팝업 · 획득음 · 서버 요청. 작물 그림은 손이 닿는 순간까지 그대로 둡니다.
+        predict((s) => {
+          const pl = s.plots.find((x) => x.gx === tg.gx && x.gy === tg.gy);
+          if (pl) Object.assign(pl, { item: null, growth: 0, ready: false, watered: false, growDays: 0 });
+          s.inventory[crop] = (s.inventory[crop] || 0) + 1;
+          s.me.stamina = Math.max(0, s.me.stamina - cost);
+        });
+        const until = performance.now() + hold * 1000;
+        G.cropHold = (G.cropHold || []).filter((h) => h.until > performance.now()).concat({ gx: tg.gx, gy: tg.gy, item: crop, until });
+        pickupPopup(crop, 1, tg);
+        sfx('harvest');
+        markPickup(t0);
+        action('harvest', { gx: tg.gx, gy: tg.gy }, {
+          undo: (s, res) => {
+            s.inventory[crop] = Math.max(0, (s.inventory[crop] || 0) - 1);
+            if (res.error !== 'too_tired') s.me.stamina += cost;
+            G.cropHold = (G.cropHold || []).filter((h) => !(h.gx === tg.gx && h.gy === tg.gy));
             const pl = s.plots.find((x) => x.gx === tg.gx && x.gy === tg.gy);
-            if (pl) Object.assign(pl, { item: null, growth: 0, ready: false, watered: false, growDays: 0 });
-            s.inventory[crop] = (s.inventory[crop] || 0) + 1;
-            s.me.stamina = Math.max(0, s.me.stamina - cost);
-          });
-          impactFx([tg], 'harvest');
-          pickupPopup(crop, 1, tg);
-          action('harvest', { gx: tg.gx, gy: tg.gy }).then((res) => {
-            if (res?.harvested?.bonus) pickupPopup(crop, res.harvested.bonus, tg, '보너스!');
-          });
+            if (pl && !pl.item && res.error !== 'no_crop') Object.assign(pl, before);
+          },
+        }).then((res) => {
+          if (res?.harvested?.bonus) pickupPopup(crop, res.harvested.bonus, tg, '보너스!');
         });
         return;
       }
@@ -324,12 +356,21 @@ export async function plant(seed, gx, gy) {
 
 /**
  * 서버에 동작을 보냅니다. 화면은 이미 predict 로 바뀌어 있으니 응답을 기다리게 하지 않습니다.
- * 여러 동작이 겹쳐 날아가면 마지막 응답만 상태에 반영합니다 — 먼저 온 옛 상태가
- * 방금 즉시 반영한 화면을 되돌리지 않게. 실패하면 서버 상태를 다시 받아 되돌립니다.
+ *
+ * v19 — 요청마다 단조 증가 seq 를 붙입니다. 겹쳐 날아간 요청들(한 묶음)이 모두 돌아왔을 때,
+ * 그 묶음에서 **가장 나중에 보낸(seq 가 가장 큰) 요청의 상태만** 화면에 반영합니다. 늦게 도착한 옛 응답이
+ * 방금 즉시 반영한 아이템을 되돌리던 순서 역전(v18 계측: 900ms 동안 +1 사라짐)을 막습니다.
+ * 묶음이 2개 이상이었으면 서버 처리 순서까지 확실히 맞추려고 한 번 조용히 새로 받습니다(팝업 없음).
+ *
+ * 실패(ok:false·네트워크)면 opts.undo(S, res) 로 그 동작의 예측만 바로 되돌리고 토스트는 한 번만 띄웁니다.
+ * 이미 지나간 연출(팝업·소리·파편)은 그대로 둡니다.
  */
-export async function action(type, payload = {}) {
+let lastFailToast = { msg: '', at: 0 };
+export async function action(type, payload = {}, opts = {}) {
   if (!S) return null;
+  const seq = G.actSeq = (G.actSeq || 0) + 1;
   G.inflight = (G.inflight || 0) + 1;
+  G.burst = (G.burst || 0) + 1;
   let res;
   try {
     res = await api('/api/action', { body: { type, payload } });
@@ -337,12 +378,25 @@ export async function action(type, payload = {}) {
     res = { ok: false, error: 'network', message: '연결이 잠시 끊겼어요' };
   }
   G.inflight--;
-  if (res.state && G.inflight === 0) applyState(res.state);
+  if (res.state && seq > (G.bestSeq || 0)) { G.bestSeq = seq; G.bestState = res.state; }
+  else if (res.state) G.staleDropped = (G.staleDropped || 0) + 1;   // 더 새 요청의 응답이 이미 있음 → 버림
   if (!res.ok) {
-    if (res.message) { toast(res.message); sfx('error'); }
-    if (G.inflight === 0 && !res.state) refreshStateSoon();
-    return null;
+    if (opts.undo) { try { predict((s) => opts.undo(s, res)); } catch { /* noop */ } }
+    if (res.message) {
+      const now = performance.now();
+      if (res.message !== lastFailToast.msg || now - lastFailToast.at > 1200) { toast(res.message); sfx('error'); }
+      lastFailToast = { msg: res.message, at: now };
+    }
+    G.needResync = true;
   }
+  if (G.inflight === 0) {
+    const st = G.bestState, many = G.burst > 1;
+    G.bestState = null; G.burst = 0;
+    if (st) applyState(st);
+    if (G.needResync || many || !st) refreshStateSoon();
+    G.needResync = false;
+  }
+  if (!res.ok) return null;
   // 친구 화면도 곧바로 새로고침되게 (밭·회관·의뢰는 둘이 같이 봅니다). 혼자만 바뀌는 대화·찌 던지기는 빼요.
   if (!['talk', 'fishCast'].includes(type)) notifyPeers();
   return res;

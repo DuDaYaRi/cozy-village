@@ -212,6 +212,33 @@ const POPUP_LIFE = 1.1;
 const HEAD_H = 46;
 const popups = [];
 let popupLayer = null;
+// v19 — 아이템 아이콘 캔버스는 종류마다 한 번만 그려 두고 복사합니다(획득 1회당 getContext·drawImage 비용 줄이기).
+const iconCache = new Map();
+function popupIcon(item) {
+  const ic = item && ICONS[(CFG.items[item] || {}).icon || item];
+  if (!ic) return null;
+  let src = iconCache.get(item);
+  if (!src) {
+    src = document.createElement('canvas');
+    src.width = 16; src.height = 16;
+    const g = src.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    g.drawImage(ic, 0, 0, 16, 16);
+    iconCache.set(item, src);
+  }
+  const c = document.createElement('canvas');
+  c.width = 16; c.height = 16;
+  c.getContext('2d').drawImage(src, 0, 0);
+  return c;
+}
+function fillPopup(el, item, qty, note) {
+  el.textContent = '';
+  const c = popupIcon(item);
+  if (c) el.appendChild(c);
+  const name = item ? ((CFG.items[item] || {}).name || item) : '';
+  el.appendChild(document.createTextNode(item ? `+${qty} ${name}${note ? ' ' + note : ''}` : note));
+}
+/** 획득 팝업. item 이 null 이면 note 글자만(예: 낚시 "낚았다!") — 돌려받은 핸들로 retagPopup 해 내용을 바꿀 수 있습니다. */
 export function pickupPopup(item, qty, _at, note = '') {
   if (!popupLayer) {
     popupLayer = document.createElement('div');
@@ -220,24 +247,24 @@ export function pickupPopup(item, qty, _at, note = '') {
   }
   const el = document.createElement('div');
   el.className = 'pickup';
-  const ic = ICONS[(CFG.items[item] || {}).icon || item];
-  if (ic) {
-    const c = document.createElement('canvas');
-    c.width = 16; c.height = 16;
-    const g = c.getContext('2d');
-    g.imageSmoothingEnabled = false;
-    g.drawImage(ic, 0, 0, 16, 16);
-    el.appendChild(c);
-  }
-  const name = (CFG.items[item] || {}).name || item;
-  el.appendChild(document.createTextNode(`+${qty} ${name}${note ? ' ' + note : ''}`));
-  popupLayer.appendChild(el);
+  fillPopup(el, item, qty, note);
   // 얻은 사람 머리 위에서 떠오릅니다(타일 위에 띄우면 캐릭터 머리와 겹쳐 잘 안 보여요).
   const x = Math.round(G.player.x), y = Math.round(G.player.y - HEAD_H);
   const t0 = performance.now();
   const stack = popups.filter((p) => t0 - p.t0 < 700).length;
-  popups.push({ el, x, y, t0, stack });
+  const p = { el, x, y, t0, stack };
+  popups.push(p);
+  // 붙이기 전에 위치·투명도를 먼저 정해 두어, 붙이는 순간 한 번만 레이아웃되게 합니다.
   updatePopups();
+  popupLayer.appendChild(el);
+  return p;
+}
+/** v19 — 이미 떠 있는 팝업의 내용을 바꿉니다(새 팝업을 하나 더 띄우지 않음). 사라졌으면 새로 띄웁니다. */
+export function retagPopup(p, item, qty, note = '') {
+  if (!p || !p.el.isConnected) return pickupPopup(item, qty, null, note);
+  fillPopup(p.el, item, qty, note);
+  p.t0 = Math.max(p.t0, performance.now() - 0.3 * 1000);   // 바뀐 내용을 읽을 시간만큼 조금 더 머뭅니다
+  return p;
 }
 export function updatePopups() {
   const tNow = performance.now();

@@ -11,7 +11,7 @@
     "db:remote": "wrangler d1 migrations apply cozy-village-db --remote",
     "check": "for f in src/*.js public/*.js public/js/*.js; do node --check \"$f\" || exit 1; done",
     "test": "sh tests/run-local.sh tests/api.mjs && sh tests/run-local.sh tests/race.mjs && sh tests/run-v17.sh tests/v17-api.mjs && node tests/v17-migration.mjs",
-    "test:e2e": "sh tests/run-local.sh tests/e2e.mjs && sh tests/run-local.sh tests/feel.mjs && sh tests/run-v17.sh tests/v17-e2e.mjs && sh tests/run-v17.sh tests/feel-v18.mjs",
+    "test:e2e": "sh tests/run-local.sh tests/e2e.mjs && sh tests/run-local.sh tests/feel.mjs && sh tests/run-v17.sh tests/v17-e2e.mjs && sh tests/run-v17.sh tests/feel-v18.mjs && sh tests/run-v17.sh tests/instant-items.mjs",
     "test:all": "npm run check && npm test && npm run test:e2e",
     "shots": "sh tests/run-local.sh tests/capture.mjs",
     "art:world": "python3 scripts/build_cozy_world.py",
@@ -25,6 +25,7 @@
     "test:v17:e2e": "sh tests/run-v17.sh tests/v17-e2e.mjs",
     "test:v17:migration": "node tests/v17-migration.mjs",
     "test:v18:feel": "sh tests/run-v17.sh tests/feel-v18.mjs",
+    "test:v19:instant": "sh tests/run-v17.sh tests/instant-items.mjs",
     "art:v17": "python3 scripts/build_v17_assets.py"
   },
   "devDependencies": {

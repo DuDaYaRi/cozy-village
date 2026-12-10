@@ -94,6 +94,8 @@ export const SFX = {
   swing: () => noise(0.07, 2600, 0.022, 'highpass'),
   thunk: () => { noise(0.1, 420, 0.07); tone(96, 0.11, 'sine', 0.06, 62); },
   splash: () => { noise(0.3, 2200, 0.05, 'highpass'); setTimeout(() => noise(0.22, 1500, 0.03, 'highpass'), 90); },
+  // v19 — 아이템이 가방에 들어가는 순간(입력 즉시) 톡 하는 소리. 도구 타격음은 타격 시점에 따로 납니다.
+  pickup: () => { tone(990, 0.05, 'triangle', 0.03, 1320); setTimeout(() => tone(1480, 0.04, 'triangle', 0.02), 45); },
   coin: () => { tone(1180, 0.05, 'square', 0.025); setTimeout(() => tone(1560, 0.05, 'square', 0.02), 55); },
   levelup: () => {
     [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.16, 'triangle', 0.05), i * 85));

@@ -129,9 +129,12 @@ export function refreshStateSoon() {
     // 내 동작 응답을 기다리는 중이면 미룹니다 — 그 응답이 더 새 상태를 가져오고,
     // 옛 상태가 방금 즉시 반영한 화면을 잠깐 되돌리는 깜빡임을 막습니다.
     if (G.inflight > 0) { refreshStateSoon(); return; }
+    // v19 — 받아 오는 사이에 새 동작을 보냈으면(seq 가 바뀌면) 이 상태는 그 동작 전 것이라 버립니다.
+    const seq = G.actSeq || 0;
     try {
       const st = await api('/api/state');
-      if (st.ok && !(G.inflight > 0)) applyState(st);
+      if (st.ok && !(G.inflight > 0) && (G.actSeq || 0) === seq) applyState(st);
+      else if (st.ok) refreshStateSoon();
     } catch { /* noop */ }
   }, 160);
 }

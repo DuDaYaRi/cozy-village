@@ -90,5 +90,9 @@ export function installDebugHooks() {
     get ICONS() { return ICONS; },
     get CROP_ART() { return CROP_ART; },
     get CHARS() { return CHARS; },
+    // v19 즉시 획득 테스트용 (tests/instant-items.mjs)
+    get net() { return { seq: G.actSeq || 0, inflight: G.inflight || 0, staleDropped: G.staleDropped || 0, lastPickupMs: G.lastPickupMs }; },
+    get ghosts() { return (G.ghosts || []).map((g) => ({ ...g })); },
+    get cropHold() { return (G.cropHold || []).map((h) => ({ ...h })); },
   };
 }

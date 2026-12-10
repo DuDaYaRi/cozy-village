@@ -2,14 +2,14 @@
 // 농장↔마을 지도 넘어가기 · 낚시 미니게임 · 마을 회관 5단계와 축제 엔딩 · 의뢰 게시판 · 절임통 · 주민 선물·호감도 · 도감
 // (PR #1 의 app.js 기능을 PR #2 의 ES 모듈 구조에 맞춰 옮겨 온 모듈입니다.)
 import { $, G, IS_MOBILE, T } from './core.js';
-import { CFG, CHARS, ICONS, S } from './state.js';
+import { CFG, CHARS, ICONS, S, predict } from './state.js';
 import { DPR, VH, VW, ctx } from './view.js';
 import { clockMinute, sendPos, session } from './net.js';
 import { sfx } from './audio.js';
 import { mapOf, sceneGround, tileOfFeet } from './map.js';
 import { keys } from './player.js';
 import { impactFx } from './fx.js';
-import { escapeHtml, renderHUD, showLevelUp, toast } from './hud.js';
+import { escapeHtml, pickupPopup, renderHUD, retagPopup, showLevelUp, toast } from './hud.js';
 import { action, showDialogue, startSwing } from './interact.js';
 import { closeModal, icon, itemName, openBag, openModal, openShop, paintModalIcons } from './modals.js';
 
@@ -285,11 +285,17 @@ async function endFishing(success, msg) {
     action('fishReel', { success: false });
     return;
   }
+  // v19 — 어떤 물고기인지는 서버만 압니다(판정 규칙 그대로). 그래서 '낚았다'는 손맛(소리·물보라·팝업)은
+  // 입력 즉시 주고, 응답이 오면 같은 팝업을 물고기 이름으로 바꿉니다(팝업 하나, 중복 없음).
+  sfx('harvest');
+  impactFx([f.spot], 'water');
+  const pop = pickupPopup(null, 0, null, '🎣 낚았다!');
+  G.lastPickupMs = 0;
   const res = await action('fishReel', { success: true });
-  if (res?.fish?.caught) {
+  if (!res?.fish?.caught) { if (pop?.el) pop.el.remove(); return; }
+  {
     const fi = res.fish;
-    sfx('harvest');
-    impactFx([f.spot], 'water');
+    retagPopup(pop, fi.id, 1, fi.isNew ? 'NEW!' : '');
     showLevelUp(`${fi.name}${fi.isNew ? ' · NEW!' : ''}`, `${(CFG.fishTiers[fi.tier] || {}).label || ''} · ${fi.price} G — ${fi.desc}`, 'fish');
     if (fi.treasure) setTimeout(() => { toast(`물속 보물상자에서 ${fi.treasure}동화를 찾았어요!`); sfx('coin'); }, 1200);
   }
@@ -544,7 +550,31 @@ export async function onLifeModalClick(e) {
   const deliver = e.target.closest('[data-deliver]');
   if (deliver) {
     deliver.disabled = true;
-    const res = await action('request', { slot: Number(deliver.dataset.deliver) });
+    const slot = Number(deliver.dataset.deliver);
+    const r = (S.life?.requests || []).find((x) => x.slot === slot);
+    // v19 — 가방에 충분히 있으면 보상(동화)·소모를 입력 즉시 보여 줍니다. 서버가 거절하면 그 만큼만 되돌립니다.
+    if (r && !r.done && invOf(r.item) >= r.qty) {
+      predict((s) => {
+        s.me.coins += r.reward;
+        s.inventory[r.item] = Math.max(0, (s.inventory[r.item] || 0) - r.qty);
+        const q = s.life.requests.find((x) => x.slot === slot);
+        if (q) q.done = true;
+      });
+      sfx('coin');
+      toast(`${npcName(r.npc)}의 부탁을 들어줬어요! +${r.reward} G`);
+      openBoard();
+      const res = await action('request', { slot }, {
+        undo: (s) => {
+          s.me.coins = Math.max(0, s.me.coins - r.reward);
+          s.inventory[r.item] = (s.inventory[r.item] || 0) + r.qty;
+          const q = s.life.requests.find((x) => x.slot === slot);
+          if (q) q.done = false;
+        },
+      });
+      if (res?.delivered) onHeart(res.heart);
+      return true;
+    }
+    const res = await action('request', { slot });
     if (res?.delivered) {
       sfx('coin');
       toast(`${npcName(res.delivered.npc)}의 부탁을 들어줬어요! +${res.delivered.reward} G`);
@@ -588,7 +618,28 @@ export async function onLifeModalClick(e) {
   }
   const jt = e.target.closest('[data-jar-take]');
   if (jt) {
-    const res = await action('jarTake', { slot: Number(jt.dataset.jarTake) });
+    const slot = Number(jt.dataset.jarTake);
+    const js = S.life?.jars?.slots?.[slot];
+    // v19 — 다 익은 내 절임통이면 절임(pickle-작물)을 입력 즉시 가방에 넣고 팝업을 띄웁니다.
+    if (js && js.item && js.ready && js.mine) {
+      const pickle = 'pickle-' + js.item, prev = { ...js };
+      predict((s) => {
+        s.inventory[pickle] = (s.inventory[pickle] || 0) + 1;
+        Object.assign(s.life.jars.slots[slot], { item: null, owner: null, ready: false, mine: false });
+      });
+      closeModal();
+      sfx('harvest');
+      pickupPopup(pickle, 1, null);
+      toast(`${itemName(pickle)} 완성! 가방에 넣었어요`);
+      action('jarTake', { slot }, {
+        undo: (s) => {
+          s.inventory[pickle] = Math.max(0, (s.inventory[pickle] || 0) - 1);
+          if (!s.life.jars.slots[slot].item) Object.assign(s.life.jars.slots[slot], prev);
+        },
+      });
+      return true;
+    }
+    const res = await action('jarTake', { slot });
     if (res?.jarTake) { sfx('harvest'); toast(`${res.jarTake.name} 완성! 가방에 넣었어요`); }
     closeModal();
     return true;

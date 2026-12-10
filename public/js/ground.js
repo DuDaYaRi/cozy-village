@@ -326,6 +326,8 @@ export function drawGround(now) {
       // 농장 밭 표시
       if (plot) {
         drawTile(plot.watered ? TILES.watered : TILES.tilled, x, y);
+        const held = !plot.item && G.cropHold && G.cropHold.length ? G.cropHold.find((h) => h.gx === x && h.gy === y && now < h.until) : null;
+        if (held && CROP_ART[held.item]) ctx.drawImage(CROP_ART[held.item][3], x * T, y * T);
         if (plot.item && CROP_ART[plot.item]) {
           const crop = CFG.crops[plot.item];
           const st = plot.ready ? 3 : plot.growth <= 0 ? 0 : plot.growth < crop.growDays - 1 ? 1 : 2;

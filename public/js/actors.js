@@ -85,7 +85,7 @@ export function drawObjects() {
       if (!art) continue;
       drawList.push({
         spr: art.spr(), x: g.gx * T + (art.x || 0), y: g.gy * T + (art.y || 0),
-        sort: (g.gy + 1) * T, kind: 'ghost', gx: g.gx, gy: g.gy, p: g.t / GHOST_LIFE, tree: g.kind === 'tree',
+        sort: (g.gy + 1) * T, kind: 'ghost', gx: g.gx, gy: g.gy, p: Math.max(0, g.t) / GHOST_LIFE, tree: g.kind === 'tree',
       });
     }
   }

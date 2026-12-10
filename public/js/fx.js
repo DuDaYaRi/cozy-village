@@ -75,8 +75,13 @@ export function shakeOffset() {
 // ── 치운 장애물 잔상 ─────────────────────────────────────
 // 나무·돌이 툭 사라지지 않고 0.3초 동안 눌리며 흐려집니다(actors.js 의 drawObjects 가 그립니다).
 export const GHOST_LIFE = 0.3;
-export function spawnGhost(kind, gx, gy) {
-  (G.ghosts ||= []).push({ kind, gx, gy, t: 0 });
+// v19 — hold 초 동안은 그대로 서 있다가(도구가 닿기 전) 그 뒤에 눌리며 사라집니다. 아이템은 입력 즉시 들어오지만
+// 장애물은 타격 순간에 쓰러져 모션과 결과가 따로 놀지 않습니다.
+export function spawnGhost(kind, gx, gy, hold = 0) {
+  (G.ghosts ||= []).push({ kind, gx, gy, t: -hold });
+}
+export function dropGhost(gx, gy) {
+  if (G.ghosts) G.ghosts = G.ghosts.filter((g) => !(g.gx === gx && g.gy === gy));
 }
 
 export function updateFx(dt) {

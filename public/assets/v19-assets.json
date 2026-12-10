@@ -1,6 +1,13 @@
 {
   "_doc": "v19 선택 에셋 목록. 그림을 넣은 뒤 여기에 이름을 더해야 불러옵니다(없는 파일 404 방지). chars → public/assets/npcs/{id}.png(256×240), portraits → public/assets/portraits/{id}.png(256×64), objs → public/assets/world/objs/{name}.png. 검사·목록 갱신: python3 scripts/build_v18_portraits.py [--write]",
-  "chars": [],
-  "portraits": [],
+  "chars": [
+    "kong"
+  ],
+  "portraits": [
+    "dal",
+    "momo",
+    "bori",
+    "kong"
+  ],
   "objs": []
 }

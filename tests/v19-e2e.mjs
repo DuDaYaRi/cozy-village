@@ -12,10 +12,11 @@ const check = (name, cond, info = '') => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const browser = await chromium.launch({ args: ['--no-sandbox'] });
 
-async function enter(page, name, errors, requests) {
+async function enter(page, name, errors, requests, bad = []) {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('request', (r) => requests.push(r.url()));
+  page.on('response', (r) => { if (r.status() >= 400) bad.push(`${r.status()} ${r.url()}`); });
   await page.goto(BASE, { waitUntil: 'networkidle' });
   await page.fill('#name-input', name);
   await page.click('#enter-btn');
@@ -28,9 +29,9 @@ const endDay = (page) => g(page, async () => {
 });
 
 console.log('v19 E2E (데스크톱)');
-const errors = [], requests = [];
+const errors = [], requests = [], bad = [];
 const page = await browser.newPage({ viewport: { width: 1280, height: 760 } });
-await enter(page, '유준', errors, requests);
+await enter(page, '유준', errors, requests, bad);
 await sleep(600);
 
 // ── 지역 배너 · 칩 ──────────────────────────────────────
@@ -52,17 +53,21 @@ check('지역 칩 13px', chip.size === 13, `${chip.size}px · ${chip.text}`);
 // ── 콩이: E1 전엔 없음 · 시트가 없으면 코드 판 ────────────
 check('콩이 걷기 판(코드 판 대체)', await g(page, () => !!window.__game.chars.kong?.down?.length));
 check('E1 전엔 콩이가 보이지 않음', await g(page, () => !window.__game.story.villagerVisible('kong')));
-check('그림 없는 초상화·시트는 요청하지 않음(404 없음)', !requests.some((u) => /\/assets\/(portraits|npcs)\//.test(u)));
-check('초상화 없음', await g(page, () => Object.keys(window.__game.portraits).length === 0));
+check('목록에 있는 초상화 4장·콩이 시트를 실제로 요청', requests.some((u) => /\/assets\/portraits\/dal\.png/.test(u))
+  && requests.some((u) => /\/assets\/npcs\/kong\.png/.test(u)));
+check('초상화·시트 404 없음', bad.length === 0, bad.slice(0, 3).join(' | '));
+check('초상화 4명 불러옴', await g(page, () => Object.keys(window.__game.portraits).length === 4), await g(page, () => Object.keys(window.__game.portraits).join()));
+check('초상화 표정 칸 4개씩', await g(page, () => Object.values(window.__game.portraits).every((p) => ['base', 'smile', 'worry', 'surprise'].every((f) => p[f]))));
 
-// ── 초상화 없을 때 대화창 그대로 ─────────────────────────
+// ── 초상화가 있으면 대화창에 표정 칸 ──────────────────────
 await g(page, () => window.__game.showDialogue('달이', '잡화점 주인', '어서 와요.', 'dal', { face: 'smile' }));
 const plain = await g(page, () => ({
   hidden: document.querySelector('#dlg-portrait').hidden,
   grid: document.querySelector('#dialogue').classList.contains('has-portrait'),
   display: getComputedStyle(document.querySelector('#dialogue')).display,
+  face: document.querySelector('#dialogue').dataset.face,
 }));
-check('초상화 파일이 없으면 칸을 숨기고 대화창 그대로', plain.hidden && !plain.grid && plain.display !== 'grid', JSON.stringify(plain));
+check('초상화 칸이 대화창에 붙고 웃음 표정', !plain.hidden && plain.grid && plain.display === 'grid' && plain.face === 'smile', JSON.stringify(plain));
 await g(page, () => { document.querySelector('#dialogue').hidden = true; });
 
 // ── E1: 3일차 → 마을 입구에서 장면 ───────────────────────
@@ -89,7 +94,7 @@ await page.keyboard.press('Space'); await sleep(80);
 const second = await g(page, () => ({ name: document.querySelector('#dlg-name').textContent, text: document.querySelector('#dlg-text').textContent,
   portraitHidden: document.querySelector('#dlg-portrait').hidden }));
 check('Space 로 다음 줄(콩이)', second.name === '콩이' && second.text.startsWith('어라'), JSON.stringify(second));
-check('장면에서도 초상화 없으면 숨김', second.portraitHidden);
+check('장면에서도 콩이 초상화(곤란 표정)', !second.portraitHidden && await g(page, () => document.querySelector('#dialogue').dataset.face) === 'worry');
 // 혼자 하는 마을 — p1 줄은 건너뜀
 const seenNames = new Set();
 for (let i = 0; i < 12 && await g(page, () => window.__game.story.sceneOpen()); i++) {

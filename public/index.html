@@ -103,13 +103,19 @@
 
     <!-- 대화 -->
     <div class="dialogue" id="dialogue" hidden>
-      <div class="dlg-name"><b id="dlg-name">달이</b><span id="dlg-role">잡화점 주인</span><span class="dlg-hearts" id="dlg-hearts"></span></div>
-      <p id="dlg-text"></p>
-      <div class="dlg-btns">
-        <button class="dlg-gift" id="dlg-gift" hidden>선물하기</button>
-        <button class="dlg-close" id="dlg-close">닫기</button>
+      <canvas class="dlg-portrait" id="dlg-portrait" width="64" height="64" hidden></canvas>
+      <div class="dlg-body">
+        <div class="dlg-name"><b id="dlg-name">달이</b><span id="dlg-role">잡화점 주인</span><span class="dlg-hearts" id="dlg-hearts"></span></div>
+        <p id="dlg-text"></p>
+        <div class="dlg-btns">
+          <button class="dlg-story" id="dlg-story" hidden>편지 건네기</button>
+          <button class="dlg-gift" id="dlg-gift" hidden>선물하기</button>
+          <button class="dlg-close" id="dlg-close">닫기</button>
+        </div>
+        <span class="dlg-next" id="dlg-next" hidden>▼</span>
       </div>
     </div>
+    <div class="place-banner" id="place-banner" hidden><b id="place-banner-name"></b><small id="place-banner-sub"></small></div>
 
     <!-- 출하 · 가방 · 상점 모달 -->
     <div class="modal-wrap" id="modal" hidden>

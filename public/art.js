@@ -829,8 +829,41 @@ function sliceAction(img) {
   return out;
 }
 
+// ── v19 선택 에셋 목록 ─────────────────────────────────
+// 아직 그림이 없는 새 에셋(콩이 걷기 시트 · 초상화 · 이야기 장식)은 이 목록에 적힌 것만 불러옵니다.
+// 없는 파일을 무작정 요청하면 404 가 콘솔 오류로 남으니, 그림을 넣을 때 목록에도 이름을 더합니다.
+//   public/assets/v19-assets.json → { "chars": ["kong"], "portraits": ["dal", ...], "objs": ["mailbox", ...] }
+let optionalAssets = null;
+export async function loadOptionalAssets() {
+  if (optionalAssets) return optionalAssets;
+  try {
+    const r = await fetch('/assets/v19-assets.json', { cache: 'no-cache' });
+    const j = r.ok ? await r.json() : {};
+    optionalAssets = { chars: j.chars || [], portraits: j.portraits || [], objs: j.objs || [] };
+  } catch {
+    optionalAssets = { chars: [], portraits: [], objs: [] };
+  }
+  return optionalAssets;
+}
+
+// v19 — 새 주민 걷기 시트 public/assets/npcs/{id}.png (기존 CHAR_FILES 와 같은 규격: 64×80 칸, 3방향(아래·위·왼쪽, 오른쪽은 뒤집기)×4프레임 = 256×240).
+// 목록(v19-assets.json chars)에 없거나 불러오기 실패면 코드 판(buildCodeChar)으로 대체.
+const NEW_CHAR_FILES = { kong: 'kong' };
+
 export async function buildChars() {
   const sets = {};
+  const opt = await loadOptionalAssets();
+  await Promise.all(Object.entries(NEW_CHAR_FILES).map(async ([key, file]) => {
+    if (!opt.chars.includes(file)) { sets[key] = buildCodeChar(key); return; }
+    try {
+      const img = await loadImage(`/assets/npcs/${file}.png?v=19`);
+      if (img.width !== CHAR_W * 4 || img.height !== CHAR_H * CHAR_DIRS.length) throw new Error(`규격 ${img.width}×${img.height} (256×240 필요)`);
+      sets[key] = sliceSheet(img);
+    } catch (err) {
+      console.warn('[chars] 시트 로드 실패, 코드 판으로 대체:', key, err.message);
+      sets[key] = buildCodeChar(key);
+    }
+  }));
   await Promise.all(Object.entries(CHAR_FILES).map(async ([key, file]) => {
     try {
       const img = await loadImage(`/assets/chars/${file}.png?v=16`);
@@ -1422,6 +1455,16 @@ export const LOOKS = {
   },
 };
 
+// v19 — 콩이 코드 판(걷기 시트가 들어오기 전 임시). 새로 그리지 않고 기존 주민 판(bori 모양)에 색만 바꿔 씁니다.
+LOOKS.kong = {
+  ...LOOKS.bori,
+  hair: ['#b07a48', '#8a5a32', '#5e3b1e', '#2e1c0c'],
+  hairShine: '#d29c66',
+  top: ['#e0a868', '#c98a4a', '#9c6632', '#5a3818'],
+  pants: ['#7a644a', '#5a4632', '#3e3020', '#1e160c'],
+  hat: ['#6a8cb8', '#3f5f8a', '#2c4466', '#162236'],
+};
+
 export function buildCodeChar(key) {
   const lookKey = key === 'boy' ? 'yujun' : key === 'girl' ? 'jieun' : key;
   const raw = makeChar(LOOKS[lookKey] || LOOKS.yujun);
@@ -1438,6 +1481,55 @@ export function buildCodeChar(key) {
       return c;
     });
   }
+  return out;
+}
+
+// ── v19 초상화 (제안서 5절) ───────────────────────────
+// 시트 규격: public/assets/portraits/{id}.png · 256×64 RGBA · 64×64 칸 4개, 왼쪽부터 기본·웃음·곤란·놀람.
+// 그림은 사람이 만들어 넣습니다(코드로 그리지 않음). 목록(v19-assets.json)에 없거나 규격이 다르면 그 주민은
+// 초상화 없이 지금 대화창 그대로 나옵니다.
+export const PORTRAIT_FILES = { dal: 'dal', momo: 'momo', bori: 'bori', kong: 'kong' };
+export const PORTRAIT_SIZE = 64;
+export const PORTRAIT_FACES = ['base', 'smile', 'worry', 'surprise'];
+
+export async function buildPortraits() {
+  const out = {};
+  const opt = await loadOptionalAssets();
+  await Promise.all(Object.entries(PORTRAIT_FILES).map(async ([id, file]) => {
+    if (!opt.portraits.includes(file)) return;
+    try {
+      const img = await loadImage(`/assets/portraits/${file}.png?v=19`);
+      if (img.width !== PORTRAIT_SIZE * PORTRAIT_FACES.length || img.height !== PORTRAIT_SIZE) {
+        console.warn('[portraits] 규격이 달라 건너뜀(256×64 필요):', file, img.width, img.height);
+        return;
+      }
+      const faces = {};
+      PORTRAIT_FACES.forEach((face, i) => {
+        const c = makeCanvas(PORTRAIT_SIZE, PORTRAIT_SIZE);
+        const g = c.getContext('2d');
+        g.imageSmoothingEnabled = false;
+        g.drawImage(img, i * PORTRAIT_SIZE, 0, PORTRAIT_SIZE, PORTRAIT_SIZE, 0, 0, PORTRAIT_SIZE, PORTRAIT_SIZE);
+        faces[face] = c;
+      });
+      out[id] = faces;
+    } catch (err) {
+      console.warn('[portraits] 로드 실패, 초상화 없이 진행:', file, err.message);
+    }
+  }));
+  return out;
+}
+
+// v19 — 이야기 완료 장식(우편함 · 새 난간 · 풍년 깃발). 목록에 있을 때만 불러오고, 없으면 기존 그림으로 대신합니다.
+export const STORY_OBJ_FILES = { mailbox: 'objs/mailbox.png', railNew: 'objs/post_new.png', flag: 'objs/flag.png' };
+export async function buildStoryObjects() {
+  const out = {};
+  const opt = await loadOptionalAssets();
+  await Promise.all(Object.entries(STORY_OBJ_FILES).map(async ([key, rel]) => {
+    const name = rel.replace(/^objs\//, '').replace(/\.png$/, '');
+    if (!opt.objs.includes(name)) return;
+    const img = await loadWorldImage(rel);
+    if (img) out[key] = img;
+  }));
   return out;
 }
 

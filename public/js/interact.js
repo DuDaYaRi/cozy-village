@@ -10,10 +10,11 @@ import { areaShape, areaTiles } from './tools.js';
 import { enterHouse, leaveHouse, trySleep } from './days.js';
 import { openBin, openSeedPicker, openShop } from './modals.js';
 import { pickupPopup, renderHUD, toast } from './hud.js';
+import { doPart, endScene, npcPart, sceneOpen, setFace, spotPart, villagerVisible } from './story.js';
 import { FISHING, endingOpen, fishingPress, heartsText, onHeart, openBoard, openHall, openJar, startFishing } from './life.js';
 
 // ── 상호작용 ────────────────────────────────────────────
-export function modalOpen() { return !$('#modal').hidden || !$('#morning').hidden || endingOpen(); }
+export function modalOpen() { return !$('#modal').hidden || !$('#morning').hidden || endingOpen() || sceneOpen(); }
 
 export function nearPoint(px, py, r = 26) {
   return Math.hypot(G.player.x - px, G.player.y - py) < r;
@@ -23,6 +24,7 @@ export function npcNear() {
   if (G.scene !== 'village') return null;
   let best = null, bd = 34;
   for (const n of G.npcs) {
+    if (!villagerVisible(n.id)) continue;   // v19 — 등장 이벤트 전 주민(콩이)은 없는 것처럼
     const d = Math.hypot(G.player.x - n.x, G.player.y - n.y);
     if (d < bd) { bd = d; best = n; }
   }
@@ -417,6 +419,8 @@ export function interact() {
   }
   const n = npcNear();
   if (n) { talkTo(n); return; }
+  const sp = spotPart();
+  if (sp) { doPart(sp); return; }
   const door = houseDoorNear();
   if (door?.type === 'house') { enterHouse(door.slot); return; }
   if (door?.type === 'shop') { openShop(); return; }
@@ -434,7 +438,7 @@ export function anyAction() {
   if (FISHING.phase) { fishingPress(); return; }
   const door = houseDoorNear();
   const n = npcNear();
-  if (!isMap() || door || binNear() || boardNear() || jarAhead() >= 0 || n) { interact(); return; }
+  if (!isMap() || door || spotPart() || binNear() || boardNear() || jarAhead() >= 0 || n) { interact(); return; }
   useTool();
 }
 
@@ -445,20 +449,24 @@ export function talkTo(n) {
   const fr = S?.life?.friends?.[n.id] || { hearts: 0, talked: false };
   const life = CFG.villagerLife?.[n.id];
   // 시간대 대사 + 하트 단계 대사를 번갈아
-  const pool = [...(n.lines[band] || n.lines.day), ...((life && life.heartLines[fr.hearts]) || [])];
+  // v19 — 하트 대사 칸이 모자라거나(새 주민·데이터 실수) 하트가 범위를 넘어도 깨지지 않게 가장 가까운 칸을 씁니다.
+  const hl = life?.heartLines || [];
+  const heartLines = hl.length ? (hl[Math.max(0, Math.min(hl.length - 1, Number(fr.hearts) || 0))] || []) : [];
+  const pool = [...(n.lines[band] || n.lines.day || []), ...heartLines];
   n.talkN = (n.talkN || 0) + 1;
-  const idx = Math.floor((CLK.day * 7 + n.talkN) % pool.length);
-  const text = fr.talked ? pool[idx] : ((life && life.heartLines[fr.hearts][0]) || pool[idx]);
+  const idx = pool.length ? Math.floor((CLK.day * 7 + n.talkN) % pool.length) : 0;
+  const text = (fr.talked ? pool[idx] : (heartLines[0] || pool[idx])) || '…';
   n.bubble = text;
   n.bubbleAt = performance.now() + 4200;
-  showDialogue(n.name, n.role, text, n.id);
+  showDialogue(n.name, n.role, text, n.id, { face: fr.hearts >= 3 ? 'smile' : 'base' });
   sfx('ui');
   if (!fr.talked && S?.life) {
     action('talk', { npc: n.id }).then((res) => { if (res?.heart) onHeart(res.heart); });
   }
 }
 
-export function showDialogue(name, role, text, npcId = '') {
+export function showDialogue(name, role, text, npcId = '', opts = {}) {
+  if (sceneOpen()) endScene(false);
   $('#dlg-name').textContent = name;
   $('#dlg-role').textContent = role;
   $('#dlg-text').textContent = text;
@@ -468,6 +476,12 @@ export function showDialogue(name, role, text, npcId = '') {
   $('#dlg-gift').disabled = !!fr?.gifted;
   $('#dlg-gift').textContent = fr?.gifted ? '오늘 선물 완료' : '선물하기';
   $('#dialogue').dataset.npc = npcId;
+  // v19 — 이야기 일(편지 건네기 등)이 이 주민에게 있으면 버튼을 띄웁니다.
+  const job = npcId ? npcPart(npcId) : null;
+  $('#dlg-story').hidden = !job;
+  if (job) $('#dlg-story').textContent = job.part.verb;
+  // 초상화 — 그 주민 그림이 없으면 칸을 숨기고 지금 대화창 그대로입니다.
+  setFace(opts.face || 'base', npcId);
   $('#dialogue').hidden = false;
   clearTimeout(showDialogue.t);
   showDialogue.t = setTimeout(() => { $('#dialogue').hidden = true; }, npcId ? 9000 : 6000);

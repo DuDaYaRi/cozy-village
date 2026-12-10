@@ -3,6 +3,8 @@
 # 사용: sh tests/run-v17.sh tests/v17-api.mjs
 set -e
 cd "$(dirname "$0")/.."
+# 브라우저 테스트용 공유 라이브러리(run-local.sh 와 같음) — 있으면 씁니다.
+[ -d /workspace/tools-libs/root ] && export LD_LIBRARY_PATH=/workspace/tools-libs/root/usr/lib/x86_64-linux-gnu:/workspace/tools-libs/root/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
 PORT=${PORT:-8799}
 node tests/local-server.mjs "$PORT" > /tmp/cozy-v17-local.log 2>&1 &
 SRV=$!

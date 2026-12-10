@@ -14,6 +14,7 @@ import { TOOL_META, buildHotbar, renderHUD, tickHud, toast } from './hud.js';
 import { setupInput } from './input.js';
 import { installDebugHooks } from './debug.js';
 import { FISHING, updateFishing } from './life.js';
+import { showPlaceBanner, tickStory } from './story.js';
 
 // ── 메인 루프 ───────────────────────────────────────────
 let last = performance.now();
@@ -41,6 +42,7 @@ function loop(t) {
       try { job.fn(); } catch (e) { /* noop */ }
     }
     tickToolInput();
+    tickStory();
     setCamera(dt);
     render(t);
     tickHud();
@@ -143,6 +145,7 @@ function startGame() {
   renderHUD();
   resize();
   connectWS();
+  setTimeout(() => showPlaceBanner(G.scene), 400);   // v19 — 접속 직후 한 번
   clearInterval(startGame.clock);
   startGame.clock = setInterval(async () => {
     try {

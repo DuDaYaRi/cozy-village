@@ -138,7 +138,7 @@ button { font-family: inherit; font-weight: 700; color: inherit; cursor: pointer
 
 .zone-chip {
   position: absolute; top: 84px; left: 50%; transform: translateX(-50%);
-  background: rgba(42, 33, 25, 0.82); color: var(--paper); padding: 5px 12px; font-size: 12px;
+  background: rgba(42, 33, 25, 0.82); color: var(--paper); padding: 5px 12px; font-size: 13px; font-weight: 700;
   border-color: #1a140e; box-shadow: none;
 }
 
@@ -425,7 +425,7 @@ html.is-mobile .toast { bottom: 210px; }
   .coins { padding: 3px 7px; font-size: 12px; gap: 4px; }
   .coin-dot { width: 9px; height: 9px; }
   .icon-btn { width: 30px; height: 30px; font-size: 13px; }
-  .zone-chip { top: 40px; font-size: 10px; padding: 3px 9px; }
+  .zone-chip { top: 40px; font-size: 13px; padding: 3px 10px; }
   .friends { top: 40px; }
 
   /* 조이스틱 — 왼쪽 아래 */
@@ -626,3 +626,33 @@ html.is-mobile .toast { bottom: 210px; }
 }
 .ending-foot .primary { width: auto; flex: none; margin: 0; }
 .ending-step { white-space: nowrap; }
+
+/* ── v19 초상화 · 장면 · 지역 배너 ─────────────────────── */
+/* 초상화가 있을 때만 두 칸 격자. 없으면(.has-portrait 없음) 지금 대화창 그대로입니다. */
+.dialogue.has-portrait { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; }
+.dlg-portrait { width: 128px; height: 128px; image-rendering: crisp-edges; image-rendering: pixelated; display: block; }
+.dlg-portrait[hidden] { display: none; }
+.dlg-body { position: relative; min-width: 0; }
+.dlg-story { font-size: 10px; padding: 4px 8px; background: #e8c24a; color: #3a2c20; border: 2px solid #9c7a22; font-weight: 700; }
+.dlg-next { position: absolute; right: 2px; bottom: -4px; font-size: 11px; color: #8a5f37; animation: dlg-next 0.9s steps(2) infinite; }
+@keyframes dlg-next { 50% { transform: translateY(2px); } }
+.dialogue.scene { cursor: pointer; }
+.dialogue.scene .dlg-btns .dlg-gift, .dialogue.scene .dlg-btns .dlg-story { display: none; }
+.dialogue.narration .dlg-name b { color: #8a6f52; }
+.dialogue.narration p { font-style: italic; }
+@media (orientation: landscape) and (max-height: 600px) {
+  .dlg-portrait { width: 64px; height: 64px; }
+}
+.place-banner {
+  position: absolute; left: 50%; top: 22%; transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 2px; pointer-events: none;
+  color: #fff6dc; text-shadow: 0 2px 0 #2a2119, 2px 0 0 #2a2119, -2px 0 0 #2a2119, 0 -2px 0 #2a2119;
+  opacity: 0; transition: opacity 0.25s;
+}
+.place-banner.on { opacity: 1; }
+.place-banner b { font-size: 26px; letter-spacing: 2px; }
+.place-banner small { font-size: 13px; font-weight: 700; }
+@media (orientation: landscape) and (max-height: 560px) and (pointer: coarse) {
+  .place-banner { top: 18%; }
+  .place-banner b { font-size: 22px; }
+}

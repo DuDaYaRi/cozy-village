@@ -7,6 +7,7 @@ import { sfx } from './audio.js';
 import { isMap, mapOf, sceneOfPeer, tileOfFeet } from './map.js';
 import { toolLevel } from './tools.js';
 import { binNear, boardNear, inFarmTile, jarAhead, nearPoint } from './interact.js';
+import { storyLabels, villagerVisible } from './story.js';
 
 // ── HUD ─────────────────────────────────────────────────
 export const TOOL_META = {
@@ -121,10 +122,11 @@ export function showLevelUp(title, sub, variant = 'skill') {
 export function zoneName() {
   if (!isMap()) return S?.me.slot === Number(G.scene.split(':')[1]) ? '우리 집' : '친구 집';
   const f = tileOfFeet();
-  if (G.scene === 'farm') return inFarmTile(f.gx, f.gy) ? '공용 농장' : '우리 농장';
-  if (f.gx >= 22) return '강가';
-  if (f.gy >= 16 && f.gy <= 27 && f.gx >= 7 && f.gx <= 21) return '마을 광장';
-  return '마을';
+  const P = CFG.places || {};
+  if (G.scene === 'farm') return inFarmTile(f.gx, f.gy) ? '공용 농장' : (P.farm?.name || '우리 농장');
+  if (f.gx >= 22) return `${P.river || ''} 강가`.trim();
+  if (f.gy >= 16 && f.gy <= 27 && f.gx >= 7 && f.gx <= 21) return `${P.village?.short || '마을'} 광장`;
+  return P.village?.name || '마을';
 }
 
 export let labelLayer = null;
@@ -177,8 +179,9 @@ export function updateLabels() {
     }
   }
   const tNow = performance.now();
+  want.push(...storyLabels());
   for (const n of G.npcs) {
-    if (G.scene !== 'village') continue;
+    if (G.scene !== 'village' || !villagerVisible(n.id)) continue;
     if (n.bubble && tNow < n.bubbleAt) {
       want.push({ id: 'd' + n.id, text: n.bubble, x: n.x, y: n.y, bubble: true, dur: (n.bubbleAt - tNow) });
     } else if (Math.hypot(n.x - G.player.x, n.y - G.player.y) < 74) {

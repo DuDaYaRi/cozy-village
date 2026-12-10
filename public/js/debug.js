@@ -11,12 +11,14 @@ import { CHAR_H, CHAR_W, swingProgress } from './actors.js';
 import { impactFx } from './fx.js';
 import { render } from './render.js';
 import { areaShape, areaTiles, toolLevel } from './tools.js';
-import { action, anyAction, frontTiles, interact, setTool, useTool } from './interact.js';
+import { action, anyAction, frontTiles, interact, npcNear, setTool, showDialogue, useTool } from './interact.js';
 import { countUp, enterHouse, showMorning, trySleep } from './days.js';
 import { itemName, openBag, openBin, openShop } from './modals.js';
 import { showLevelUp } from './hud.js';
 import * as LIFE from './life.js';
 import { waterAhead } from './interact.js';
+import * as STORY from './story.js';
+import * as STATE from './state.js';
 
 /** 브라우저 콘솔과 Playwright 테스트에서 쓰는 window.__game 을 답니다. */
 export function installDebugHooks() {
@@ -24,6 +26,8 @@ export function installDebugHooks() {
     G, CFG, CLK, get cfg() { return CFG; },
     get state() { return S; },
     get npcs() { return G.npcs; },
+    story: STORY, showDialogue, npcNear,   // v19 — 장면 재생기 · 배너 · 초상화
+    get portraits() { return STATE.PORTRAITS; },
     get peers() { return [...G.peers.values()]; },
     get chars() { return CHARS; },
     get zoom() { return zoom; },

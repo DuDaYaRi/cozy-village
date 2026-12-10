@@ -146,6 +146,14 @@ async function buildState(env, me) {
     // 0006 마이그레이션 전이어도 농사는 돌아가야 합니다.
     console.warn('[v17] life 상태 읽기 실패', err && err.message);
   }
+  // v19 — 이 상태 읽기에서 방금 받은 이야기 완료 보상(동화·아이템)은 위 batch 뒤에 들어갔으니 여기서 더해 줍니다.
+  const invOut = Object.fromEntries(inv.results.map((r) => [r.item, r.qty]));
+  for (const rw of life?.story?.rewardsNew || []) {
+    me.coins = Number(me.coins) + (rw.coins || 0);
+    for (const [it, q] of Object.entries(rw.items || {})) invOut[it] = (invOut[it] || 0) + q;
+    const mine = players.results.find((r) => r.id === me.id);
+    if (mine) mine.coins = me.coins;
+  }
   return {
     ok: true,
     village: { code: v, day },
@@ -168,7 +176,7 @@ async function buildState(env, me) {
     })),
     plots: plotsOut,
     obstacles: obs.results.map((o) => ({ gx: o.gx, gy: o.gy, kind: o.kind })),
-    inventory: Object.fromEntries(inv.results.map((r) => [r.item, r.qty])),
+    inventory: invOut,
     shipments: shipOut,
     shipmentTotal: shipOut.reduce((n, s) => n + s.qty * s.price, 0),
     sleepers: sleepers.results.map((s) => s.player),

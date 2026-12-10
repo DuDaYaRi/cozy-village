@@ -9,6 +9,7 @@ import { clearKeys, joy, pressKey, releaseKey, screenToWorld } from './player.js
 import { action, anyAction, currentSeedList, interact, modalOpen, setTool, useTool } from './interact.js';
 import { closeModal, itemName, openBag, openBin, openHelp, openInvite, openSeedPicker, openShop, paintModalIcons } from './modals.js';
 import { TOOL_META, showLevelUp, submitChat, toast, toggleChat } from './hud.js';
+import { doPart, endScene, npcPart, sceneNext, sceneOpen } from './story.js';
 import { FISHING, fishingPress, onLifeModalClick, openGiftPicker } from './life.js';
 
 // ── 이벤트 ──────────────────────────────────────────────
@@ -27,6 +28,13 @@ export function setupInput() {
   window.addEventListener('pointerdown', unlockAudio, { capture: true });
   window.addEventListener('keydown', (e) => {
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+    // v19 — 장면 중에는 이동·도구 대신 넘기기(Space·E·Enter)와 건너뛰기(Esc)만 받습니다.
+    if (sceneOpen()) {
+      if (e.code === 'Space' || e.code === 'KeyE' || e.key === 'Enter') { e.preventDefault(); if (!e.repeat) sceneNext(); return; }
+      if (e.key === 'Escape') { e.preventDefault(); endScene(false); return; }
+      if (KEY[e.code]) { e.preventDefault(); return; }
+      return;
+    }
     if (KEY[e.code]) { pressKey(KEY[e.code]); e.preventDefault(); return; }
     if (e.code === 'Space' || e.key === ' ') {
       e.preventDefault();
@@ -145,7 +153,21 @@ export function setupInput() {
   $('#help-btn').addEventListener('click', openHelp);
   $('#invite-btn').addEventListener('click', openInvite);
   $('#bag-btn').addEventListener('click', () => { if (S) openBag(); });
-  $('#dlg-close').addEventListener('click', () => { $('#dialogue').hidden = true; });
+  $('#dlg-close').addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (sceneOpen()) { endScene(false); return; }
+    $('#dialogue').hidden = true;
+  });
+  // 장면 중 대화창 아무 곳이나 누르면 다음 줄
+  $('#dialogue').addEventListener('click', (e) => {
+    if (sceneOpen() && !e.target.closest('button')) sceneNext();
+  });
+  $('#dlg-story').addEventListener('click', async () => {
+    const npc = $('#dialogue').dataset.npc;
+    const job = npc ? npcPart(npc) : null;
+    $('#dialogue').hidden = true;
+    if (job) await doPart(job);
+  });
   $('#dlg-gift').addEventListener('click', () => {
     const npc = $('#dialogue').dataset.npc;
     if (!npc) return;
@@ -178,6 +200,7 @@ export function setupInput() {
 
 export let canvasTap = null;
 export function onCanvasTap(e) {
+  if (sceneOpen()) { sceneNext(); return; }
   if (!S || modalOpen() || G.sleeping) return;
   if (FISHING.phase) { fishingPress(); return; }
   const rect = canvas.getBoundingClientRect();
@@ -257,6 +280,7 @@ export function setupActionButton() {
     e.preventDefault();
     try { btn.setPointerCapture(e.pointerId); } catch { /* noop */ }
     sfx('ui');
+    if (sceneOpen()) { sceneNext(); return; }
     anyAction();
     // 도구를 휘둘렀다면 누르고 있는 동안 계속 씁니다(문·대화·상자를 열었을 땐 반복하지 않음).
     G.useHeld = G.swing > 0;

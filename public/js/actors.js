@@ -6,6 +6,7 @@ import { isMap, mapOf, sceneOfPeer } from './map.js';
 import { ctx, snap } from './view.js';
 import { GHOST_LIFE } from './fx.js';
 import { now } from './render.js';
+import { railSprite, storyDecorDraws, villagerVisible } from './story.js';
 
 export function objAnchor(o) {
   const bottomFit = (spr, ox, oy) => ({
@@ -36,7 +37,7 @@ export function objAnchor(o) {
     case 'lamp': return { spr: OBJS.lamp, x: o.x * T, y: o.y * T, w: 16, h: 16, sort: (o.y + 1) * T, sh: { cx: o.x * T + 8, cy: (o.y + 1) * T - 1, rx: 4, ry: 2, a: 0.24 } };
     case 'pot': return { spr: OBJS.pot, x: o.x * T + 1, y: o.y * T + 2, w: 14, h: 14, sort: (o.y + 1) * T, sh: { cx: o.x * T + 8, cy: (o.y + 1) * T - 1, rx: 5, ry: 2, a: 0.22 } };
     case 'sign': return { spr: OBJS.sign, x: o.x * T, y: o.y * T, w: 16, h: 16, sort: (o.y + 1) * T, sh: { cx: o.x * T + 8, cy: (o.y + 1) * T - 1, rx: 4, ry: 2, a: 0.22 } };
-    case 'post': return { spr: OBJS.post, x: o.x * T + 5, y: o.y * T + 2, w: 6, h: 14, sort: (o.y + 1) * T, sh: { cx: o.x * T + 8, cy: (o.y + 1) * T - 1, rx: 3, ry: 2, a: 0.20 } };
+    case 'post': return { spr: (G.scene === 'village' && railSprite()) || OBJS.post, x: o.x * T + 5, y: o.y * T + 2, w: 6, h: 14, sort: (o.y + 1) * T, sh: { cx: o.x * T + 8, cy: (o.y + 1) * T - 1, rx: 3, ry: 2, a: 0.20 } };
     case 'scarecrow': return { spr: OBJS.scarecrow, x: o.x * T, y: o.y * T - 14, w: 16, h: 30, sort: (o.y + 1) * T, sh: { cx: o.x * T + 8, cy: (o.y + 1) * T - 2, rx: 6, ry: 2, a: 0.24 } };
     case 'hay': return { spr: OBJS.hay, x: o.x * T - 1, y: (o.y + 1) * T - 16, w: 18, h: 16, sort: (o.y + 1) * T, sh: { cx: o.x * T + 8, cy: (o.y + 1) * T - 2, rx: 8, ry: 2, a: 0.22 } };
     case 'fountain': return { spr: OBJS.fountain, x: o.x * T, y: o.y * T, w: 48, h: 48, sort: (o.y + 3) * T, sh: { cx: o.x * T + 24, cy: o.y * T + 40, rx: 22, ry: 6, a: 0.24 } };
@@ -89,6 +90,7 @@ export function drawObjects() {
       });
     }
   }
+  if (isMap()) drawList.push(...storyDecorDraws());
   if (!isMap()) {
     drawList.push({ spr: OBJS.bed, x: 2 * T, y: 3 * T, w: 16, h: 32, sort: 5.5 * T, kind: 'bed' });
   }
@@ -100,7 +102,7 @@ export function drawObjects() {
     drawList.push({ char: true, x: peer.rx - CHAR_W / 2, y: peer.ry - CHAR_H, sort: peer.ry, who: 'peer', peer });
   }
   if (G.scene === 'village') {
-    for (const n of G.npcs) drawList.push({ char: true, x: n.x - CHAR_W / 2, y: n.y - CHAR_H, sort: n.y, who: 'npc', npc: n });
+    for (const n of G.npcs) if (villagerVisible(n.id)) drawList.push({ char: true, x: n.x - CHAR_W / 2, y: n.y - CHAR_H, sort: n.y, who: 'npc', npc: n });
   }
   drawList.sort((a, b) => a.sort - b.sort);
   // 접지 그림자 먼저 — 오브젝트가 땅에 붙어 보이게

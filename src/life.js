@@ -4,6 +4,7 @@
 import {
   ITEMS, CROPS, FISH, FISH_TIERS, FISHING, PICKLES, JARS, FRIENDSHIP, VILLAGER_LIFE, HEART_REWARDS,
   HALL_STAGES, fishCap, pickFish, giftTaste, heartsOf, maxStaminaFor, makeRequests,
+  VILLAGERS, STORY, STORY_BY_ID,
 } from './world.js';
 
 const VILLAGERS_IDS = Object.keys(VILLAGER_LIFE);
@@ -110,6 +111,20 @@ export async function lifeState(env, me, day) {
   }
   const hall = hallSummary(meta, hallRows.results || []);
   hall.ledger = (logRows.results || []).map((r) => ({ player: r.player, item: r.item, qty: Number(r.qty) || 0 }));
+  let story = null;
+  try {
+    story = await storyState(env, me, day, meta);
+  } catch (err) {
+    // 0007 마이그레이션 전이어도 나머지 마을 생활은 그대로 돌아갑니다(이벤트·콩이만 숨김).
+    console.warn('[v19] story 상태 읽기 실패', err && err.message);
+  }
+  if (story && story.rewardsNew.length) {
+    // 방금 받은 완료 보상(호감)이 반영되도록 호감도만 다시 읽습니다.
+    const fr2 = await env.DB.prepare('SELECT villager, points FROM friendship WHERE player = ?').bind(me.id).all();
+    for (const r of fr2.results || []) {
+      if (friends[r.villager]) Object.assign(friends[r.villager], { points: Number(r.points) || 0, hearts: heartsOf(r.points) });
+    }
+  }
   return {
     maxStamina: maxStaminaFor(meta.hallStage),
     friends,
@@ -128,6 +143,7 @@ export async function lifeState(env, me, day) {
       slots: jars,
     },
     hall,
+    story,
   };
 }
 
@@ -234,6 +250,7 @@ async function addFriendship(env, me, villager, amount, day) {
 async function talk(env, me, day, p) {
   const villager = String(p.npc || '');
   if (!VILLAGER_LIFE[villager]) return no('no_npc', '그런 주민은 없어요.');
+  if (!(await villagerAppeared(env, me.village, villager))) return no('no_npc', '그런 주민은 없어요.');
   await friendRow(env, me.id, villager);
   // 오늘 첫 대화만 점수를 줍니다 — talked_day 를 먼저 잡습니다.
   const claim = await env.DB.prepare('UPDATE friendship SET talked_day = ? WHERE player = ? AND villager = ? AND talked_day != ?')
@@ -250,6 +267,7 @@ async function gift(env, me, day, p) {
   const villager = String(p.npc || '');
   const item = String(p.item || '');
   if (!VILLAGER_LIFE[villager]) return no('no_npc', '그런 주민은 없어요.');
+  if (!(await villagerAppeared(env, me.village, villager))) return no('no_npc', '그런 주민은 없어요.');
   if (!ITEMS[item] || ITEMS[item].seed) return no('bad_item', '그건 선물하기 어려워요.');
   const row = await friendRow(env, me.id, villager);
   if (Number(row.gifted_day) === day) return no('gifted', '오늘은 이미 선물을 줬어요. 내일 또 와요.');
@@ -313,7 +331,8 @@ async function fishReel(env, me, day, p) {
   if (treasure) stmts.push(env.DB.prepare('UPDATE players SET coins = coins + ? WHERE id = ?').bind(treasure, me.id));
   await env.DB.batch(stmts);
   const f = FISH[fish];
-  return ok({ fish: { caught: true, id: fish, name: f.name, desc: f.desc, tier: f.tier, price: f.price, isNew: !coll, treasure } });
+  const story = await storyOnFish(env, me, day, fish);   // v19 — E2 '이벤트 중 물고기 1마리'
+  return ok({ fish: { caught: true, id: fish, name: f.name, desc: f.desc, tier: f.tier, price: f.price, isNew: !coll, treasure }, story });
 }
 
 // ── 절임통 ────────────────────────────────────────────
@@ -434,8 +453,228 @@ async function donate(env, me, day, p) {
   return ok({ donated: { item, qty, stage: def.stage }, finished });
 }
 
+// ── v19 스토리 이벤트 E1~E4 (0007_v18_story.sql) ─────────────────
+// 원칙(제안서 3.1): 일 A·B 는 누가 해도 되고 한 사람이 둘 다 해도 됩니다. 일을 한 사람은 작은 호감을,
+// 완료 보상은 마을 사람 모두가 한 번씩 받습니다(story_seen 'reward' 로 사람마다 한 번). 먼저 한 사람 보너스는 없습니다.
+// 이벤트는 STORY 순서대로 하나씩 켜집니다(앞 이벤트가 켜진 뒤에 다음 이벤트 조건을 봅니다) — 이미 회관을 많이
+// 고친 마을에서 장면 여러 개가 한꺼번에 쏟아지지 않게 하려는 것입니다.
+const STORY_ON = 1;
+const STORY_DONE = 2;
+const legendFishIds = () => Object.keys(FISH).filter((f) => FISH[f].tier === 'legend');
+const plainFishIds = () => Object.keys(FISH).filter((f) => FISH[f].tier !== 'legend').sort((a, b) => FISH[a].price - FISH[b].price);
+
+function storyWhenOk(when, ctx) {
+  if (!when) return false;
+  if (when.day && ctx.day < when.day) return false;
+  if (when.hall && ctx.hallStage < when.hall) return false;
+  if (when.legend && !(ctx.legendFirst && ctx.legendFirst < ctx.day)) return false;
+  return true;
+}
+
+async function storyRows(env, village) {
+  const [ev, parts] = await env.DB.batch([
+    env.DB.prepare('SELECT event, state, start_day, done_day FROM story WHERE village = ?').bind(village),
+    env.DB.prepare("SELECT event, part, player, day FROM story_part WHERE village = ? AND player NOT LIKE '#%'").bind(village),
+  ]);
+  return { events: ev.results || [], parts: parts.results || [] };
+}
+
+/** 그 주민이 지금 마을에 나와 있는지(appear 이벤트가 켜졌는지). 표가 없으면 false. */
+async function villagerAppeared(env, village, villager) {
+  const need = VILLAGERS[villager]?.appear;
+  if (!need) return true;
+  try {
+    const r = await env.DB.prepare('SELECT state FROM story WHERE village = ? AND event = ?').bind(village, need).first();
+    return Number(r?.state) >= STORY_ON;
+  } catch {
+    return false;
+  }
+}
+
+async function storyState(env, me, day, meta) {
+  let { events, parts } = await storyRows(env, me.village);
+  const legendRow = await env.DB.prepare(
+    'SELECT MIN(c.first_day) AS first FROM collection c JOIN players p ON p.id = c.player WHERE p.village = ? AND c.item = ?'
+  ).bind(me.village, 'fish7').first();
+  const ctx = { day, hallStage: meta.hallStage, legendFirst: Number(legendRow?.first) || 0 };
+  // ① 켜기 — 순서대로, 앞 이벤트가 켜져 있어야 다음을 봅니다. INSERT OR IGNORE 라 둘이 동시에 와도 한 번만.
+  const have = new Map(events.map((e) => [e.event, e]));
+  let turnedOn = false;
+  for (const ev of STORY) {
+    if (have.has(ev.id)) continue;
+    if (!storyWhenOk(ev.when, ctx)) break;
+    await env.DB.prepare('INSERT OR IGNORE INTO story (village, event, state, start_day, done_day) VALUES (?,?,?,?,0)')
+      .bind(me.village, ev.id, STORY_ON, day).run();
+    turnedOn = true;
+    break;   // 하루에 하나씩이 아니라 '불러올 때마다 하나씩' — 다음 상태 읽기에서 다음 이벤트를 봅니다.
+  }
+  // ② 둘 다 끝났는데 아직 진행 중으로 남은 이벤트 마무리(동시 처리로 놓친 경우 대비)
+  let fixed = false;
+  for (const e of events) {
+    const ev = STORY_BY_ID[e.event];
+    if (Number(e.state) !== STORY_ON || !ev) continue;
+    if (parts.filter((x) => x.event === e.event).length < Object.keys(ev.parts).length) continue;
+    fixed = (await storyTryComplete(env, me.village, e.event, day)) || fixed;
+  }
+  if (turnedOn || fixed) ({ events, parts } = await storyRows(env, me.village));
+  // ③ 끝난 이벤트의 완료 보상 — 사람마다 한 번(story_seen 'reward' 를 먼저 잡은 요청만 지급)
+  const rewardsNew = [];
+  for (const e of events) {
+    if (Number(e.state) !== STORY_DONE) continue;
+    const ev = STORY_BY_ID[e.event];
+    if (!ev) continue;
+    const claim = await env.DB.prepare('INSERT OR IGNORE INTO story_seen (player, event, scene, day) VALUES (?,?,?,?)')
+      .bind(me.id, ev.id, 'reward', day).run();
+    if (!changed(claim)) continue;
+    const rw = ev.rewards || {};
+    const give = [];
+    for (const [item, qty] of Object.entries(rw.items || {})) give.push(addItemStmt(env, me.id, item, qty));
+    if (rw.coins) give.push(env.DB.prepare('UPDATE players SET coins = coins + ? WHERE id = ?').bind(rw.coins, me.id));
+    if (give.length) await env.DB.batch(give);
+    const hearts = [];
+    for (const [npc, pts] of Object.entries(rw.hearts || {})) hearts.push(await addFriendship(env, me, npc, pts, day));
+    rewardsNew.push({ event: ev.id, title: ev.title, text: rw.text, items: rw.items || {}, coins: rw.coins || 0, hearts });
+  }
+  const seenRows = await env.DB.prepare('SELECT event, scene FROM story_seen WHERE player = ?').bind(me.id).all();
+  const seen = new Set((seenRows.results || []).map((r) => r.event + ':' + r.scene));
+  const names = await env.DB.prepare('SELECT slot, name FROM players WHERE village = ? ORDER BY slot').bind(me.village).all();
+  const nameBySlot = [null, null];
+  for (const r of names.results || []) if (Number(r.slot) === 0 || Number(r.slot) === 1) nameBySlot[Number(r.slot)] = r.name;
+  const out = [];
+  for (const e of events) {
+    const ev = STORY_BY_ID[e.event];
+    if (!ev) continue;
+    const partOut = {};
+    for (const k of Object.keys(ev.parts)) {
+      const pr = parts.find((x) => x.event === ev.id && x.part === k);
+      partOut[k] = pr ? { by: pr.player, mine: pr.player === me.id, day: Number(pr.day) } : null;
+    }
+    out.push({
+      id: ev.id, state: Number(e.state), done: Number(e.state) === STORY_DONE,
+      startDay: Number(e.start_day) || 0, doneDay: Number(e.done_day) || 0,
+      parts: partOut, seenStart: seen.has(ev.id + ':start'),
+    });
+  }
+  out.sort((a, b) => STORY.findIndex((x) => x.id === a.id) - STORY.findIndex((x) => x.id === b.id));
+  return { events: out, names: nameBySlot, rewardsNew };
+}
+
+/** 일이 모두 기록됐으면 진행 중 → 끝으로(먼저 바꾼 요청 하나만). */
+async function storyTryComplete(env, village, event, day) {
+  const ev = STORY_BY_ID[event];
+  if (!ev) return false;
+  const n = Object.keys(ev.parts).length;
+  const r = await env.DB.prepare(
+    'UPDATE story SET state = ?, done_day = ? WHERE village = ? AND event = ? AND state = ? ' +
+    "AND (SELECT COUNT(*) FROM story_part WHERE village = ? AND event = ? AND player NOT LIKE '#%') >= ?"
+  ).bind(STORY_DONE, day, village, event, STORY_ON, village, event, n).run();
+  return changed(r) > 0;
+}
+
+/** 일을 한 사람의 작은 보상(호감) + 완료 검사. */
+async function storyPartDone(env, me, ev, part, day) {
+  const hearts = [];
+  for (const [npc, pts] of Object.entries(ev.parts[part].heart || {})) hearts.push(await addFriendship(env, me, npc, pts, day));
+  const completed = await storyTryComplete(env, me.village, ev.id, day);
+  return { event: ev.id, part, label: ev.parts[part].label, hearts, completed };
+}
+
+/** 이벤트 중 물고기를 낚으면(fish 일) 저절로 기록합니다. fishReel 에서 부릅니다. 표가 없으면 조용히 넘어갑니다. */
+async function storyOnFish(env, me, day, fish) {
+  if (FISH[fish]?.tier === 'legend') return null;
+  try {
+    const { events, parts } = await storyRows(env, me.village);
+    for (const e of events) {
+      if (Number(e.state) !== STORY_ON) continue;
+      const ev = STORY_BY_ID[e.event];
+      for (const [k, part] of Object.entries(ev?.parts || {})) {
+        if (!part.fish || parts.some((x) => x.event === ev.id && x.part === k)) continue;
+        const ins = await env.DB.prepare('INSERT OR IGNORE INTO story_part (village, event, part, player, day) VALUES (?,?,?,?,?)')
+          .bind(me.village, ev.id, k, me.id, day).run();
+        if (changed(ins)) return storyPartDone(env, me, ev, k, day);
+      }
+    }
+  } catch (err) {
+    console.warn('[v19] 낚시 이벤트 기록 실패', err && err.message);
+  }
+  return null;
+}
+
+/** 내는 것 → 실제 차감 목록. anyFish 는 값싼 물고기부터(전설 제외). 모자라면 null. */
+function storyTakePlan(needs, inv) {
+  const plan = [];
+  for (const [k, q] of Object.entries(needs || {})) {
+    if (k === 'anyFish') {
+      let left = q;
+      for (const f of plainFishIds()) {
+        if (left <= 0) break;
+        const n = Math.min(left, inv[f] || 0);
+        if (n > 0) { plan.push([f, n]); left -= n; }
+      }
+      if (left > 0) return null;
+    } else {
+      if ((inv[k] || 0) < q) return null;
+      plan.push([k, q]);
+    }
+  }
+  return plan;
+}
+
+function storyNeedText(needs) {
+  return Object.entries(needs || {}).map(([k, q]) => `${k === 'anyFish' ? '물고기' : (ITEMS[k]?.name || k)} ${q}개`).join(', ');
+}
+
+/** 동작 story — { op: 'seen', event, scene } | { op: 'part', event, part } */
+async function storyAction(env, me, day, p) {
+  const ev = STORY_BY_ID[String(p.event || '')];
+  if (!ev) return no('no_event', '그런 이야기는 없어요.');
+  const row = await env.DB.prepare('SELECT state FROM story WHERE village = ? AND event = ?').bind(me.village, ev.id).first();
+  const state = Number(row?.state) || 0;
+  if (p.op === 'seen') {
+    const scene = String(p.scene || 'start');
+    if (!ev.scenes?.[scene] || state < STORY_ON) return no('no_scene', '아직 볼 수 없는 장면이에요.');
+    await env.DB.prepare('INSERT OR IGNORE INTO story_seen (player, event, scene, day) VALUES (?,?,?,?)').bind(me.id, ev.id, scene, day).run();
+    return ok({ storySeen: { event: ev.id, scene } });
+  }
+  if (p.op !== 'part') return no('bad_op', '없는 동작이에요.');
+  const key = String(p.part || '');
+  const part = ev.parts[key];
+  if (!part) return no('no_part', '그런 일은 없어요.');
+  if (state !== STORY_ON) return no(state === STORY_DONE ? 'done' : 'not_started', state === STORY_DONE ? '이미 끝난 이야기예요.' : '아직 시작하지 않은 이야기예요.');
+  if (part.fish) return no('fish_only', '이 일은 물고기를 낚으면 저절로 돼요.');
+  const doneBy = await env.DB.prepare('SELECT player FROM story_part WHERE village = ? AND event = ? AND part = ?').bind(me.village, ev.id, key).first();
+  if (doneBy && !String(doneBy.player).startsWith('#')) return no('part_done', doneBy.player === me.id ? '이미 한 일이에요.' : '방금 친구가 먼저 했어요.');
+  const invRows = await env.DB.prepare('SELECT item, qty FROM inventory WHERE player = ? AND qty > 0').bind(me.id).all();
+  const inv = Object.fromEntries((invRows.results || []).map((r) => [r.item, Number(r.qty) || 0]));
+  const plan = storyTakePlan(part.needs, inv);
+  if (!plan) return no('no_item', `${storyNeedText(part.needs)}가 필요해요.`);
+  // 한 batch(트랜잭션) 안에서(deliverRequest 와 같은 방식): ① 이벤트가 진행 중이고 재료가 다 있을 때만 이번 요청만의
+  // 임시 표시로 일 자리를 잡고 ② 그 표시가 있을 때만 재료 차감 ③ 표시를 내 아이디로 바꿉니다. 연타해도 한 번만.
+  const mark = '#' + me.id + ':' + Date.now() + ':' + Math.floor(Math.random() * 1e6);
+  const conds = plan.map(() => HAS_ITEM).join(' AND ');
+  const binds = plan.flatMap(([it, q]) => [me.id, it, q]);
+  const OURS = 'EXISTS (SELECT 1 FROM story_part WHERE village = ? AND event = ? AND part = ? AND player = ?)';
+  const res = await env.DB.batch([
+    env.DB.prepare(
+      'INSERT OR IGNORE INTO story_part (village, event, part, player, day) SELECT ?,?,?,?,? ' +
+      `WHERE EXISTS (SELECT 1 FROM story WHERE village = ? AND event = ? AND state = ?)${conds ? ' AND ' + conds : ''}`
+    ).bind(me.village, ev.id, key, mark, day, me.village, ev.id, STORY_ON, ...binds),
+    ...plan.map(([it, q]) => env.DB.prepare(`UPDATE inventory SET qty = qty - ? WHERE player = ? AND item = ? AND qty >= ? AND ${OURS}`)
+      .bind(q, me.id, it, q, me.village, ev.id, key, mark)),
+    env.DB.prepare('UPDATE story_part SET player = ? WHERE village = ? AND event = ? AND part = ? AND player = ?')
+      .bind(me.id, me.village, ev.id, key, mark),
+  ]);
+  if (!changed(res[0])) {
+    const again = await env.DB.prepare('SELECT player FROM story_part WHERE village = ? AND event = ? AND part = ?').bind(me.village, ev.id, key).first();
+    if (again) return no('part_done', again.player === me.id ? '이미 한 일이에요.' : '방금 친구가 먼저 했어요.');
+    return no('no_item', `${storyNeedText(part.needs)}가 필요해요.`);
+  }
+  const done = await storyPartDone(env, me, ev, key, day);
+  return ok({ story: { ...done, took: Object.fromEntries(plan) } });
+}
+
 // ── 동작 분기 ─────────────────────────────────────────
-export const LIFE_ACTIONS = new Set(['talk', 'gift', 'request', 'fishCast', 'fishReel', 'buyJar', 'jarPut', 'jarTake', 'donate']);
+export const LIFE_ACTIONS = new Set(['talk', 'gift', 'request', 'fishCast', 'fishReel', 'buyJar', 'jarPut', 'jarTake', 'donate', 'story']);
 
 /** @returns {Promise<{ok:boolean, status?:number}>} */
 export async function lifeAction(env, me, type, p, ctx) {
@@ -450,6 +689,7 @@ export async function lifeAction(env, me, type, p, ctx) {
     case 'jarPut': return jarPut(env, me, day, p);
     case 'jarTake': return jarTake(env, me, day, p);
     case 'donate': return donate(env, me, day, p);
+    case 'story': return storyAction(env, me, day, p);
     default: return no('unknown_action', '없는 동작이에요.');
   }
 }

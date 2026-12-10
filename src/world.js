@@ -254,7 +254,8 @@ export const VILLAGERS = {
       { from: 1260, to: 1560, spot: 'home' },
     ],
     lines: {
-      morning: ['아침 물빛이 제일 맑아. 물고기가 잘 보여.', '다리 위에서 낚싯줄 늘어뜨리면 하루가 금방 가.'],
+      morning: ['아침 물빛이 제일 맑아. 물고기가 잘 보여.', '다리 위에서 낚싯줄 늘어뜨리면 하루가 금방 가.',
+        '장마 끝나고 처음 맑은 아침엔 다리 밑을 한번 들여다봐. 옛말이 있거든.'],
       day: ['오늘은 입질이 뜸하네. 너는 밭일 하러 가?', '강 건너편엔 아직 아무도 안 살아. 언젠가 다리 하나 더 놓으면 좋겠다.'],
       evening: ['해 질 무렵 물고기가 제일 많이 올라와.'],
       night: ['조용하지? 이 시간 물소리가 제일 크게 들려.'],
@@ -282,6 +283,31 @@ export const VILLAGERS = {
       day: ['나무는 도끼로 베면 나뭇가지가 나와. 울타리 만들 때 써.', '밭을 판 다음 날 물을 주면 작물이 하루씩 자라.'],
       evening: ['출하 상자에 넣어 두면 다음 날 아침에 돈이 들어와. 잊지 마.'],
       night: ['늦었어. 불 끄고 자자.'],
+    },
+  },
+  // v19 — 제안서 4.2 좌표·일과 그대로. E1(새 우체부)이 시작되어야 마을에 나타납니다(appear).
+  kong: { // 1차 · 다람쥐 견습 우체부
+    name: '콩이', role: '견습 우체부', appear: 'E1',
+    look: { hair: '#8a5a32', shirt: '#c98a4a', pants: '#5a4632', hat: '#3f5f8a', apron: null },
+    spots: {
+      road: { x: 4, y: 32, dir: 'down' },    // 농장 갈림길
+      office: { x: 20, y: 8, dir: 'down' },  // 회관 앞 임시 우체국
+      board: { x: 13, y: 17, dir: 'up' },    // 게시판 옆
+      home: { x: 4, y: 38, dir: 'down' },    // 남쪽 들(집은 2차)
+    },
+    schedule: [
+      { from: 360, to: 480, spot: 'road' },
+      { from: 480, to: 660, spot: 'office' },
+      { from: 660, to: 780, spot: 'board' },
+      { from: 780, to: 1020, spot: 'road' },
+      { from: 1020, to: 1200, spot: 'office' },
+      { from: 1200, to: 1560, spot: 'home' },
+    ],
+    lines: {
+      morning: ['아침 우편은 제가 제일 먼저 챙겨요. 늦으면 큰일 나거든요!'],
+      day: ['회관 앞에 임시 우체국을 차렸어요. 상자 하나뿐이지만요.', '배달 다니면서 길을 외우는 중이에요. 다리 건너 둑은 아직 헷갈려요.'],
+      evening: ['오늘 배달 끝! 가방이 가벼우니까 발도 가볍네요.'],
+      night: ['내일 아침 우편 정리하고 일찍 잘게요. 안녕히 주무세요!'],
     },
   },
 };
@@ -425,12 +451,12 @@ export function buildFarmObjects() {
   for (const h of HOUSES) add('house', h.x, h.y, { w: h.w, h: h.h, slot: h.slot, roof: h.roof, doorX: h.doorX });
   add('bin', BIN.x, BIN.y);
   // 농장 입구 표지판 · 허수아비 · 건초
-  add('sign', 13, 11);
+  add('sign', 13, 11, { label: '볕든들 우리 농장' });
   add('scarecrow', 17, 15);
   add('hay', 12, 12);
   add('hay', 13, 12);
   // 마을 가는 길 표지판
-  add('sign', 32, 32, { label: '마을 →' });
+  add('sign', 32, 32, { label: '솔바람골 마을 →' });
   for (const [x, y] of LEGACY_TREES) if (x < FARM_MAP_W - 2) add('tree', x, y);
   return objs;
 }
@@ -450,7 +476,7 @@ export function buildVillageObjects() {
     if (x < 2 || hallCells(x, y)) continue;
     add('tree', x, y);
   }
-  add('sign', 3, 31, { label: '← 농장' });
+  add('sign', 3, 31, { label: '← 볕든들 우리 농장' });
   // 다리 난간
   for (let ox = 52; ox <= 60; ox++) { if (ox % 2 === 0) add('post', L(ox), 20); }
   // 광장 벤치 · 등불 · 화분
@@ -674,7 +700,34 @@ export const VILLAGER_LIFE = {
       disliked: '음... 이건 내 취향과는 조금 거리가 멀구만, 허허.',
     },
   },
+  // v19 — 하트 1·3·5 는 제안서 4.3 그대로, 0·2·4 는 같은 말투(밝은 해요체, 조금 덤벙대는 견습생)로 새로 썼습니다.
+  kong: {
+    loved: ['corn', 'bread', 'pickle-corn'],
+    liked: ['strawberry', 'turnip', 'coffee'],
+    disliked: ['stone', 'fish4', 'fish6'],
+    heartLines: [
+      ['안녕하세요! 견습 우체부 콩이예요. 아직 길이 좀 서툴러요.', '기다리는 편지 있으시면 저한테 말씀해 주세요!'],
+      ['앗, 봉투가 또 섞였어요. 빨리 가려다 그만…', '우편함은 매일 아침에 비울게요!'],
+      ['이제 큰길에서 회관까지는 눈 감고도 가요. 아마도요.', '두 분 농장 앞을 지나면 흙냄새가 참 좋아요.'],
+      ['요즘은 이 농장 오는 길이 제일 신나요.', '언젠가 진짜 우체부 모자를 쓰고 싶어요.'],
+      ['오늘은 한 통도 안 섞였어요! 다 두 분 덕분이에요.', '배달 끝나면 여기 들르는 게 버릇이 됐어요.'],
+      ['두 분 몫 우편, 오늘도 빠짐없이 챙겼어요.', '요새는 안 섞여요. 제법 우체부 같죠?'],
+    ],
+    requestLines: [],
+    giftReplies: {
+      loved: '우와, 제가 제일 좋아하는 거예요! 가방 맨 안쪽에 아껴 둘게요!',
+      liked: '고맙습니다! 배달하다 출출할 때 딱이겠어요.',
+      neutral: '저한테요? 고맙습니다, 잘 받을게요!',
+      disliked: '앗… 이건 가방에 넣기가 좀 곤란한데요. 마음만 받을게요.',
+    },
+  },
 };
+
+// 의뢰 게시판에 의뢰를 내는 주민 — v17 그대로(콩이는 넣지 않습니다. 게시판 규칙·분포를 바꾸지 않기 위해).
+export const REQUEST_NPCS = ['dal', 'momo', 'bori'];
+
+// 선물 반응 → 초상화 표정 (제안서 5.3)
+export const GIFT_FACES = { loved: 'smile', liked: 'smile', neutral: 'base', disliked: 'worry' };
 
 export function giftTaste(villager, item) {
   const v = VILLAGER_LIFE[villager];
@@ -699,6 +752,10 @@ export const HEART_REWARDS = {
   bori: [
     { hearts: 3, bit: 1, items: { 'seed-strawberry': 3, 'seed-corn': 3 }, text: '보리가 아껴 둔 딸기·옥수수 씨앗을 세 봉지씩 줬어요.' },
     { hearts: 5, bit: 4, items: { wood: 30, stone: 20 }, text: '보리가 회관 고치는 데 쓰라며 나무 30·돌 20을 실어 줬어요.' },
+  ],
+  kong: [
+    { hearts: 3, bit: 1, items: { bread: 2 }, text: '콩이가 배달 가방에서 빵 두 개를 꺼내 줬어요.' },
+    { hearts: 5, bit: 4, coins: 500, text: '콩이가 "첫 월급 기념이에요!"라며 500동화를 건넸어요.' },
   ],
 };
 
@@ -745,6 +802,140 @@ export const ENDING = {
   ],
 };
 
+// ── v19 세계관 · 스토리 (제안서 v18 2·3절) ─────────────────────
+// 지명: 마을 = 솔바람골, 농장 = 볕든들. 지역 칩·전환 배너·표지판이 이 이름을 씁니다.
+export const PLACES = {
+  village: { name: '솔바람골 마을', short: '솔바람골' },
+  farm: { name: '볕든들 우리 농장', short: '볕든들' },
+  river: '맑은여울',
+};
+
+// 전설 〈다리 밑 황금빛〉 — 새 물고기 없이 기존 황금잉어(fish7)를 "반쯤 믿는 옛말"로 올립니다.
+// 모모 대사·도감 힌트에만 쓰고, 농사 효과는 없습니다.
+export const LEGEND = {
+  fish: 'fish7',
+  title: '다리 밑 황금빛',
+  saying: '장마 뒤 처음 맑은 아침, 돌다리 밑에서 보이면 그해 풍년이라는 옛말이 있어요.',
+  hint: '낮, 다리 근처',
+};
+
+// 표정 4종 — 초상화 시트 칸 순서와 같습니다(왼쪽부터).
+export const FACES = ['base', 'smile', 'worry', 'surprise'];
+
+/**
+ * 이벤트 E1~E4 (회관 0~4단계 사이). 조건은 지금 있는 값만 씁니다(villages.day · village_meta.hall_stage · collection.first_day).
+ *  · when  : day(이상) · hall(회관 단계 이상) · legend(마을 누군가의 도감에 그 물고기가 있고 처음 잡은 날 < 오늘)
+ *  · parts : 일 A·B. npc(그 주민에게 건넴) 또는 at(그 자리에서) · needs(내는 것, anyFish = 아무 물고기, 전설 제외) ·
+ *            fish(이벤트 중 낚으면 저절로) · heart(일을 한 사람의 작은 보상)
+ *  · rewards: 완료 보상 — 마을 사람 모두가 한 번씩 받습니다. 먼저 한 사람 추가 보상은 없습니다.
+ *  · scenes : 장면 대사(제안서 3.5 문장 그대로). who = narrator | p0 | p1 | 주민 id, face = FACES.
+ *            {p0}·{p1} 은 슬롯 0·1 플레이어 이름. 혼자 하는 마을이면 p1 이 말하거나 {p1} 이 든 줄은 건너뜁니다.
+ */
+export const STORY = [
+  {
+    id: 'E1', title: '새 우체부', place: '마을 큰길 입구', at: { x: 4, y: 33 }, who: ['kong'],
+    when: { day: 3 },
+    parts: {
+      A: { label: '모모에게 편지 전하기', npc: 'momo', verb: '편지 건네기', needs: {}, heart: { momo: 2 } },
+      B: { label: '보리에게 편지 전하기', npc: 'bori', verb: '편지 건네기', needs: {}, heart: { bori: 2 } },
+    },
+    rewards: { hearts: { kong: 6 }, decor: 'mailbox', text: '콩이의 우편함이 농장 출하 상자 옆에 생겼어요.' },
+    scenes: {
+      start: [
+        { who: 'narrator', face: 'base', text: '큰길 입구에 처음 보는 우편 가방이 서성입니다.' },
+        { who: 'kong', face: 'worry', text: '어라, 지도엔 분명 이 근처였는데…' },
+        { who: 'p1', face: 'base', text: '길 잃으셨어요?' },
+        { who: 'kong', face: 'surprise', text: '앗, 안녕하세요! 견습 우체부 콩이예요!' },
+        { who: 'kong', face: 'worry', text: '첫 배달인데 모모 님이랑 보리 님 편지가 섞였어요.' },
+        { who: 'p0', face: 'smile', text: '저희가 한 통씩 들고 갈게요.' },
+        { who: 'p1', face: 'smile', text: '난 강가 쪽, {p0} 씨는 밭 쪽.' },
+        { who: 'kong', face: 'smile', text: '고맙습니다! 한 분이 두 통 다 가져가셔도 돼요!' },
+      ],
+    },
+  },
+  {
+    id: 'E2', title: '다리 난간', place: '돌다리 서쪽 끝', at: { x: 22, y: 21 }, who: ['momo'],
+    when: { hall: 1, day: 7 },
+    parts: {
+      A: { label: '다리 난간에 나뭇가지 10개 넣기', at: { x: 22, y: 21 }, verb: '난간 고치기', needs: { wood: 10 }, heart: { momo: 2 } },
+      B: { label: '이벤트 중 물고기 1마리 낚기', fish: true, heart: { momo: 2 } },
+    },
+    rewards: { hearts: { momo: 6 }, decor: 'rail', legendHint: true, text: '다리 난간이 새것이 됐어요. 도감에 황금잉어 힌트가 생겼어요.' },
+    scenes: {
+      start: [
+        { who: 'momo', face: 'base', text: '난간이 좀 삭았네. 기대지 마.' },
+        { who: 'p0', face: 'base', text: '나무 좀 가져와서 고칠까요?' },
+        { who: 'momo', face: 'smile', text: '그럼 고맙지.' },
+        { who: 'momo', face: 'base', text: '장마 끝나고 처음 맑은 아침에 말이야.' },
+        { who: 'momo', face: 'base', text: '다리 밑에 황금잉어가 보이면 그해 풍년이래.' },
+        { who: 'p1', face: 'surprise', text: '진짜 있어요? 그 잉어?' },
+        { who: 'momo', face: 'base', text: '옛말이야. 난 반쯤 믿어.' },
+        { who: 'momo', face: 'smile', text: '오늘 아무거나 한 마리 낚아 와. 구경 좀 하게.' },
+        { who: 'p1', face: 'smile', text: '그럼 저는 낚싯대 챙길게요.' },
+        { who: 'p0', face: 'base', text: '난간은 제가 할게요. 나무 열 개면 되죠?' },
+      ],
+    },
+  },
+  {
+    id: 'E3', title: '회관 첫 저녁', place: '회관 앞', at: { x: 19, y: 8 }, who: ['dal', 'bori'],
+    when: { hall: 3 },
+    parts: {
+      A: { label: '달이에게 감자 4개', npc: 'dal', verb: '감자 건네기', needs: { potato: 4 }, heart: { dal: 6 } },
+      B: { label: '보리에게 물고기 2마리', npc: 'bori', verb: '물고기 건네기', needs: { anyFish: 2 }, heart: { bori: 6 } },
+    },
+    rewards: { hearts: { dal: 2, momo: 2, bori: 2 }, items: { bread: 2 }, decor: 'smoke', text: '회관 굴뚝에서 연기가 올라요. 저녁 잔치에서 빵 두 개를 싸 왔어요.' },
+    scenes: {
+      start: [
+        { who: 'dal', face: 'smile', text: '주방도 다 됐으니 오늘 저녁은 다 같이 먹어요.' },
+        { who: 'bori', face: 'smile', text: '허허, 잔치구만. 큰 솥은 내가 걸어 두지.' },
+        { who: 'dal', face: 'base', text: '감자 네 알이랑 생선 두 마리면 넉넉하겠어요.' },
+        { who: 'p0', face: 'base', text: '감자는 제가 캐 올게요.' },
+        { who: 'p1', face: 'smile', text: '생선은 제가 낚아 올게요.' },
+        { who: 'bori', face: 'base', text: '서두를 거 없네. 되는 사람부터 가져오게.' },
+        { who: 'narrator', face: 'base', text: '회관 굴뚝에서 오랜만에 연기가 오릅니다.' },
+      ],
+    },
+  },
+  {
+    id: 'E4', title: '다리 밑 황금빛', place: '돌다리', at: { x: 22, y: 21 }, who: ['momo', 'bori', 'dal'],
+    when: { legend: 'fish7' },
+    parts: {
+      A: { label: '보리에게 옥수수 3개', npc: 'bori', verb: '옥수수 건네기', needs: { corn: 3 }, heart: { bori: 6 } },
+      B: { label: '달이에게 딸기 3개', npc: 'dal', verb: '딸기 건네기', needs: { strawberry: 3 }, heart: { dal: 6 } },
+    },
+    rewards: { coins: 300, decor: 'flag', text: '광장에 풍년 깃발이 올랐어요. 300동화를 받았어요.' },
+    scenes: {
+      start: [
+        { who: 'bori', face: 'smile', text: '들었네. 다리 밑에서 황금빛을 봤다며?' },
+        { who: 'momo', face: 'base', text: '옛말이 맞나 봐. 올해는 좀 기대해도 되겠어.' },
+        { who: 'bori', face: 'base', text: '광장에 풍년 깃발 하나 거세. 옥수수 세 자루만 구해 주게.' },
+        { who: 'dal', face: 'smile', text: '저는 축하 과자 구울게요. 딸기 세 알만 있으면 돼요.' },
+        { who: 'p0', face: 'base', text: '옥수수는 밭에 있어요. 제가 갈게요.' },
+        { who: 'p1', face: 'smile', text: '딸기는 제가 챙길게요.' },
+        { who: 'momo', face: 'smile', text: '천천히 해. 깃발은 어디 안 가.' },
+      ],
+    },
+  },
+];
+export const STORY_BY_ID = Object.fromEntries(STORY.map((e) => [e.id, e]));
+
+// 완료 보상 장식 자리 (농장 우편함 · 마을 풍년 깃발). 난간·굴뚝은 기존 다리 기둥·회관 자리에 덧입힙니다.
+export const STORY_DECOR = {
+  mailbox: { map: 'farm', x: 9, y: 10 },
+  flag: { map: 'village', x: 16, y: 20 },
+};
+
+/** 장면 줄을 이 마을 사람 이름으로 바꿉니다. 혼자 하는 마을이면 p1 줄은 건너뜁니다. names = [슬롯0 이름, 슬롯1 이름|null] */
+export function sceneLines(lines, names) {
+  const [p0, p1] = names;
+  const out = [];
+  for (const ln of lines || []) {
+    if (!p1 && (ln.who === 'p1' || ln.text.includes('{p1}'))) continue;
+    out.push({ ...ln, text: ln.text.replaceAll('{p0}', p0 || '').replaceAll('{p1}', p1 || '') });
+  }
+  return out;
+}
+
 export const BASE_STAMINA = 100;
 export function maxStaminaFor(hallStage) { return BASE_STAMINA + (hallStage >= 1 ? 20 : 0); }
 export function requestsPerDay(hallStage) { return hallStage >= 2 ? 4 : 3; }
@@ -769,7 +960,7 @@ export function makeRequests(village, day, hallStage) {
   if (day >= 2) pool.push({ item: 'fish1', min: 1, max: 2, w: 2 }, { item: 'fish2', min: 1, max: 1, w: 1 });
   if (day >= 4) pool.push({ item: 'turnip', min: 2, max: 4, w: 3 }, { item: 'potato', min: 2, max: 3, w: 2 });
   if (day >= 6) pool.push({ item: 'strawberry', min: 1, max: 3, w: 1 }, { item: 'corn', min: 1, max: 2, w: 1 }, { item: 'fish3', min: 1, max: 1, w: 1 });
-  const npcs = Object.keys(VILLAGER_LIFE);
+  const npcs = REQUEST_NPCS;
   const count = requestsPerDay(hallStage);
   const out = [];
   const used = new Set();
@@ -853,6 +1044,13 @@ export function publicConfig() {
     heartRewards: HEART_REWARDS,
     hallStages: HALL_STAGES,
     ending: ENDING,
+    // v19 — 세계관·스토리·초상화 표정
+    places: PLACES,
+    legend: LEGEND,
+    faces: FACES,
+    giftFaces: GIFT_FACES,
+    story: STORY,
+    storyDecor: STORY_DECOR,
     baseStamina: BASE_STAMINA,
   };
 }

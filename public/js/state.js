@@ -5,9 +5,11 @@ import { buildCollision, key, obstaclesMap } from './map.js';
 import { initNPCs } from './npc.js';
 import { renderHUD, showLevelUp } from './hud.js';
 import { maybeShowEnding, onHallFinished } from './life.js';
+import { onStoryState } from './story.js';
 
 export let CFG = null;
 export let TILES, DECOR = [], OBJS, CHARS, ICONS, CROP_ART;
+export let PORTRAITS = {}, STORY_OBJS = {};   // v19 — 그림이 들어오기 전엔 빈 객체(초상화 숨김 · 기존 그림 대체)
 export let S = null;              // 서버 상태
 export let PLOT_MAP = new Map();
 
@@ -49,6 +51,7 @@ export function applyState(st) {
     const def = CFG.hallStages[hallNow - 1];
     if (def) onHallFinished({ stage: hallNow, name: def.name, unlockText: def.unlockText, effect: def.effect, ending: hallNow >= 5 });
   }
+  onStoryState(G.stateReady ? prev : null);   // v19 — 완료 보상 알림은 첫 상태에서도
   G.stateReady = true;
   renderHUD();
   maybeShowEnding();
@@ -65,6 +68,8 @@ export async function loadConfig() {
   CHARS = await ART.buildChars();
   ICONS = await ART.buildIcons();
   CROP_ART = await ART.buildCrops(CFG.crops);
+  PORTRAITS = await ART.buildPortraits();
+  STORY_OBJS = await ART.buildStoryObjects();
 
   buildCollision();
   initNPCs();

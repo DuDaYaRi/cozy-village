@@ -11,6 +11,7 @@ import { keys } from './player.js';
 import { impactFx } from './fx.js';
 import { escapeHtml, pickupPopup, renderHUD, retagPopup, showLevelUp, toast } from './hud.js';
 import { action, showDialogue, startSwing } from './interact.js';
+import { onFishStory, showPlaceBanner, storyDone, storyTabHTML, villagerVisible } from './story.js';
 import { closeModal, icon, itemName, openBag, openModal, openShop, paintModalIcons } from './modals.js';
 
 // ── 작은 도우미 ─────────────────────────────────────────
@@ -46,6 +47,7 @@ export function goScene(scene, x, y, dir) {
     fadeEl.classList.remove('on');
     G.warping = false;
     sfx('door');
+    showPlaceBanner(scene);   // v19 — 전환이 끝난 뒤 1.8초 지역 이름
     if (scene === 'village' && !G.seenVillageHint) {
       G.seenVillageHint = true;
       toast('마을에 왔어요! 회관(북쪽)과 의뢰 게시판(광장 위)을 둘러봐요');
@@ -297,6 +299,7 @@ async function endFishing(success, msg) {
     const fi = res.fish;
     retagPopup(pop, fi.id, 1, fi.isNew ? 'NEW!' : '');
     showLevelUp(`${fi.name}${fi.isNew ? ' · NEW!' : ''}`, `${(CFG.fishTiers[fi.tier] || {}).label || ''} · ${fi.price} G — ${fi.desc}`, 'fish');
+    onFishStory(res.story);   // v19 — E2 '이벤트 중 물고기 1마리'
     if (fi.treasure) setTimeout(() => { toast(`물속 보물상자에서 ${fi.treasure}동화를 찾았어요!`); sfx('coin'); }, 1200);
   }
 }
@@ -514,9 +517,13 @@ export function collectionHTML() {
       all++;
       const c = col[id];
       if (c) got++;
-      const desc = CFG.fish[id]?.desc || '';
+      let desc = CFG.fish[id]?.desc || '';
+      // v19 — 전설 〈다리 밑 황금빛〉: 잡았으면 옛말을 덧붙이고, 못 잡았어도 다리 난간 이야기(E2)가 끝났으면 힌트를 보여 줍니다.
+      const lg = CFG.legend;
+      if (lg && id === lg.fish && c) desc = `${desc} ${lg.saying}`.trim();
+      const hint = lg && id === lg.fish && !c && storyDone('E2') ? `옛말: ${lg.saying} (${lg.hint})` : '';
       return `<div class="dex ${c ? 'got' : ''}" title="${c ? itemName(id) : '???'}">${icon(id, c ? '' : 'unknown')}
-        <b>${c ? itemName(id) : '???'}</b><small>${c ? `${c.count}개 · ${c.first}일차${desc ? ' · ' + desc : ''}` : '아직 못 만났어요'}</small></div>`;
+        <b>${c ? itemName(id) : '???'}</b><small>${c ? `${c.count}개 · ${c.first}일차${desc ? ' · ' + desc : ''}` : (hint || '아직 못 만났어요')}</small></div>`;
     }).join('');
     return `<h3>${title}</h3><div class="dex-grid">${cells}</div>`;
   }).join('');
@@ -525,7 +532,7 @@ export function collectionHTML() {
 
 export function villageTabHTML() {
   const fr = S.life?.friends || {};
-  const rows = Object.keys(CFG.villagerLife).map((id) => {
+  const rows = Object.keys(CFG.villagerLife).filter(villagerVisible).map((id) => {
     const f = fr[id] || { hearts: 0, points: 0 };
     const v = CFG.villagers[id];
     return `<div class="row"><div class="nm"><b>${v.name}</b> <span class="hearts">${heartsText(f.hearts)}</span>
@@ -534,7 +541,8 @@ export function villageTabHTML() {
   const h = S.life?.hall || { stage: 0 };
   const fishing = S.life?.fishing || { caught: 0, cap: 4 };
   return `<h3>주민</h3>${rows}
-    <h3>마을</h3>
+    ${storyTabHTML(escapeHtml)}
+    <h3>${escapeHtml(CFG.places?.village?.name || '마을')}</h3>
     <div class="row"><div class="nm">마을 회관 <b>${h.stage}/5단계</b><small>${h.done ? '완성! 축제가 열렸어요' : `다음: ${h.next?.name} — ${h.next?.effect}`}</small></div></div>
     <div class="row"><div class="nm">오늘 낚시 <b>${fishing.caught}/${fishing.cap}마리</b><small>${fishing.legend ? '전설의 물고기가 나타나요' : '회관 4단계나 모모 하트 4개면 전설의 물고기가 나와요'}</small></div></div>`;
 }
@@ -651,7 +659,7 @@ export async function onLifeModalClick(e) {
     closeModal();
     if (res?.gift) {
       const v = CFG.villagers[npc];
-      showDialogue(v.name, v.role, res.gift.reply, npc);
+      showDialogue(v.name, v.role, res.gift.reply, npc, { face: CFG.giftFaces?.[res.gift.taste] || 'base' });
       sfx(res.gift.taste === 'loved' || res.gift.taste === 'liked' ? 'harvest' : 'ui');
       onHeart(res.heart);
     }

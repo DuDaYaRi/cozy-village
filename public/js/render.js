@@ -10,6 +10,7 @@ import { drawFx } from './fx.js';
 import { areaShape, areaTiles, tileReady } from './tools.js';
 import { modalOpen, targetActionInfo } from './interact.js';
 import { FISHING, drawBobber, drawFestival, drawFishingUI } from './life.js';
+import { drawStoryFx } from './story.js';
 
 export let now = 0;
 
@@ -87,6 +88,7 @@ export function render(t) {
   drawTarget();
   drawObjects();
   drawFestival(t);
+  drawStoryFx(t);
   drawBobber(t);
   drawFx();
   drawDust();

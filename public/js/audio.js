@@ -3,15 +3,42 @@ import { $ } from './core.js';
 
 // ── 사운드 ───────────────────────────────────────────────
 export let AC = null, muted = localStorage.getItem('cozy-v6-mute') === '1';
-export function audio() {
+// v18 ⑤ — AudioContext 는 사용자 제스처(첫 키·첫 터치) 안에서만 만들고 깨웁니다.
+// 그 전에 나는 소리(걷기 루프의 발소리 등)는 조용히 건너뜁니다. 제스처 밖에서 만든 컨텍스트는
+// 브라우저가 'suspended' 로 묶어 두어, 이후 소리가 한동안 안 나는 문제가 있었습니다.
+let unlocked = false;
+let master = null;
+export function unlockAudio() {
+  unlocked = true;
+  const ac = ensureContext();
+  if (ac && ac.state === 'suspended') ac.resume().catch(() => {});
+}
+function ensureContext() {
   if (!AC) {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return null;
     AC = new Ctx();
+    // 마스터 버스: 모든 소리 → 게인 → 컴프레서 → 출력. 소리가 겹쳐도 찢어지지 않게 눌러 줍니다.
+    const gain = AC.createGain();
+    gain.gain.value = 0.9;
+    const comp = AC.createDynamicsCompressor();
+    comp.threshold.value = -18;
+    comp.knee.value = 12;
+    comp.ratio.value = 4;
+    comp.attack.value = 0.003;
+    comp.release.value = 0.12;
+    gain.connect(comp).connect(AC.destination);
+    master = gain;
   }
-  if (AC.state === 'suspended') AC.resume();
   return AC;
 }
+export function audio() {
+  if (!unlocked) return null;
+  const ac = ensureContext();
+  if (ac && ac.state === 'suspended') ac.resume().catch(() => {});
+  return ac;
+}
+export function audioState() { return { unlocked, ctx: AC ? AC.state : null, master: !!master }; }
 export function tone(freq, dur, type = 'square', vol = 0.04, to = null) {
   const ac = audio();
   if (!ac) return;
@@ -22,7 +49,7 @@ export function tone(freq, dur, type = 'square', vol = 0.04, to = null) {
   if (to) o.frequency.exponentialRampToValueAtTime(Math.max(40, to), ac.currentTime + dur);
   g.gain.setValueAtTime(vol, ac.currentTime);
   g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + dur);
-  o.connect(g).connect(ac.destination);
+  o.connect(g).connect(master || ac.destination);
   o.start(); o.stop(ac.currentTime + dur + 0.02);
 }
 export let noiseBuf = null;
@@ -42,12 +69,18 @@ export function noise(dur, freq, vol = 0.05, type = 'lowpass') {
   const g = ac.createGain();
   g.gain.setValueAtTime(vol, ac.currentTime);
   g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + dur);
-  src.connect(f).connect(g).connect(ac.destination);
+  src.connect(f).connect(g).connect(master || ac.destination);
   src.start();
   src.stop(ac.currentTime + dur);
 }
+const jit = (v) => v * (0.9 + Math.random() * 0.2);
 export const SFX = {
   step: () => noise(0.05, 500, 0.025),
+  // v18 ⑤ — 지면별 발소리 4종. 매번 필터·볼륨을 ±10% 흔들어 같은 소리가 기계처럼 반복되지 않게 합니다.
+  'step-grass': () => noise(0.06, jit(1100), jit(0.02), 'lowpass'),
+  'step-dirt': () => noise(0.05, jit(480), jit(0.028), 'lowpass'),
+  'step-stone': () => { noise(0.035, jit(2300), jit(0.02), 'bandpass'); tone(jit(190), 0.03, 'triangle', 0.012); },
+  'step-wood': () => { tone(jit(150), 0.06, 'triangle', jit(0.03), 95); noise(0.03, jit(1300), 0.01, 'lowpass'); },
   hoe: () => { noise(0.09, 700, 0.05); tone(110, 0.1, 'sine', 0.05, 70); },
   water: () => noise(0.25, 1600, 0.045, 'highpass'),
   chop: () => { noise(0.1, 900, 0.06); tone(160, 0.12, 'square', 0.035, 90); },

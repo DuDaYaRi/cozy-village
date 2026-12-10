@@ -1,6 +1,6 @@
 // 포근한 마을 — 한 프레임 그리기: 조준 하이라이트 · 먼지 · 시간대 색조 · 전체 합성
 import { G, T } from './core.js';
-import { DPR, canvas, ctx, zoom } from './view.js';
+import { DPR, camDev, canvas, ctx, zoom } from './view.js';
 import { clockMinute } from './net.js';
 import { OBS, PLOT_MAP } from './state.js';
 import { key, targetTile } from './map.js';
@@ -81,8 +81,8 @@ export function render(t) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.imageSmoothingEnabled = false;
-  const camX = Math.round(G.cam.x), camY = Math.round(G.cam.y);
-  ctx.setTransform(zoom * DPR, 0, 0, zoom * DPR, -camX * zoom * DPR, -camY * zoom * DPR);
+  // v18 — 카메라는 setCamera 가 디바이스 픽셀 정수(camDev)로 한 번만 반올림해 둡니다.
+  ctx.setTransform(zoom * DPR, 0, 0, zoom * DPR, -camDev.x, -camDev.y);
   drawGround(t);
   drawTarget();
   drawObjects();

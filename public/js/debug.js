@@ -1,9 +1,11 @@
 // 포근한 마을 — 테스트·디버그 훅 (window.__game). E2E 테스트가 이 객체로 게임을 조작합니다.
 import { CLK, G, SWING, T, swingOf } from './core.js';
 import { CFG, CHARS, CROP_ART, ICONS, OBJS, OBS, S, TILES, applyState } from './state.js';
-import { zoom } from './view.js';
+import { camDev, toScreen, zoom } from './view.js';
 import { api, applyClock, clockMinute, sendPos } from './net.js';
-import { findPath, sceneGround, targetTile, tileOfFeet } from './map.js';
+import { FOOT, canStand, findPath, sceneGround, solidAt, targetTile, tileOfFeet } from './map.js';
+import { joy, snapJoy, surfaceAt } from './player.js';
+import { audioState } from './audio.js';
 import { edgeComposite } from './ground.js';
 import { CHAR_H, CHAR_W, swingProgress } from './actors.js';
 import { impactFx } from './fx.js';
@@ -78,6 +80,10 @@ export function installDebugHooks() {
     renderNow: () => render(performance.now()),
     itemName,
     get OBS() { return OBS; },
+    // v18 조작감 테스트용 (tests/feel-v18.mjs)
+    canStand, solidAt, FOOT, snapJoy, surfaceAt, audioState, toScreen,
+    get camDev() { return { ...camDev }; },
+    setJoy(x, y) { joy.active = !!(x || y); joy.x = x; joy.y = y; G.walkPath = []; },
     get tile() { return T; },
     get TILES() { return TILES; },
     get OBJS() { return OBJS; },

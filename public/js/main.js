@@ -18,6 +18,7 @@ import { FISHING, updateFishing } from './life.js';
 // ── 메인 루프 ───────────────────────────────────────────
 let last = performance.now();
 let clockAt = 0;
+let lastSentMoving = false, lastSentSwing = false;
 let peerGhostAt = 0;
 function loop(t) {
   const dt = Math.min(0.05, (t - last) / 1000);
@@ -27,11 +28,13 @@ function loop(t) {
     const swingLock = G.swing > 0 && swingProgress() < SWING_CHAIN_AT;
     updateFishing(dt);
     if (!G.sleeping && !modalOpen() && !G.poseLock && !swingLock && !FISHING.phase && !G.warping) movePlayer(dt);
-    else if (!G.poseLock) { G.player.moving = false; G.player.anim += dt; }
+    else if (!G.poseLock) { G.player.moving = false; G.stepFrame = -1; } // v18 ④ 멈춘 동안 걷기 위상 고정
     updateNPCs(dt);
     updateDust(dt);
     updateFx(dt);
-    if (G.swing > 0 && !G.freezeSwing) G.swing = Math.max(0, G.swing - dt);
+    // v18 ⑤ 히트스톱 — 타격 순간 50ms 동안 스윙 진행을 멈춥니다(G.hitStopUntil, fx.js hitFeel).
+    const hitStop = performance.now() < (G.hitStopUntil || 0);
+    if (G.swing > 0 && !G.freezeSwing && !hitStop) G.swing = Math.max(0, G.swing - dt);
     if (G.pending && performance.now() >= G.pending.at) {
       const job = G.pending;
       G.pending = null;
@@ -41,6 +44,12 @@ function loop(t) {
     setCamera(dt);
     render(t);
     tickHud();
+    // v18 ④ 친구 화면 위치 — 걷는 동안 10Hz(sendPos 안의 100ms 제한), 멈추거나 휘두르기 시작하는 순간 바로 한 번,
+    // 가만히 있을 땐 예전처럼 0.9초마다 한 번만 보냅니다. 서버 syncClock 의 저장은 5초 제한이라(hub.js persist) 부담이 없습니다.
+    const moving = G.player.moving, swinging = G.swing > 0;
+    if (moving !== lastSentMoving || (swinging && !lastSentSwing)) { sendPos(true); clockAt = t; }
+    else if (moving) sendPos();
+    lastSentMoving = moving; lastSentSwing = swinging;
     if (t - clockAt > 900) {
       clockAt = t;
       sendPos();

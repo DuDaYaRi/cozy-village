@@ -3,9 +3,9 @@ import { $, G, T } from './core.js';
 import { CFG, S } from './state.js';
 import { PORTRAIT_MQ, canvas, resize, dismissRotateHint, updateOrientationHint } from './view.js';
 import { session } from './net.js';
-import { sfx, toggleMute } from './audio.js';
+import { sfx, toggleMute, unlockAudio } from './audio.js';
 import { findPath, tileOfFeet } from './map.js';
-import { joy, keys, screenToWorld } from './player.js';
+import { clearKeys, joy, pressKey, releaseKey, screenToWorld } from './player.js';
 import { action, anyAction, currentSeedList, interact, modalOpen, setTool, useTool } from './interact.js';
 import { closeModal, itemName, openBag, openBin, openHelp, openInvite, openSeedPicker, openShop, paintModalIcons } from './modals.js';
 import { TOOL_META, showLevelUp, submitChat, toast, toggleChat } from './hud.js';
@@ -13,17 +13,22 @@ import { FISHING, fishingPress, onLifeModalClick, openGiftPicker } from './life.
 
 // ── 이벤트 ──────────────────────────────────────────────
 export function setupInput() {
+  // v18 — e.key 대신 물리 키 자리(e.code)로 읽습니다. 한글 입력 상태에서는 W 가 'ㅈ'·'Process' 로 들어와
+  // e.key 로는 이동이 안 되기 때문입니다. 방향키는 그대로, Shift 는 왼쪽·오른쪽을 따로 기억합니다.
   const KEY = {
-    ArrowLeft: 'left', a: 'left', A: 'left',
-    ArrowRight: 'right', d: 'right', D: 'right',
-    ArrowUp: 'up', w: 'up', W: 'up',
-    ArrowDown: 'down', s: 'down', S: 'down',
-    Shift: 'shift',
+    ArrowLeft: 'left', KeyA: 'left',
+    ArrowRight: 'right', KeyD: 'right',
+    ArrowUp: 'up', KeyW: 'up',
+    ArrowDown: 'down', KeyS: 'down',
+    ShiftLeft: 'shiftL', ShiftRight: 'shiftR',
   };
+  // 사운드는 사용자 제스처 안에서만 켭니다(⑤). 첫 키·첫 터치에서 한 번.
+  window.addEventListener('keydown', unlockAudio, { capture: true });
+  window.addEventListener('pointerdown', unlockAudio, { capture: true });
   window.addEventListener('keydown', (e) => {
-    if (e.target.tagName === 'INPUT') return;
-    if (KEY[e.key]) { keys.add(KEY[e.key]); e.preventDefault(); return; }
-    if (e.key === ' ' || e.code === 'Space') {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+    if (KEY[e.code]) { pressKey(KEY[e.code]); e.preventDefault(); return; }
+    if (e.code === 'Space' || e.key === ' ') {
       e.preventDefault();
       if (!$('#intro').hidden) return;
       // 누르고 있으면 main 루프가 스윙이 끝날 때마다 이어서 씁니다(OS 키 반복은 무시).
@@ -32,9 +37,10 @@ export function setupInput() {
       useTool();
       return;
     }
-    if (e.key === 'e' || e.key === 'E') { interact(); return; }
-    if (/^[1-8]$/.test(e.key)) {
-      const tool = Object.keys(TOOL_META)[Number(e.key) - 1];
+    if (e.code === 'KeyE') { interact(); return; }
+    const digit = /^(?:Digit|Numpad)([1-8])$/.exec(e.code);
+    if (digit) {
+      const tool = Object.keys(TOOL_META)[Number(digit[1]) - 1];
       if (tool) setTool(tool);
       return;
     }
@@ -42,13 +48,16 @@ export function setupInput() {
     if (e.key === 'Enter') {
       if (!$('#chatbar').hidden) { submitChat(); e.preventDefault(); return; }
     }
-    if (e.key === 'm' || e.key === 'M') toggleMute();
+    if (e.code === 'KeyM') toggleMute();
   });
   window.addEventListener('keyup', (e) => {
-    if (KEY[e.key]) keys.delete(KEY[e.key]);
-    if (e.key === ' ' || e.code === 'Space') { G.useHeld = false; G.fishHold = false; }
+    if (KEY[e.code]) releaseKey(KEY[e.code]);
+    if (e.code === 'Space' || e.key === ' ') { G.useHeld = false; G.fishHold = false; }
   });
-  window.addEventListener('blur', () => { keys.clear(); G.useHeld = false; G.fishHold = false; });
+  // 창 포커스를 잃으면 keyup 이 오지 않으므로 눌림 상태를 모두 지웁니다(돌아왔을 때 혼자 걷지 않게).
+  const releaseAll = () => { clearKeys(); G.useHeld = false; G.fishHold = false; };
+  window.addEventListener('blur', releaseAll);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
   // 낚시 릴 — 누르고 있는 동안 막대가 올라갑니다
   window.addEventListener('pointerup', () => { G.fishHold = false; });
   window.addEventListener('pointercancel', () => { G.fishHold = false; });

@@ -76,8 +76,11 @@ export function solidAt(gx, gy, s = G.scene) {
   return false;
 }
 
+// v18 ③ — 발밑 판정 박스 8×7px (가로 x±4, 세로 발끝 y+2 에서 위로 7px). v17 은 10×10 이라
+// 1칸 통로에서 ±3px 만 어긋나도 걸렸습니다. 아래쪽 경계(y+2)는 그대로라 집안 문(6,8) 판정은 같습니다.
+export const FOOT = { half: 4, up: 5, down: 2 };
 export function canStand(x, y) {
-  const x0 = x - 5, x1 = x + 5, y0 = y - 8, y1 = y + 2;
+  const x0 = x - FOOT.half, x1 = x + FOOT.half, y0 = y - FOOT.up, y1 = y + FOOT.down;
   for (let gy = Math.floor(y0 / T); gy <= Math.floor((y1 - 0.01) / T); gy++) {
     for (let gx = Math.floor(x0 / T); gx <= Math.floor((x1 - 0.01) / T); gx++) {
       if (solidAt(gx, gy)) return false;

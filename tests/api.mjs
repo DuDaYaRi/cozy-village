@@ -189,9 +189,11 @@ check('친구 도구는 그대로 0 (서로 영향 없음)', (await get('/api/st
 const r3 = await freeRow(1);
 const till1 = await act(s2, 'till', { gx: r3.gx, gy: r3.gy });
 check('기본 괭이 1칸 (회귀)', till1.ok && till1.applied === 1, `applied ${till1.applied}`);
-const clr = st0.obstacles[0];
-const cleared = await act(s1, 'clear', { gx: clr.gx, gy: clr.gy, tool: { weed: 'scythe', branch: 'scythe', stone: 'pickaxe', tree: 'axe' }[clr.kind] });
-check('장애물 개간 (회귀)', cleared.ok && cleared.state.obstacles.length === st0.obstacles.length - 1);
+const preClear = await get('/api/state', s1);
+const clr = preClear.obstacles[0];
+const cleared = await act(s1, 'clear', { gx: clr.gx, gy: clr.gy, tool: { weed: 'scythe', branch: 'scythe', stone: 'pickaxe', tree: 'axe', sapling: 'axe', berry: 'hand' }[clr.kind] });
+check('장애물 개간 (회귀)', cleared.ok && cleared.state.obstacles.length === preClear.obstacles.length - 1,
+  `${clr.kind}@${clr.gx},${clr.gy} ${cleared.error || ''} ${cleared.message || ''}`.trim());
 const ship = await act(s1, 'ship', { item: 'turnip', qty: 1 });
 check('출하 (회귀)', ship.ok === false || ship.ok === true);
 

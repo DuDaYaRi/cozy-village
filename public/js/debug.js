@@ -7,11 +7,11 @@ import { FOOT, canStand, findPath, sceneGround, solidAt, targetTile, tileOfFeet 
 import { joy, snapJoy, surfaceAt } from './player.js';
 import { audioState } from './audio.js';
 import { edgeComposite } from './ground.js';
-import { CHAR_H, CHAR_W, swingProgress } from './actors.js';
+import { CHAR_H, CHAR_W, occBoxes, occlusion, swingProgress } from './actors.js';
 import { impactFx } from './fx.js';
 import { render } from './render.js';
 import { areaShape, areaTiles, toolLevel } from './tools.js';
-import { action, anyAction, frontTiles, interact, npcNear, setTool, showDialogue, useTool } from './interact.js';
+import { action, anyAction, frontTiles, interact, npcNear, restSpotNear, setTool, showDialogue, useTool } from './interact.js';
 import { countUp, enterHouse, showMorning, trySleep } from './days.js';
 import { itemName, openBag, openBin, openShop } from './modals.js';
 import { showLevelUp } from './hud.js';
@@ -98,5 +98,20 @@ export function installDebugHooks() {
     get net() { return { seq: G.actSeq || 0, inflight: G.inflight || 0, staleDropped: G.staleDropped || 0, lastPickupMs: G.lastPickupMs }; },
     get ghosts() { return (G.ghosts || []).map((g) => ({ ...g })); },
     get cropHold() { return (G.cropHold || []).map((h) => ({ ...h })); },
+    // v20 2단계 · 구조물 뒤 반투명 검수용 (tests/v20-stage2-e2e.mjs)
+    occl: () => occlusion(),
+    get occlBoxes() { return occBoxes.map((b) => ({ ...b })); },
+    get camLook() { return G.cam.look || 0; },
+    get goals() {
+      const el = document.getElementById('goals');
+      return {
+        hidden: !!el?.hidden,
+        title: document.getElementById('goals-title')?.textContent || '',
+        items: [...(document.querySelectorAll('#goals-list li') || [])].map((li) => ({
+          text: li.textContent.replace('✓', '').replace('○', '').trim(), done: li.classList.contains('done'),
+        })),
+      };
+    },
+    restSpotNear,
   };
 }

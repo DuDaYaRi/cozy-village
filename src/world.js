@@ -63,6 +63,7 @@ export const ITEMS = {
   wood: { name: '나뭇가지', price: 5, icon: 'wood' },
   stone: { name: '돌멩이', price: 6, icon: 'stone' },
   fiber: { name: '풀섬유', price: 3, icon: 'fiber' },
+  berry: { name: '산딸기', price: 8, stamina: 12, icon: 'strawberry' },
   bread: { name: '빵', price: 40, stamina: 35, icon: 'bread' },
   coffee: { name: '커피', price: 70, stamina: 70, icon: 'coffee' },
   ...Object.fromEntries(
@@ -75,7 +76,12 @@ export const ITEMS = {
 
 export const SHOP_STOCK = [
   'seed-turnip', 'seed-potato', 'seed-strawberry', 'seed-corn', 'bread', 'coffee',
+  // v20 2단계 — 회관에 필요한 돌·나무를 살 수 있게. 구매가는 출하가보다 비싸서 사서 파는 이득은 없습니다.
+  'stone', 'wood',
 ];
+/** 구매가 — 없는 품목은 ITEMS.price(출하가)를 그대로 씁니다. */
+export const SHOP_PRICES = { stone: 12, wood: 10 };
+export const buyPrice = (id) => (SHOP_PRICES[id] != null ? SHOP_PRICES[id] : (ITEMS[id] || {}).price || 0);
 
 export const START_ITEMS = {
   'seed-turnip': 5,
@@ -88,6 +94,7 @@ export const TOOLS = ['hoe', 'water', 'axe', 'pickaxe', 'scythe', 'seeds', 'hand
 
 export const STAMINA_COST = {
   till: 2, water: 1, chop: 4, mine: 4, weed: 1, harvest: 1, plant: 0, ship: 0,
+  sapling: 2,   // v20 2단계 — 묘목 베기
 };
 
 // ── v12 도구 업그레이드 ────────────────────────────────────
@@ -443,8 +450,10 @@ const LEGACY_TREES = [
   [40, 15], [50, 15], [37, 20], [37, 25], [52, 17], [52, 28],
   [42, 30], [44, 31], [51, 33], [36, 33], [35, 8], [50, 6],
   [21, 4], [27, 5], [32, 7], [33, 3], [52, 3], [60, 12], [60, 30],
-  [4, 36], [18, 36], [25, 36], [30, 36], [8, 34], [60, 38], [36, 40], [44, 40],
-  [20, 33], [24, 34], [28, 34],
+  // v20 2단계 — 큰길(y=33,34) 위에 서 있던 나무 4그루를 길에서 비켜 세웠습니다(3일 막힘 해소).
+  //   [8,34] (20,33) (24,34) (28,34) → (10,38) (14,39) (21,38) (28,39)
+  [4, 36], [18, 36], [25, 36], [30, 36], [60, 38], [36, 40], [44, 40],
+  [10, 38], [14, 39], [21, 38], [28, 39],
 ];
 
 /** 농장에 늘 서 있는 나무 14그루 — 1단계에서 **모두 벌목할 수 있는 장애물**로 통일했습니다.
@@ -480,6 +489,7 @@ export function buildVillageObjects() {
   for (const [ox, y] of LEGACY_TREES) {
     const x = L(ox);
     if (x < 2 || hallCells(x, y)) continue;
+    if (ROAD_ROWS.includes(y)) continue;   // v20 2단계 — 마을 쪽 큰길 위 장식 나무도 길을 막지 않게
     add('tree', x, y);
   }
   add('sign', 3, 31, { label: '← 볕든들 우리 농장' });
@@ -502,20 +512,61 @@ export const OBJECTS = buildFarmObjects();
 export const VILLAGE_OBJECTS = buildVillageObjects();
 
 // ── 마을 생성 시 뿌리는 농장 장애물 ────────────────────────
+/** v20 2단계 — 농장 어디에 장애물·자원이 생기면 안 되는 자리(집·마당·출하 상자·표지판·허수아비·건초·출입로). */
+export function farmSpawnBanned(gx, gy) {
+  if (gy < 13 && gx < 20) return true;
+  if (Math.abs(gx - 15) < 2 && gy > 28) return true;
+  if (Math.abs(gx - 29) <= 2 && Math.abs(gy - 24) <= 2) return true;
+  if (gx === 17 && gy === 15) return true;
+  if ((gx === 12 || gx === 13) && gy === 12) return true;
+  return false;
+}
+
+/** 하루가 바뀔 때 다시 자라는 자원 — 돌을 맨 앞에 두어 여유가 모자랄 때 돌이 먼저 들어갑니다. */
+export const RESPAWN = {
+  cap: 150,                     // 농장 안 장애물 상한(이보다 많으면 새로 뿌리지 않음)
+  perDay: [
+    ['stone', 6, 8], ['sapling', 2, 3], ['berry', 2, 3], ['branch', 3, 5], ['weed', 6, 10],
+  ],
+};
+
+/**
+ * 그날 다시 뿌릴 자원 배치 — 같은 (village, day)면 늘 같은 자리입니다(테스트·재현 가능).
+ * taken = 이미 장애물이나 밭이 있는 'gx,gy' 집합, farmCount = 농장 안 장애물 수.
+ */
+export function respawnPlan(village, day, taken, farmCount) {
+  let s = 0;
+  for (const ch of `${village}:${day}`) s = (s * 31 + ch.charCodeAt(0)) >>> 0;
+  let n = 0;
+  const rnd = () => {
+    n += 1;
+    return h2((s % 9973) + n * 7, ((s >>> 8) % 7919) + n * 13);
+  };
+  const free = [];
+  for (let gy = FARM.y1; gy <= FARM.y2; gy++) {
+    for (let gx = FARM.x1; gx <= FARM.x2; gx++) {
+      if (farmGroundOk(gx, gy) && !farmSpawnBanned(gx, gy) && !taken.has(gx + ',' + gy)) free.push({ gx, gy });
+    }
+  }
+  let room = Math.max(0, RESPAWN.cap - (Number(farmCount) || 0));
+  const out = [];
+  for (const [kind, lo, hi] of RESPAWN.perDay) {
+    const count = lo + Math.floor(rnd() * (hi - lo + 1));
+    for (let i = 0; i < count && room > 0 && free.length; i++, room--) {
+      const at = free.splice(Math.floor(rnd() * free.length), 1)[0];
+      out.push({ gx: at.gx, gy: at.gy, kind });
+    }
+  }
+  return out;
+}
+
 export function initialObstacles(seed) {
   let n = 0;
   const rnd = () => {
     n += 1;
     return h2(seed.length + n * 7, Math.floor(seed.charCodeAt(n % seed.length)) + n * 13);
   };
-  const banned = (gx, gy) => {
-    if (gy < 13 && gx < 20) return true;
-    if (Math.abs(gx - 15) < 2 && gy > 28) return true;
-    if (Math.abs(gx - 29) <= 2 && Math.abs(gy - 24) <= 2) return true;
-    if (gx === 17 && gy === 15) return true;
-    if ((gx === 12 || gx === 13) && gy === 12) return true;
-    return false;
-  };
+  const banned = farmSpawnBanned;
   const free = [];
   for (let gy = FARM.y1; gy <= FARM.y2; gy++) {
     for (let gx = FARM.x1; gx <= FARM.x2; gx++) {
@@ -1015,6 +1066,8 @@ export function publicConfig() {
     crops: CROPS,
     items: ITEMS,
     shopStock: SHOP_STOCK,
+    shopPrices: Object.fromEntries(SHOP_STOCK.map((id) => [id, buyPrice(id)])),
+    respawn: RESPAWN,
     villagers: VILLAGERS,
     tools: TOOLS,
     staminaCost: STAMINA_COST,

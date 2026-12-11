@@ -18,7 +18,84 @@ export const ART_H = {
   tree: 124, blossom: 124, fountain: 80, stall: 48,
   board: 34, bin: 24, hay: 18, bench: 16, lamp: 20, pot: 16, sign: 20,
   scarecrow: 34, post: 16, jar: 24, bed: 32, rock: 16,
+  sapling: 34, berry: 28,
 };
+
+// ── v20 2단계 · 구조물 뒤 캐릭터 비치기 ─────────────────
+// 플레이어·친구·주민이 tall 구조물 뒤(그림 영역이 겹치고 발이 구조물 발밑보다 위)에 있으면
+// 그 구조물의 알파를 0.50 으로 낮춥니다. 80~150ms 지수 감쇠로 부드럽게 바뀌고, 벗어나면 되돌아옵니다.
+// 허수아비·게시판(34px)은 캐릭터 머리(46px)가 늘 보여서 뺐습니다.
+const OCCLUDER = new Set(['house', 'shop', 'hall', 'npc-house', 'tree', 'fountain', 'stall']);
+const OCC_ALPHA = 0.5, OCC_TAU = 40;
+const occAlpha = new Map();     // key → { a, seen }
+let occLast = 0, occFrame = 0;
+/** 직전 프레임의 가림 박스 — 카메라가 지붕까지 올려보는 데 씁니다(player.js). */
+export let occBoxes = [];
+const opaqueCache = new WeakMap();
+
+function scratchCanvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  return c;
+}
+
+/** PNG 의 불투명 영역(alpha>128 — 옅게 구운 바닥 그림자는 빠짐)을 원본 px 로 한 번만 계산합니다. */
+function opaqueBox(spr) {
+  let b = opaqueCache.get(spr);
+  if (b) return b;
+  const w = spr.width, h = spr.height;
+  const c = scratchCanvas(w, h);
+  const g = c.getContext('2d', { willReadFrequently: true });
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  try {
+    g.drawImage(spr, 0, 0);
+    const px = g.getImageData(0, 0, w, h).data;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (px[(y * w + x) * 4 + 3] > 128) {
+          if (x < x0) x0 = x; if (x > x1) x1 = x;
+          if (y < y0) y0 = y; if (y > y1) y1 = y;
+        }
+      }
+    }
+  } catch {
+    x1 = -1;   // 캔버스가 오염된 경우 — 그림 전체를 불투명으로 봅니다
+  }
+  b = x1 < 0 ? { x0: 0, y0: 0, x1: w, y1: h } : { x0, y0, x1: x1 + 1, y1: y1 + 1 };
+  opaqueCache.set(spr, b);
+  return b;
+}
+
+/** 캐릭터(가로 18·머리~발 46)와 구조물 그림이 겹치는지 — 대상은 플레이어·친구·주민 모두. */
+function occlusionPass(list) {
+  const dt = occLast ? Math.min(100, Math.max(0, now - occLast)) : 16;
+  occLast = now; occFrame++;
+  const k = 1 - Math.exp(-dt / OCC_TAU);
+  const feet = list.filter((d) => d.char).map((d) => ({ x: d.x + CHAR_W / 2, y: d.sort }));
+  occBoxes = [];
+  for (const d of list) {
+    if (!d.ok || !d.spr) continue;
+    const ob = opaqueBox(d.spr);
+    const sx = d.dw / d.spr.width, sy = d.dh / d.spr.height;
+    const box = {
+      key: d.ok,
+      l: d.x + ob.x0 * sx, r: d.x + ob.x1 * sx,
+      t: d.y + ob.y0 * sy, b: Math.min(d.y + ob.y1 * sy, d.sort), sort: d.sort,
+    };
+    occBoxes.push(box);
+    const hit = feet.some((f) => f.y < box.sort + 2 && f.x + 9 > box.l && f.x - 9 < box.r && f.y > box.t && f.y - 46 < box.b);
+    const st = occAlpha.get(d.ok) || { a: 1 };
+    st.a += ((hit ? OCC_ALPHA : 1) - st.a) * k;
+    if (Math.abs(st.a - (hit ? OCC_ALPHA : 1)) < 0.005) st.a = hit ? OCC_ALPHA : 1;
+    st.seen = occFrame;
+    occAlpha.set(d.ok, st);
+    d.fa = st.a;
+  }
+  for (const [key, st] of occAlpha) if (st.seen !== occFrame) occAlpha.delete(key);
+}
+
+/** 지금 알파가 1 미만인 구조물 목록(검수·테스트용). */
+export const occlusion = () => [...occAlpha].filter(([, st]) => st.a < 0.999).map(([key, st]) => ({ key, a: +st.a.toFixed(3) }));
 
 /** 그림을 목표 높이에 맞춘 크기(가로는 원본 비율 유지). 원본이 이미 그 크기면 1:1 로 그립니다. */
 export function fitH(spr, h) {
@@ -86,42 +163,36 @@ export const OBSTACLE_ART = {
   branch: { spr: () => OBJS.branch, x: 0, y: 4, sort: 1 },
   stone: { spr: () => OBJS.rock, x: 0, y: 2, sort: 1 },
   tree: { spr: () => OBJS.tree, x: -15, y: -48, sort: 1 },
+  sapling: { spr: () => OBJS.sapling || OBJS.tree, x: 0, y: 0, sort: 1 },
+  berry: { spr: () => OBJS.berryBush || OBJS.weed, x: 0, y: 0, sort: 1 },
 };
 
-/** 장애물 한 칸 — 나무는 하단 가운데 앵커로 크게, 잡초·가지·돌은 칸 안에 그대로. */
+/** 장애물 한 칸 — 나무·묘목은 하단 가운데 앵커로 크게, 잡초·가지·돌·산딸기는 칸 안에 그대로. */
 function obstacleItem(spr, kind, gx, gy) {
   const sort = (gy + 1) * T;
-  if (kind === 'tree') {
-    const { dw, dh } = fitH(spr, ART_H.tree);
+  if (kind === 'tree' || kind === 'sapling') {
+    const { dw, dh } = fitH(spr, kind === 'tree' ? ART_H.tree : ART_H.sapling);
     return {
       spr, x: Math.round(gx * T + 8 - dw / 2), y: Math.round(sort - dh), w: dw, h: dh, dw, dh, sort, kind: 'obs', gx, gy,
-      sh: { cx: gx * T + 8, cy: sort - 3, rx: 13, ry: 4, a: 0.24 }, occludes: true,
+      ok: `obs:${gx},${gy}`,
+      sh: { cx: gx * T + 8, cy: sort - 3, rx: kind === 'tree' ? 13 : 7, ry: kind === 'tree' ? 4 : 3, a: 0.24 },
     };
   }
-  const { dw, dh } = fitH(spr, 16);
+  const berry = kind === 'berry';
+  const { dw, dh } = fitH(spr, berry ? ART_H.berry : 16);
   return {
     spr, x: gx * T + Math.round((T - dw) / 2), y: gy * T + Math.round(T - dh), w: dw, h: dh, dw, dh, sort, kind: 'obs', gx, gy,
-    sh: { cx: gx * T + 8, cy: sort - 2, rx: 6, ry: 3, a: 0.20 },
+    sh: { cx: gx * T + 8, cy: sort - 2, rx: berry ? 8 : 6, ry: 3, a: 0.20 },
   };
 }
 
-/** 캐릭터가 나무 캐노피 뒤로 들어갔는가(그때는 나무를 살짝 비춥니다). */
-function behindCanopy(d) {
-  if (!d.occludes) return false;
-  const p = G.player;
-  const cx = d.x + d.w / 2;
-  const top = d.y + d.h * 0.25;
-  const bottom = d.sort + 6;
-  if (Math.abs(p.x - cx) > d.w / 2 - 6) return false;
-  return p.y > top && p.y < bottom;
-}
-
+/** 캐릭터가 나무 캐노피 뒤로 들어갔는지는 occlusionPass 가 모든 tall 구조물에 대해 한 번에 판정합니다. */
 export function drawObjects() {
   const drawList = [];
   if (isMap()) {
     for (const o of mapOf().objects) {
       const a = objAnchor(o);
-      if (a) drawList.push({ ...a, kind: 'obj', o });
+      if (a) drawList.push({ ...a, kind: 'obj', o, ok: OCCLUDER.has(o.type) ? `obj:${o.type}:${o.x}:${o.y}` : null });
     }
   }
   if (G.scene === 'farm') {
@@ -146,7 +217,7 @@ export function drawObjects() {
       if (!spr) continue;
       drawList.push({
         ...obstacleItem(spr, g.kind, g.gx, g.gy),
-        kind: 'ghost', p: Math.max(0, g.t) / GHOST_LIFE, tree: g.kind === 'tree',
+        kind: 'ghost', ok: null, p: Math.max(0, g.t) / GHOST_LIFE, tree: g.kind === 'tree',
       });
     }
   }
@@ -165,9 +236,10 @@ export function drawObjects() {
     for (const n of G.npcs) if (villagerVisible(n.id)) drawList.push({ char: true, x: n.x - CHAR_W / 2, y: n.y - CHAR_H, sort: n.y, who: 'npc', npc: n });
   }
   drawList.sort((a, b) => a.sort - b.sort);
-  // 접지 그림자 먼저 — 오브젝트가 땅에 붙어 보이게
+  occlusionPass(drawList);
+  // 접지 그림자 먼저 — 오브젝트가 땅에 붙어 보이게 (비치는 구조물은 그림자도 같이 옅게)
   for (const d of drawList) {
-    if (d.sh) groundShadow(d.sh.cx, d.sh.cy, d.sh.rx, d.sh.ry, d.sh.a);
+    if (d.sh) groundShadow(d.sh.cx, d.sh.cy, d.sh.rx, d.sh.ry, d.sh.a * (d.fa == null ? 1 : d.fa));
     else if (d.kind === 'obs') {
       const gy = (d.sort || 0) - 1;
       groundShadow(d.x + (d.w || 16) / 2, gy, d.w > 20 ? 11 : 6, 3, 0.22);
@@ -207,15 +279,15 @@ export function drawObjects() {
       // 장애물은 자리마다 좌우를 뒤집어 같은 그림이 반복돼 보이지 않게
       const w = d.dw || d.spr.width, h = d.dh || d.spr.height;
       ctx.save();
-      if (behindCanopy(d)) ctx.globalAlpha = 0.6;
+      if (d.fa < 1) ctx.globalAlpha = d.fa;
       ctx.translate(Math.round(d.x) + w, Math.round(d.y));
       ctx.scale(-1, 1);
       ctx.drawImage(d.spr, 0, 0, w, h);
       ctx.restore();
     } else {
-      if (behindCanopy(d)) {
+      if (d.fa < 1) {
         ctx.save();
-        ctx.globalAlpha = 0.6;
+        ctx.globalAlpha = d.fa;
         drawSprite(d);
         ctx.restore();
       } else drawSprite(d);

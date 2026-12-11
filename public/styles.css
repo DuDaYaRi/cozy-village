@@ -666,3 +666,28 @@ html.is-mobile .toast { bottom: 210px; }
   .place-banner { top: 18%; }
   .place-banner b { font-size: 22px; }
 }
+
+/* ── v20 2단계 · 목표 안내 ─────────────────── */
+.goals {
+  position: absolute; top: 84px; left: 10px; width: min(232px, 46vw);
+  background: rgba(42, 33, 25, 0.86); color: #fff6dc;
+  border: 2px solid #1a140e; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.35);
+  padding: 7px 9px 8px; font-size: 11px; line-height: 1.35; z-index: 12;
+}
+.goals-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 5px; }
+.goals-head b { font-size: 12px; color: var(--gold); letter-spacing: 0.4px; }
+#goals-toggle {
+  background: none; border: 0; color: #f3e6c8; font-size: 13px; line-height: 1;
+  padding: 2px 4px; cursor: pointer; min-width: 24px; min-height: 24px;
+}
+#goals-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+#goals-list li { display: flex; gap: 5px; align-items: flex-start; opacity: 0.95; }
+#goals-list li .tick { width: 13px; flex: none; text-align: center; color: #8fd05a; }
+#goals-list li.done { color: #a8c99a; text-decoration: line-through; opacity: 0.75; }
+.goals.done-all { border-color: var(--gold); }
+.goals.collapsed #goals-list { display: none; }
+.goals.collapsed #goals-toggle { transform: rotate(-90deg); }
+@media (orientation: landscape) and (max-height: 560px) {
+  .goals { top: 74px; font-size: 10px; width: min(196px, 42vw); padding: 5px 7px; }
+  .goals-head b { font-size: 11px; }
+}

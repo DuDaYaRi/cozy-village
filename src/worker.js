@@ -3,7 +3,7 @@
 import {
   CROPS, ITEMS, SHOP_STOCK, START_ITEMS, START_COINS, STAMINA_COST, CLOCK,
   TILE, FARM, HOUSES, SPAWN, SPAWN2, initialObstacles, publicConfig, farmGroundOk, groundAt,
-  MAP_W, MAP_H,
+  MAP_W, MAP_H, buyPrice,
   TOOL_KINDS, TOOL_LEVELS, TOOL_NAMES, FARMING,
   toolTiles, toolSpec, staminaForTool, farmingLevel, farmingBonusChance,
   farmingProgress, farmingRewardText,
@@ -300,7 +300,11 @@ const CLEAR_RULES = {
   branch: { tool: 'scythe', item: 'wood', qty: 1, cost: STAMINA_COST.weed },
   stone: { tool: 'pickaxe', item: 'stone', qty: 1, cost: STAMINA_COST.mine },
   tree: { tool: 'axe', item: 'wood', qty: 3, cost: STAMINA_COST.chop },
+  // v20 2단계 — 밀린 자원 루프: 묘목은 도끼로 나뭇가지 2, 산딸기 덤불은 맨손으로 기력 회복용 열매.
+  sapling: { tool: 'axe', item: 'wood', qty: 2, cost: STAMINA_COST.sapling },
+  berry: { tool: 'hand', item: 'berry', qty: 1, cost: STAMINA_COST.weed },
 };
+const TOOL_LABEL = { scythe: '낫', pickaxe: '곡괭이', axe: '도끼', hand: '맨손' };
 
 async function doAction(env, me, body) {
   const type = body.type;
@@ -490,7 +494,7 @@ async function doAction(env, me, body) {
     if (!ob) return fail('nothing', '여기엔 아무것도 없어요.');
     const rule = CLEAR_RULES[ob.kind];
     if (!rule) return fail('nothing', '치울 수 없는 것이에요.');
-    if (p.tool !== rule.tool) return fail('wrong_tool', `이건 ${{ scythe: '낫', pickaxe: '곡괭이', axe: '도끼' }[rule.tool]}이 필요해요.`);
+    if (p.tool !== rule.tool) return fail('wrong_tool', `이건 ${TOOL_LABEL[rule.tool] || '다른 도구'}이 필요해요.`);
     const HERE = 'EXISTS (SELECT 1 FROM obstacles WHERE village = ? AND gx = ? AND gy = ? AND kind = ?)';
     const ob4 = [v, t.gx, t.gy, ob.kind];
     const res = await env.DB.batch([
@@ -528,7 +532,7 @@ async function doAction(env, me, body) {
     const item = String(p.item || '');
     if (!SHOP_STOCK.includes(item)) return fail('unknown_item', '그건 가게에서 팔지 않아요.');
     const qty = Math.max(1, Math.min(9, Math.floor(Number(p.qty) || 1)));
-    const total = ITEMS[item].price * qty;
+    const total = buyPrice(item) * qty;
     const res = await env.DB.batch([
       giveItemIf(env, me.id, item, qty, COINS_OK, [me.id, total]),
       env.DB.prepare('UPDATE players SET coins = coins - ? WHERE id = ? AND coins >= ?').bind(total, me.id, total),
@@ -590,7 +594,7 @@ async function doAction(env, me, body) {
   } else if (type === 'endday') {
     if (env.TEST_MODE !== '1') return fail('not_found', '없는 동작이에요.', 404);
     const res = await advanceDay(env, v, p.day);
-    return json({ ok: res.ok, day: res.day, state: await buildState(env, me) });
+    return json({ ok: res.ok, day: res.day, respawned: res.respawned || 0, state: await buildState(env, me) });
   } else {
     return fail('unknown_action', '없는 동작이에요.');
   }

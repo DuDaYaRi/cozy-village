@@ -664,7 +664,7 @@ function buildObjectsCode() {
 // `scripts/build_cozy_world.py` 가 `images` 원화를 게임 픽셀 크기로 구워 둔 PNG 를 읽습니다.
 // 바닥은 256×256 무봉제 주기 시트라, (x%16, y%16) 칸을 이어 그리면 타일 격자가 보이지 않습니다.
 // 로드에 실패한 자리는 코드 판(v9) 그림이 그대로 남습니다.
-const WORLD_VERSION = 'v20';
+const WORLD_VERSION = 'v20.2';
 const WORLD_BASE = '/assets/world/';
 const WORLD_GROUND = {
   grass: 'ground/grass.png',
@@ -685,6 +685,8 @@ const WORLD_DECOR = ['tuft', 'clover', 'flower_white', 'flower_pink',
 const WORLD_OBJS = {
   tree: 'objs/tree.png', blossom: 'objs/blossom.png',
   rock: 'objs/rock.png', weed: 'objs/weed.png', branch: 'objs/branch.png', stump: 'objs/stump.png',
+  // v20 2단계 — 새 채집 소품
+  sapling: 'objs/sapling.png', berryBush: 'objs/berry_bush.png',
   bin: 'objs/bin.png', bed: 'objs/bed.png', lamp: 'objs/lamp.png', bench: 'objs/bench.png',
   pot: 'objs/pot.png', sign: 'objs/sign.png', post: 'objs/post.png',
   scarecrow: 'objs/scarecrow.png', hay: 'objs/hay.png',

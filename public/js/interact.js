@@ -57,6 +57,28 @@ export function boardNear() {
   return nearPoint((b.x + (b.w || 2) / 2) * T, (b.y + 1) * T + 10, 28);
 }
 
+/** v20 2단계 — 광장의 벤치·분수 앞인지(앉아서 기력을 채우는 자리). */
+export function restSpotNear() {
+  if (G.scene !== 'village') return null;
+  const objs = (CFG.maps.village && CFG.maps.village.objects) || [];
+  return objs.find((o) => {
+    if (o.type !== 'bench' && o.type !== 'fountain') return false;
+    const cx = o.x * T + (o.type === 'bench' ? 16 : 24);
+    const cy = o.y * T + (o.type === 'bench' ? 8 : 24);
+    return nearPoint(cx, cy, o.type === 'bench' ? 30 : 42);
+  }) || null;
+}
+
+/** 벤치·분수에서 쉬기 — 하루 한 번은 서버가 기억합니다. */
+export function restHere(spot) {
+  action('rest', { x: Math.round(G.player.x), y: Math.round(G.player.y) }).then((res) => {
+    if (!res?.rest) return;
+    const where = res.rest.kind === 'fountain' ? '분수 곁에서 기운을 차렸어요' : '벤치에 앉아 잠깐 쉬었어요';
+    toast(`${where} · 기력 +${res.rest.gain}`, 2000);
+  });
+  sfx('ui');
+}
+
 /** 바라보는 앞 칸이 절임통이면 칸 번호 */
 export function jarAhead() {
   if (G.scene !== 'farm') return -1;
@@ -152,6 +174,9 @@ const OBSTACLE_RULES = {
   branch: { tool: 'scythe', item: 'wood', qty: 1, cost: 'weed', fx: 'leaf', sfx: 'scythe' },
   stone: { tool: 'pickaxe', item: 'stone', qty: 1, cost: 'mine', fx: 'stone', sfx: 'pick' },
   tree: { tool: 'axe', item: 'wood', qty: 3, cost: 'chop', fx: 'wood', sfx: 'chop' },
+  // v20 2단계 — 묘목(도끼·나뭇가지 2)과 산딸기 덤불(맨손·기력 회복 열매). 서버 CLEAR_RULES 와 같은 값
+  sapling: { tool: 'axe', item: 'wood', qty: 2, cost: 'sapling', fx: 'wood', sfx: 'chop' },
+  berry: { tool: 'hand', item: 'berry', qty: 1, cost: 'weed', fx: 'leaf', sfx: 'scythe' },
 };
 
 /** 기력이 모자라면 알리고 false. 길게 누르고 있던 연속 사용도 멈춥니다. */
@@ -426,6 +451,8 @@ export function interact() {
   if (door?.type === 'shop') { openShop(); return; }
   if (door?.type === 'hall') { openHall(); return; }
   if (boardNear()) { openBoard(); return; }
+  const restSpot = restSpotNear();
+  if (restSpot) { restHere(restSpot); return; }
   if (binNear()) { openBin(); return; }
   const jar = jarAhead();
   if (jar >= 0) { openJar(jar); return; }
@@ -438,7 +465,7 @@ export function anyAction() {
   if (FISHING.phase) { fishingPress(); return; }
   const door = houseDoorNear();
   const n = npcNear();
-  if (!isMap() || door || spotPart() || binNear() || boardNear() || jarAhead() >= 0 || n) { interact(); return; }
+  if (!isMap() || door || spotPart() || binNear() || boardNear() || restSpotNear() || jarAhead() >= 0 || n) { interact(); return; }
   useTool();
 }
 

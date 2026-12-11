@@ -4,7 +4,7 @@
 import {
   ITEMS, CROPS, FISH, FISH_TIERS, FISHING, PICKLES, JARS, FRIENDSHIP, VILLAGER_LIFE, HEART_REWARDS,
   HALL_STAGES, fishCap, pickFish, giftTaste, heartsOf, maxStaminaFor, makeRequests,
-  VILLAGERS, STORY, STORY_BY_ID,
+  VILLAGERS, STORY, STORY_BY_ID, VILLAGE_OBJECTS, TILE,
 } from './world.js';
 
 const VILLAGERS_IDS = Object.keys(VILLAGER_LIFE);
@@ -673,8 +673,39 @@ async function storyAction(env, me, day, p) {
   return ok({ story: { ...done, took: Object.fromEntries(plan) } });
 }
 
+// ── v20 2단계 · 벤치·분수 휴식 ───────────────────────
+// 광장의 벤치(1×1)와 분수(3×3)는 이제 앉아서 기력을 채우는 자리입니다. 스팟마다 하루 한 번.
+// 좌표는 actors.js 의 하단 가운데 앵커(objAnchor)와 같은 계산을 씁니다.
+const REST_GAIN = { bench: 18, fountain: 30 };
+const REST_SPOTS = VILLAGE_OBJECTS.filter((o) => REST_GAIN[o.type]).map((o) => ({
+  id: `${o.type}:${o.x},${o.y}`, kind: o.type, gain: REST_GAIN[o.type],
+  cx: o.x * TILE + (o.type === 'bench' ? 16 : 24),
+  cy: o.y * TILE + (o.type === 'bench' ? 8 : 24),
+}));
+
+async function rest(env, me, day, p) {
+  const x = Number(p.x), y = Number(p.y);
+  const spot = Number.isFinite(x) && Number.isFinite(y)
+    ? REST_SPOTS.find((s) => Math.hypot(s.cx - x, s.cy - y) <= 48) : null;
+  if (!spot) return no('far', '벤치나 분수 가까이 가서 쉬어요.');
+  const cap = await maxStamina(env, me.village);
+  const cur = await env.DB.prepare('SELECT stamina FROM players WHERE id = ?').bind(me.id).first();
+  if ((Number(cur?.stamina) || 0) >= cap) return no('full', '지금은 기운이 넘쳐요.', 409);
+  const claim = await env.DB.prepare('INSERT OR IGNORE INTO rests (player, village, day, spot) VALUES (?,?,?,?)')
+    .bind(me.id, me.village, day, spot.id).run();
+  if (!changed(claim)) return no('rested', '오늘은 여기서 이미 쉬었어요. 내일 또 와요.', 409);
+  const upd = await env.DB.prepare('UPDATE players SET stamina = MIN(?, stamina + ?) WHERE id = ?')
+    .bind(cap, spot.gain, me.id).run();
+  if (!changed(upd)) {
+    // 그 사이 기력이 가득 찼으면 기록을 돌려주고 안내합니다.
+    await env.DB.prepare('DELETE FROM rests WHERE player = ? AND day = ? AND spot = ?').bind(me.id, day, spot.id).run();
+    return no('full', '지금은 기운이 넘쳐요.', 409);
+  }
+  return ok({ rest: { spot: spot.id, kind: spot.kind, gain: spot.gain } });
+}
+
 // ── 동작 분기 ─────────────────────────────────────────
-export const LIFE_ACTIONS = new Set(['talk', 'gift', 'request', 'fishCast', 'fishReel', 'buyJar', 'jarPut', 'jarTake', 'donate', 'story']);
+export const LIFE_ACTIONS = new Set(['talk', 'gift', 'request', 'fishCast', 'fishReel', 'buyJar', 'jarPut', 'jarTake', 'donate', 'story', 'rest']);
 
 /** @returns {Promise<{ok:boolean, status?:number}>} */
 export async function lifeAction(env, me, type, p, ctx) {
@@ -690,6 +721,7 @@ export async function lifeAction(env, me, type, p, ctx) {
     case 'jarTake': return jarTake(env, me, day, p);
     case 'donate': return donate(env, me, day, p);
     case 'story': return storyAction(env, me, day, p);
+    case 'rest': return rest(env, me, day, p);
     default: return no('unknown_action', '없는 동작이에요.');
   }
 }

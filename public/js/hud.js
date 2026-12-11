@@ -85,7 +85,60 @@ export function renderHUD() {
   const chip = $('#zone-chip');
   const zone = zoneName();
   if (zone) { chip.hidden = false; chip.textContent = zone; } else chip.hidden = true;
+  renderGoals();
   updateLabels();
+}
+
+// ── v20 2단계 · 첫날 목표 안내 ────────────────────────
+// 처음 며칠(1~3일차) 동안 "오늘 할 일" 네 가지를 왼쪽 위에 보여 주고, 다 하면 스스로 사라집니다.
+// 접기는 사용자 선택으로 남고(localStorage), 3일차가 지나면 더 띄우지 않습니다.
+const GOALS_DONE_KEY = 'cozy-v20-goals-done';
+const GOALS_FOLD_KEY = 'cozy-goals-collapsed';
+let goalsAllDoneAt = 0;
+let goalsBound = false;
+
+function goalList() {
+  const plots = S.plots || [];
+  const col = S.life?.collection || {};
+  const crops = ['turnip', 'potato', 'strawberry', 'corn'];
+  const harvested = crops.some((c) => (col[c]?.count || 0) > 0);
+  const shipped = (S.shipments || []).length > 0 || (S.shipmentTotal || 0) > 0;
+  return [
+    { id: 'till', text: '괭이로 밭 3칸 일구기', done: plots.length >= 3 },
+    { id: 'plant', text: '씨앗을 심고 물 주기', done: plots.some((p) => p.item && p.watered) },
+    { id: 'ship', text: '거둔 것을 출하 상자에 넣기', done: shipped && harvested },
+    { id: 'hall', text: '마을 회관에 재료 내기', done: (S.life?.hall?.ledger || []).length > 0 },
+  ];
+}
+
+export function renderGoals() {
+  const el = document.getElementById('goals');
+  if (!el) return;
+  if (!goalsBound) {
+    goalsBound = true;
+    const btn = document.getElementById('goals-toggle');
+    if (btn) btn.addEventListener('click', () => {
+      const folded = el.classList.toggle('collapsed');
+      localStorage.setItem(GOALS_FOLD_KEY, folded ? '1' : '0');
+      sfx('ui');
+    });
+  }
+  if (!S || CLK.day > 3 || localStorage.getItem(GOALS_DONE_KEY) === '1') { el.hidden = true; return; }
+  const goals = goalList();
+  const all = goals.every((g) => g.done);
+  el.hidden = false;
+  el.classList.toggle('collapsed', localStorage.getItem(GOALS_FOLD_KEY) === '1');
+  el.classList.toggle('done-all', all);
+  document.getElementById('goals-title').textContent = all ? '오늘 할 일을 다 했어요!' : (CLK.day === 1 ? '첫날 목표' : '오늘 할 일');
+  document.getElementById('goals-list').innerHTML = goals.map((g) =>
+    `<li class="${g.done ? 'done' : ''}"><span class="tick">${g.done ? '✓' : '○'}</span><span>${g.text}</span></li>`).join('');
+  if (all) {
+    if (!goalsAllDoneAt) goalsAllDoneAt = performance.now();
+    else if (performance.now() - goalsAllDoneAt > 5200) {
+      localStorage.setItem(GOALS_DONE_KEY, '1');
+      el.hidden = true;
+    }
+  } else goalsAllDoneAt = 0;
 }
 
 export function renderFarmChip() {
@@ -299,6 +352,10 @@ export function tickHud() {
   $('#clock-time').textContent = `${ampm} ${h12}:${String(mm).padStart(2, '0')}`;
   updateLabels();
   updatePopups();
+  if (!tickHud.goalsAt || performance.now() - tickHud.goalsAt > 900) {
+    tickHud.goalsAt = performance.now();
+    renderGoals();
+  }
 }
 
 export let toastTimer = null;

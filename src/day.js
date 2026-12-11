@@ -1,5 +1,5 @@
 // 포근한 마을 v6 — 하루 마감(출하 정산 · 작물 성장 · 기력 회복)
-import { CROPS } from './world.js';
+import { CROPS, inFarm, respawnPlan } from './world.js';
 import { maxStamina } from './life.js';
 
 export async function ensureVillage(env, village) {
@@ -13,6 +13,35 @@ export async function ensureVillage(env, village) {
 }
 
 const changes = (r) => Number((r && r.meta && (r.meta.changes ?? r.meta.rows_written)) || 0);
+
+/**
+ * v20 2단계 — 하루가 바뀔 때 농장에 잡초·가지·돌·묘목·산딸기 덤불을 다시 뿌립니다.
+ * advanceDay 가 성공한 뒤에만 부르므로 하루 한 번이고, INSERT OR IGNORE + "아직 그날인가" 조건이라
+ * 다시 불려도 두 번 들어가지 않습니다. 밭이나 누가 서 있는 칸에는 생기지 않습니다.
+ */
+export async function respawnDaily(env, village, day) {
+  const [obs, plots, here] = await Promise.all([
+    env.DB.prepare('SELECT gx, gy FROM obstacles WHERE village = ?').bind(village).all(),
+    env.DB.prepare('SELECT gx, gy FROM plots WHERE village = ?').bind(village).all(),
+    env.DB.prepare('SELECT x, y FROM players WHERE village = ?').bind(village).all(),
+  ]);
+  const taken = new Set();
+  for (const r of [...(obs.results || []), ...(plots.results || [])]) taken.add(r.gx + ',' + r.gy);
+  // 서 있는 사람 발밑 3×3 은 비워 둡니다(날이 바뀌는 순간 갇히지 않게).
+  for (const p of here.results || []) {
+    const px = Math.floor(Number(p.x) / 16), py = Math.floor((Number(p.y) - 2) / 16);
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) taken.add((px + dx) + ',' + (py + dy));
+  }
+  const farmCount = (obs.results || []).filter((r) => inFarm(r.gx, r.gy)).length;
+  const plan = respawnPlan(village, day, taken, farmCount);
+  if (!plan.length) return 0;
+  await env.DB.batch(plan.map((o) => env.DB.prepare(
+    'INSERT OR IGNORE INTO obstacles (village, gx, gy, kind) SELECT ?, ?, ?, ? ' +
+    'WHERE NOT EXISTS (SELECT 1 FROM plots WHERE village = ? AND gx = ? AND gy = ?) ' +
+    'AND EXISTS (SELECT 1 FROM villages WHERE code = ? AND day = ?)'
+  ).bind(village, o.gx, o.gy, o.kind, village, o.gx, o.gy, village, day)));
+  return plan.length;
+}
 
 /**
  * 하루를 넘깁니다. 출하 상자에 넣은 물건을 정산해 각자 지갑에 넣고,
@@ -77,8 +106,17 @@ export async function advanceDay(env, village, expectedDay, opts = {}) {
   const res = await env.DB.batch(stmts);
   if (!changes(res[res.length - 1])) return { ok: false, already: true, day };
 
+  // v20 2단계 — 새 날의 자원 재생. 실패해도 날짜는 이미 넘어갔으므로 게임을 막지 않고 기록만 남깁니다.
+  let respawned = 0;
+  try {
+    respawned = await respawnDaily(env, village, next);
+    await env.DB.prepare('DELETE FROM rests WHERE village = ? AND day < ?').bind(village, next).run();
+  } catch (err) {
+    console.warn('[v20] 자원 재생/휴식 정리 실패', err && err.message);
+  }
+
   const reports = Object.fromEntries(Object.entries(perPlayer).map(([pl, p]) => [pl, { total: p.total, items: Object.values(p.byItem) }]));
-  return { ok: true, day: next, from: day, reports };
+  return { ok: true, day: next, from: day, reports, respawned };
 }
 
 /** shipment_reports 행 하나를 아침 정산 화면용 { day, total, items } 로 바꿉니다. */

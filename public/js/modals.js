@@ -46,16 +46,23 @@ export function openShop(tab) {
 }
 
 export function goodsShopHTML() {
-  return CFG.shopStock.map((id) => {
+  const priceOf = (id) => (CFG.shopPrices || {})[id] ?? CFG.items[id].price;
+  const rows = CFG.shopStock.map((id) => {
     const meta = CFG.items[id];
     const have = S.inventory[id] || 0;
-    const can = S.me.coins >= meta.price;
+    const price = priceOf(id);
+    const can = S.me.coins >= price;
+    const can5 = S.me.coins >= price * 5;
+    const note = id === 'stone' || id === 'wood'
+      ? `<small>회관 수리에 쓰는 재료 · 출하하면 ${meta.price} G</small>`
+      : `<small>가지고 있음 ${have}개</small>`;
     return `<div class="row">${icon(id)}
-      <div class="nm">${meta.name}<small>가지고 있음 ${have}개</small></div>
-      <div class="price">${meta.price} G</div>
+      <div class="nm">${meta.name}${note}</div>
+      <div class="price">${price} G</div>
       <button data-buy="${id}" data-qty="1" ${can ? '' : 'disabled'}>1개</button>
-      <button data-buy="${id}" data-qty="5" class="ghost" ${can ? '' : 'disabled'}>5개</button></div>`;
+      <button data-buy="${id}" data-qty="5" class="ghost" ${can5 ? '' : 'disabled'}>5개</button></div>`;
   }).join('');
+  return `${rows}<p class="shop-note">돌·나무는 회관을 고칠 때 급하면 사요. 되팔면 손해예요.</p>`;
 }
 
 export function toolCostNow(tool) {
@@ -168,7 +175,8 @@ export function openHelp() {
     <p><b>PC 마우스</b> · 휠을 굴리면 도구가 바뀌어요(아래=오른쪽 칸, 위=왼쪽 칸) · Ctrl+휠이나 +/− 키로 화면 배율 2~4단계 · 0 키로 처음 배율 · 커서가 올라간 칸은 쓸 수 있으면 노란 테두리</p>
     <p><b>모바일</b> · 왼쪽 조이스틱 이동 · A 버튼 도구/대화 · 아래 핫바로 도구 전환 · 두 손가락 핀치로 화면 배율</p>
     <p><b>농사</b> · 괭이로 밭을 갈고 → 씨앗을 심고 → 매일 물을 주면 자라요 → 손으로 수확 → 출하 상자에 넣으면 다음 날 아침 정산!</p>
-    <p><b>기력</b> · 도구를 쓸 때마다 줄어요. 빵이나 커피를 먹거나 침대에서 자면 회복돼요.</p>
+    <p><b>기력</b> · 도구를 쓸 때마다 줄어요. 빵·커피·산딸기를 먹거나, 침대에서 자거나, 마을 광장의 벤치·분수에서 한 번씩 쉬면 회복돼요.</p>
+    <p><b>채집</b> · 묘목은 도끼로 베면 나뭇가지 2개, 산딸기 덤불은 그냥 다가가서 따면 돼요. 둘 다 날마다 조금씩 다시 자라요.</p>
     <p><b>마을</b> · 농장 아래쪽 큰길을 따라 오른쪽(동쪽) 끝까지 가면 마을이에요. 상점·회관·의뢰 게시판·강이 있어요.</p>
     <p><b>낚시</b> · 8번 낚싯대를 들고 강을 바라보며 A. 찌가 흔들리고 "!"가 뜨면 바로 누르고, 누르고 있으면 초록 막대가 올라가요. 물고기를 막대 안에 두면 끌려 와요.</p>
     <p><b>마을 회관</b> · 재료와 동화를 모아 5단계를 고치면 마을 축제가 열려요. 단계마다 기력·의뢰·절임통·전설의 물고기가 열려요.</p>

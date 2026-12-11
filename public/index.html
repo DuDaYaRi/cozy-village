@@ -10,12 +10,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="apple-mobile-web-app-title" content="포근한 마을" />
 <meta name="application-name" content="포근한 마을" />
-<meta name="app-version" content="17.0.0" />
+<meta name="app-version" content="20.2.0" />
 <meta name="format-detection" content="telephone=no" />
 <title>포근한 마을 · 도트 농장</title>
 <link rel="manifest" href="/manifest.webmanifest" />
 <link rel="apple-touch-icon" href="/icon-180.png" />
-<link rel="stylesheet" href="/styles.css?v=17" />
+<link rel="stylesheet" href="/styles.css?v=18" />
 <script>
   document.documentElement.classList.toggle(
     'is-mobile',
@@ -97,6 +97,15 @@
     </header>
 
     <div class="zone-chip" id="zone-chip" hidden></div>
+
+    <!-- v20 2단계 — 처음 며칠 목표 안내 -->
+    <div class="goals" id="goals" hidden>
+      <div class="goals-head">
+        <b id="goals-title">오늘 할 일</b>
+        <button id="goals-toggle" aria-label="목표 접기">▾</button>
+      </div>
+      <ul id="goals-list"></ul>
+    </div>
     <div class="levelup" id="levelup" hidden></div>
     <div class="friends" id="friends"></div>
     <div class="toast" id="toast" hidden></div>

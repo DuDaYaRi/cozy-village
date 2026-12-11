@@ -7,6 +7,7 @@ import { PLOT_MAP } from './state.js';
 import { leaveHouse } from './days.js';
 import { goScene } from './life.js';
 import { shakeOffset } from './fx.js';
+import { occBoxes } from './actors.js';   // v20 2단계 — 지붕이 화면 위로 잘리지 않게 카메라를 올려보는 데 씀
 
 // ── 플레이어 이동 ────────────────────────────────────────
 export const keys = new Set();
@@ -204,15 +205,29 @@ export function updateDust(dt) {
 // ── 카메라 ──────────────────────────────────────────────
 // v18 ② — lerp 없이 바로 따라갑니다(멈춘 뒤 미끄러짐 없음). 플레이어 위치를 디바이스 픽셀 격자에 맞춘 다음 가운데에 두므로
 // 걷는 동안 화면 속 캐릭터 자리가 흔들리지 않습니다. 화면보다 작은 장면(집안 192×144px 등)은 가운데 정렬합니다.
-export function setCamera(_dt) {
+// v20 2단계 — 지도 위쪽 여백: 가까이 있는 tall 구조물의 지붕 꼭대기까지 화면에 들어오도록 카메라를 최대 96px 올려봅니다.
+//   지도 바깥(y<0)은 render.js 가 숲 그라데이션으로 채웁니다.
+export const TOP_PAD = 96;
+export function setCamera(dt = 0) {
   const p = G.player;
   const viewW = VW / zoom, viewH = VH / zoom;
   const mapW = sceneW() * T, mapH = sceneH() * T;
   let tx = snap(p.x) - snap(viewW / 2);
   // v20 — 카메라 중심을 발밑에서 40px 위로 올려, 커진 집·나무의 윗부분이 화면 밖으로 덜 잘리게 합니다.
   let ty = snap(p.y - 40) - snap(viewH / 2);
+  const pad = isMap() ? TOP_PAD : 0;
+  // 앞뒤 가까이(발밑 -24 ~ +96px) 있는 가림 구조물 중 가장 높은 지붕 꼭대기
+  let roof = Infinity;
+  for (const b of occBoxes) {
+    if (p.x > b.l - 8 && p.x < b.r + 8 && b.sort > p.y - 24 && b.sort < p.y + 96) roof = Math.min(roof, b.t);
+  }
+  const want = roof < Infinity ? Math.max(0, ty - Math.max(roof - 6, p.y + 20 - viewH)) : 0;
+  const d = Math.max(0, Math.min(0.1, dt));
+  G.cam.look = (G.cam.look || 0) + (want - (G.cam.look || 0)) * (1 - Math.exp(-d / 0.18));
+  if (Math.abs(G.cam.look - want) < 0.5) G.cam.look = want;
+  ty = snap(ty - (G.cam.look || 0));
   tx = mapW <= viewW ? (mapW - viewW) / 2 : clamp(tx, 0, mapW - viewW);
-  ty = mapH <= viewH ? (mapH - viewH) / 2 : clamp(ty, 0, mapH - viewH);
+  ty = mapH <= viewH ? (mapH - viewH) / 2 : clamp(ty, -pad, mapH - viewH);
   G.cam.x = tx; G.cam.y = ty; G.cam.init = true;
   const sh = shakeOffset();
   setCamDev(tx + sh.x, ty + sh.y);

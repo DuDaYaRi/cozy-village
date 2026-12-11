@@ -1,9 +1,9 @@
 // 포근한 마을 — 한 프레임 그리기: 조준 하이라이트 · 먼지 · 시간대 색조 · 전체 합성
 import { G, T } from './core.js';
-import { DPR, camDev, canvas, ctx, zoom } from './view.js';
+import { DPR, VW, camDev, canvas, ctx, zoom } from './view.js';
 import { clockMinute } from './net.js';
 import { OBS, PLOT_MAP } from './state.js';
-import { key, sceneH, sceneW, targetTile, tileOfFeet } from './map.js';
+import { isMap, key, sceneH, sceneW, targetTile, tileOfFeet } from './map.js';
 import { drawGround } from './ground.js';
 import { drawObjects } from './actors.js';
 import { drawFx } from './fx.js';
@@ -106,6 +106,26 @@ export function drawAmbient(minute) {
   ctx.globalAlpha = 1;
 }
 
+// v20 2단계 — 지도 위쪽 여백: 카메라가 지도 밖(y<0)을 올려보면 먼 숲 그라데이션과 나무 실루엣으로 채웁니다.
+function drawSkyline() {
+  if (!isMap() || G.cam.y >= 0) return;
+  const top = G.cam.y - 2;
+  const left = G.cam.x - 2, w = VW / zoom + 4;
+  const gr = ctx.createLinearGradient(0, top, 0, 0);
+  gr.addColorStop(0, '#16281d');
+  gr.addColorStop(0.55, '#223a29');
+  gr.addColorStop(1, '#2f4b2a');
+  ctx.fillStyle = gr;
+  ctx.fillRect(left, top, w, -top + 4);
+  ctx.fillStyle = '#1b3324';
+  const step = 12;
+  for (let x = Math.floor(left / step) * step; x < left + w; x += step) {
+    const hh = 8 + ((x * 37) & 15);
+    ctx.fillRect(x, -hh, step, hh);
+    ctx.fillRect(x + 3, -hh - 4, 6, 5);
+  }
+}
+
 export function render(t) {
   now = t;
   const minute = clockMinute();
@@ -114,6 +134,7 @@ export function render(t) {
   ctx.imageSmoothingEnabled = false;
   // v18 — 카메라는 setCamera 가 디바이스 픽셀 정수(camDev)로 한 번만 반올림해 둡니다.
   ctx.setTransform(zoom * DPR, 0, 0, zoom * DPR, -camDev.x, -camDev.y);
+  drawSkyline();
   drawGround(t);
   drawTarget();
   drawObjects();

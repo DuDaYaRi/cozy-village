@@ -3,6 +3,7 @@
 import {
   CROPS, ITEMS, SHOP_STOCK, START_ITEMS, START_COINS, STAMINA_COST, CLOCK,
   TILE, FARM, HOUSES, SPAWN, SPAWN2, initialObstacles, publicConfig, farmGroundOk, groundAt,
+  MAP_W, MAP_H,
   TOOL_KINDS, TOOL_LEVELS, TOOL_NAMES, FARMING,
   toolTiles, toolSpec, staminaForTool, farmingLevel, farmingBonusChance,
   farmingProgress, farmingRewardText,
@@ -244,6 +245,16 @@ async function joinVillage(env, body) {
   return json({ ok: true, code, playerId: pid, token, state: await buildState(env, me) });
 }
 
+/** 지도 안 아무 칸(밭 바깥 장식 나무·잡초를 칠 때). */
+function readMapTile(p) {
+  const gx = Math.floor(Number(p.gx));
+  const gy = Math.floor(Number(p.gy));
+  if (!Number.isFinite(gx) || !Number.isFinite(gy)) return null;
+  if (gx < 0 || gy < 0 || gx >= MAP_W || gy >= MAP_H) return null;
+  if (groundAt(gx, gy) === '#') return null;
+  return { gx, gy };
+}
+
 function readTile(p) {
   const gx = Math.floor(Number(p.gx));
   const gy = Math.floor(Number(p.gy));
@@ -470,7 +481,9 @@ async function doAction(env, me, body) {
   }
 
   if (type === 'clear') {
-    const t = readTile(p);
+    // 1단계 — 농장 장식 나무는 밭 바깥(마당·들)에도 서 있어서 farmGroundOk 로는 걸립니다.
+    //   지도 안이면 어디든 그 자리에 있는 장애물을 칠 수 있게 합니다.
+    const t = readTile(p) || readMapTile(p);
     if (!t) return fail('bad_tile', '여기엔 치울 게 없어요.');
     const ob = await env.DB.prepare('SELECT kind FROM obstacles WHERE village = ? AND gx = ? AND gy = ?')
       .bind(v, t.gx, t.gy).first();

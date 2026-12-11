@@ -302,6 +302,25 @@ export function tickHud() {
 }
 
 export let toastTimer = null;
+// ── v20 · 도구 전환 칩 ──────────────────────────────────
+// 휠로 도구를 바꾸거나 줌을 바꾸면 화면 아래 가운데에 이름을 잠깐 띄웁니다(PC).
+// 모바일 가로에서는 같은 칩이 상시 떠 있어서, 잠시 뜬 글자가 끝나면 도구 이름으로 돌아갑니다.
+let chipTimer = 0;
+function chipText() {
+  const nm = (TOOL_META[G.tool] || {}).name || '';
+  const lv = (G.tool === 'hoe' || G.tool === 'water') ? toolLevel(G.tool) : 0;
+  const g = (CFG.toolGrades || [])[lv];
+  return `<b>${nm}</b>${lv > 0 ? ` · ${g.name}` : ''}`;
+}
+export function flashToolChip(text = null, ms = 1200) {
+  const el = $('#tool-chip');
+  if (!el) return;
+  el.innerHTML = text || chipText();
+  el.classList.add('show');
+  clearTimeout(chipTimer);
+  chipTimer = setTimeout(() => { el.classList.remove('show'); el.innerHTML = chipText(); }, ms);
+}
+
 export function toast(msg, ms = 2600) {
   window.__toastTimer = toastTimer;
   const el = $('#toast');

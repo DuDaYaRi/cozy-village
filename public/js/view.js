@@ -1,5 +1,5 @@
 // 포근한 마을 — 캔버스·확대 배율·화면 크기와 세로 화면 안내
-import { $, IS_MOBILE, T } from './core.js';
+import { $, IS_MOBILE, T, clamp } from './core.js';
 
 export const PORTRAIT_MQ = matchMedia('(orientation: portrait)');
 export let rotateDismissed = false;
@@ -16,7 +16,41 @@ export function dismissRotateHint() {
   rotateDismissed = true;
   updateOrientationHint();
 }
-export let zoom = 3;
+
+// ── v20 · 1단계 화각 ─────────────────────────────────────
+// 목표 화각은 가로 24칸·세로 12~14칸입니다. 줌은 도트가 뭉개지지 않게 **정수배만** 쓰고 2~4 사이로 둡니다.
+//   1440×860 → 줌 4 (22.5×13.4칸) · 1920×1080 → 줌 4 (30×16.9칸) · 1280×720 → 줌 3 (26.7×15칸)
+//   아이폰 가로 844×390 → 줌 2 (26.4×12.2칸)
+export const ZOOM_MIN = 2, ZOOM_MAX = 4;
+export let zoom = 4;
+/** 사용자가 휠·핀치·+/- 로 줌을 직접 고르면 창 크기가 바뀌어도 그 값을 지킵니다. */
+let zoomPinned = false;
+
+/** 화면에 맞는 기본 줌 — 가로 24칸, 세로 13칸을 기준으로 가장 가까운 정수배. */
+export function fitZoom() {
+  const byW = Math.round(VW / (T * 24));
+  const byH = Math.floor(VH / (T * 13));
+  return clamp(Math.min(byW, byH), ZOOM_MIN, ZOOM_MAX);
+}
+
+/** 지금 보이는 칸 수(디버그·검수용). */
+export const viewTiles = () => ({ w: VW / (T * zoom), h: VH / (T * zoom) });
+
+/** 줌 한 단계 바꿉니다. 바뀌면 새 배율을, 이미 끝이면 0을 돌려줍니다. */
+export function stepZoom(dir) {
+  const next = clamp(zoom + Math.sign(dir || 0), ZOOM_MIN, ZOOM_MAX);
+  if (next === zoom) return 0;
+  zoom = next;
+  zoomPinned = true;
+  return zoom;
+}
+/** 줌을 처음 상태(화면 크기에 맞춘 기본값)로 되돌립니다. */
+export function resetZoom() {
+  zoomPinned = false;
+  zoom = fitZoom();
+  return zoom;
+}
+
 export let VW = window.innerWidth, VH = window.innerHeight, DPR = Math.min(2, window.devicePixelRatio || 1);
 export const MQ = matchMedia('(pointer: coarse)');
 
@@ -50,8 +84,6 @@ export function resize() {
   DPR = Math.min(2, window.devicePixelRatio || 1);
   canvas.width = Math.floor(VW * DPR);
   canvas.height = Math.floor(VH * DPR);
-  const target = Math.max(2, Math.round(VW / (T * 17)));
-  const fitV = Math.max(2, Math.floor(VH / (T * 9)));
-  zoom = Math.max(2, Math.min(6, Math.min(target, fitV)));
+  zoom = zoomPinned ? clamp(zoom, ZOOM_MIN, ZOOM_MAX) : fitZoom();
   ctx.imageSmoothingEnabled = false;
 }

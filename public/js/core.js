@@ -24,6 +24,7 @@ export const G = {
   npcs: [],
   walkPath: [],
   target: { gx: 0, gy: 0 },
+  hover: { on: false, gx: 0, gy: 0 },   // PC 마우스가 가리키는 칸(1단계 커서 조준)
   chat: [],
   dust: [],
   lastStepAt: 0,

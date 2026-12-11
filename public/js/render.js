@@ -3,7 +3,7 @@ import { G, T } from './core.js';
 import { DPR, camDev, canvas, ctx, zoom } from './view.js';
 import { clockMinute } from './net.js';
 import { OBS, PLOT_MAP } from './state.js';
-import { key, targetTile } from './map.js';
+import { key, sceneH, sceneW, targetTile, tileOfFeet } from './map.js';
 import { drawGround } from './ground.js';
 import { drawObjects } from './actors.js';
 import { drawFx } from './fx.js';
@@ -55,6 +55,36 @@ export function drawTarget() {
   }
 }
 
+/** 1단계 — PC 마우스 커서가 올라간 칸을 테두리로 보여 줍니다(작업 가능 노랑 · 불가 회색). */
+export function drawHover() {
+  if (!G.hover.on || G.hideTarget || G.sleeping || FISHING.phase || modalOpen()) return;
+  if (G.scene !== 'farm' && G.scene !== 'village') return;
+  const hgx = G.hover.gx, hgy = G.hover.gy;
+  if (hgx < 0 || hgy < 0 || hgx >= sceneW() || hgy >= sceneH()) return;
+  const tg = targetTile();
+  if (tg.gx === hgx && tg.gy === hgy) return;      // 도구 조준 칸은 이미 표시돼 있어요
+  const f = tileOfFeet();
+  if (hgx === f.gx && hgy === f.gy) return;         // 내가 서 있는 칸은 표시하지 않아요
+  const reach = Math.abs(hgx - f.gx) + Math.abs(hgy - f.gy) <= 1;
+  const ok = reach && hoverReady(hgx, hgy);
+  const x = hgx * T, y = hgy * T;
+  ctx.fillStyle = ok ? 'rgba(255,240,170,0.12)' : 'transparent';
+  ctx.fillRect(x, y, T, T);
+  ctx.strokeStyle = ok ? 'rgba(255,228,120,0.95)' : reach ? 'rgba(255,255,255,0.45)' : 'rgba(255,255,255,0.22)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x + 0.5, y + 0.5, T - 1, T - 1);
+}
+
+function hoverReady(gx, gy) {
+  if (G.scene === 'farm') {
+    const k = key(gx, gy);
+    if (OBS.has(k)) return true;        // 나무·잡초·돌은 도구만 맞으면 벨 수 있어요
+    if (PLOT_MAP.has(k)) return true;   // 밭은 갈기·심기·물주기·수확 중 하나
+    return tileReady({ gx, gy }, G.tool);
+  }
+  return tileReady({ gx, gy }, G.tool);
+}
+
 export function drawDust() {
   for (const d of G.dust) {
     ctx.fillStyle = `rgba(230,220,190,${0.5 * (1 - d.t / d.life)})`;
@@ -87,6 +117,7 @@ export function render(t) {
   drawGround(t);
   drawTarget();
   drawObjects();
+  drawHover();
   drawFestival(t);
   drawStoryFx(t);
   drawBobber(t);

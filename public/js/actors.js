@@ -8,40 +8,75 @@ import { GHOST_LIFE } from './fx.js';
 import { now } from './render.js';
 import { railSprite, storyDecorDraws, villagerVisible } from './story.js';
 
+// ── v20 1단계 · 오브젝트 배율 사다리 ───────────────────────
+// 캐릭터 몸 높이 52px 를 기준으로 오브젝트를 키웁니다. 캐릭터 시트(64×80 셀 PNG)는 그대로 씁니다.
+//   나무 124px(2.4배) · 집·상점·회관 152px(2.9배) · 이웃집 128px · 분수 80px · 다 자란 작물 44px
+//   (집을 더 키우면 13칸짜리 화면에서는 문 앞에 서도 지붕이 화면 밖으로 잘려 늘 반쯤만 보입니다. 그래서 9.5칸 높이를 넘기지 않습니다.)
+// 모든 오브젝트는 **타일 하단 가운데 앵커**로 놓여 발밑이 땅에 닿습니다.
+export const ART_H = {
+  house: 152, shop: 152, hall: 150, npcHouse: 128,
+  tree: 124, blossom: 124, fountain: 80, stall: 48,
+  board: 34, bin: 24, hay: 18, bench: 16, lamp: 20, pot: 16, sign: 20,
+  scarecrow: 34, post: 16, jar: 24, bed: 32, rock: 16,
+};
+
+/** 그림을 목표 높이에 맞춘 크기(가로는 원본 비율 유지). 원본이 이미 그 크기면 1:1 로 그립니다. */
+export function fitH(spr, h) {
+  if (!spr) return { dw: 0, dh: 0 };
+  const dh = Math.max(1, Math.round(h || spr.height));
+  return { dw: Math.max(1, Math.round((spr.width * dh) / spr.height)), dh };
+}
+
 export function objAnchor(o) {
-  const bottomFit = (spr, ox, oy) => ({
-    spr, x: ox * T + Math.round((o.w * T - spr.width) / 2),
-    y: (oy + o.h) * T - spr.height, w: spr.width, h: spr.height, sort: (oy + o.h) * T,
-    sh: { cx: ox * T + (o.w * T) / 2, cy: (oy + o.h) * T - 2, rx: Math.round((o.w * T) / 2) + 3, ry: 4, a: 0.20 },
-  });
+  // 하단 가운데 앵커 — (cx, baseY) 에 그림의 발밑 가운데를 맞춥니다.
+  const stand = (spr, cx, baseY, h, sort, sh) => {
+    if (!spr) return null;
+    const { dw, dh } = fitH(spr, h);
+    return {
+      spr, x: Math.round(cx - dw / 2), y: Math.round(baseY - dh), w: dw, h: dh, dw, dh, sort,
+      sh: sh || { cx, cy: baseY - 2, rx: Math.round(dw / 2) - 2, ry: 4, a: 0.22 },
+    };
+  };
+  const footprint = (spr, h) => stand(
+    spr, o.x * T + (o.w * T) / 2, (o.y + o.h) * T, h, (o.y + o.h) * T,
+    { cx: o.x * T + (o.w * T) / 2, cy: (o.y + o.h) * T - 2, rx: Math.round((o.w * T) / 2) + 3, ry: 4, a: 0.20 },
+  );
   switch (o.type) {
-    case 'house': return bottomFit(o.roof === 'blue' ? OBJS.houseBlue : OBJS.houseRed, o.x, o.y);
-    case 'shop': return bottomFit(OBJS.shop, o.x, o.y);
-    case 'hall': return bottomFit((S?.life?.hall?.stage || 0) >= 1 && OBJS.hall ? OBJS.hall : (OBJS.hallRuin || OBJS.shop), o.x, o.y);
-    case 'board': return OBJS.board ? {
-      spr: OBJS.board, x: o.x * T, y: (o.y + 1) * T - 28, w: 32, h: 28, sort: (o.y + 1) * T,
-      sh: { cx: o.x * T + 16, cy: (o.y + 1) * T - 1, rx: 14, ry: 3, a: 0.22 },
-    } : null;
+    case 'house': return footprint(o.roof === 'blue' ? OBJS.houseBlue : OBJS.houseRed, ART_H.house);
+    case 'shop': return footprint(OBJS.shop, ART_H.shop);
+    case 'hall': return footprint((S?.life?.hall?.stage || 0) >= 1 && OBJS.hall ? OBJS.hall : (OBJS.hallRuin || OBJS.shop), ART_H.hall);
     case 'npc-house': {
       const spr = o.id === 'momo' ? OBJS.npcHouseB : o.id === 'bori' ? OBJS.npcHouseC : OBJS.npcHouse;
-      return bottomFit(spr, o.x, o.y);
+      return footprint(spr, ART_H.npcHouse);
     }
-    case 'bin': return { spr: OBJS.bin, x: o.x * T - 4, y: (o.y + 1) * T - 24, w: 24, h: 24, sort: (o.y + 1) * T, sh: { cx: o.x * T + 8, cy: (o.y + 1) * T - 2, rx: 10, ry: 3, a: 0.24 } };
-    case 'tree': return {
-      spr: Math.abs(o.x * 7 + o.y) % 5 === 0 ? OBJS.blossom : OBJS.tree,
-      x: o.x * T + 8 - 23, y: (o.y + 1) * T - 64, w: 46, h: 64, sort: (o.y + 1) * T,
-      sh: { cx: o.x * T + 8, cy: (o.y + 1) * T - 3, rx: 12, ry: 4, a: 0.24 },
-    };
-    case 'rock': return { spr: OBJS.rock, x: o.x * T, y: o.y * T + 2, w: 16, h: 14, sort: (o.y + 1) * T, sh: { cx: o.x * T + 8, cy: (o.y + 1) * T - 2, rx: 7, ry: 3, a: 0.22 } };
-    case 'bench': return { spr: OBJS.bench, x: o.x * T, y: o.y * T + 2, w: 32, h: 14, sort: (o.y + 1) * T, sh: { cx: o.x * T + 16, cy: (o.y + 1) * T - 1, rx: 15, ry: 3, a: 0.22 } };
-    case 'lamp': return { spr: OBJS.lamp, x: o.x * T, y: o.y * T, w: 16, h: 16, sort: (o.y + 1) * T, sh: { cx: o.x * T + 8, cy: (o.y + 1) * T - 1, rx: 4, ry: 2, a: 0.24 } };
-    case 'pot': return { spr: OBJS.pot, x: o.x * T + 1, y: o.y * T + 2, w: 14, h: 14, sort: (o.y + 1) * T, sh: { cx: o.x * T + 8, cy: (o.y + 1) * T - 1, rx: 5, ry: 2, a: 0.22 } };
-    case 'sign': return { spr: OBJS.sign, x: o.x * T, y: o.y * T, w: 16, h: 16, sort: (o.y + 1) * T, sh: { cx: o.x * T + 8, cy: (o.y + 1) * T - 1, rx: 4, ry: 2, a: 0.22 } };
-    case 'post': return { spr: (G.scene === 'village' && railSprite()) || OBJS.post, x: o.x * T + 5, y: o.y * T + 2, w: 6, h: 14, sort: (o.y + 1) * T, sh: { cx: o.x * T + 8, cy: (o.y + 1) * T - 1, rx: 3, ry: 2, a: 0.20 } };
-    case 'scarecrow': return { spr: OBJS.scarecrow, x: o.x * T, y: o.y * T - 14, w: 16, h: 30, sort: (o.y + 1) * T, sh: { cx: o.x * T + 8, cy: (o.y + 1) * T - 2, rx: 6, ry: 2, a: 0.24 } };
-    case 'hay': return { spr: OBJS.hay, x: o.x * T - 1, y: (o.y + 1) * T - 16, w: 18, h: 16, sort: (o.y + 1) * T, sh: { cx: o.x * T + 8, cy: (o.y + 1) * T - 2, rx: 8, ry: 2, a: 0.22 } };
-    case 'fountain': return { spr: OBJS.fountain, x: o.x * T, y: o.y * T, w: 48, h: 48, sort: (o.y + 3) * T, sh: { cx: o.x * T + 24, cy: o.y * T + 40, rx: 22, ry: 6, a: 0.24 } };
-    case 'stall': return { spr: OBJS.stall, x: o.x * T - 6, y: (o.y + 2) * T - 40, w: 44, h: 40, sort: (o.y + 2) * T, sh: { cx: o.x * T + 16, cy: (o.y + 2) * T - 3, rx: 18, ry: 4, a: 0.24 } };
+    case 'board': return stand(OBJS.board, o.x * T + ((o.w || 2) * T) / 2, (o.y + 1) * T, ART_H.board, (o.y + 1) * T,
+      { cx: o.x * T + 16, cy: (o.y + 1) * T - 1, rx: 14, ry: 3, a: 0.22 });
+    case 'tree': return stand(
+      Math.abs(o.x * 7 + o.y) % 5 === 0 ? OBJS.blossom : OBJS.tree,
+      o.x * T + 8, (o.y + 1) * T, ART_H.tree, (o.y + 1) * T,
+      { cx: o.x * T + 8, cy: (o.y + 1) * T - 3, rx: 13, ry: 4, a: 0.24 },
+    );
+    case 'bin': return stand(OBJS.bin, o.x * T + 8, (o.y + 1) * T, ART_H.bin, (o.y + 1) * T);
+    case 'rock': return stand(OBJS.rock, o.x * T + 8, (o.y + 1) * T, ART_H.rock, (o.y + 1) * T,
+      { cx: o.x * T + 8, cy: (o.y + 1) * T - 2, rx: 7, ry: 3, a: 0.22 });
+    case 'bench': return stand(OBJS.bench, o.x * T + 16, (o.y + 1) * T - 1, ART_H.bench, (o.y + 1) * T,
+      { cx: o.x * T + 16, cy: (o.y + 1) * T - 1, rx: 15, ry: 3, a: 0.22 });
+    case 'lamp': return stand(OBJS.lamp, o.x * T + 8, (o.y + 1) * T, ART_H.lamp, (o.y + 1) * T,
+      { cx: o.x * T + 8, cy: (o.y + 1) * T - 1, rx: 4, ry: 2, a: 0.24 });
+    case 'pot': return stand(OBJS.pot, o.x * T + 8, (o.y + 1) * T - 1, ART_H.pot, (o.y + 1) * T,
+      { cx: o.x * T + 8, cy: (o.y + 1) * T - 1, rx: 5, ry: 2, a: 0.22 });
+    case 'sign': return stand(OBJS.sign, o.x * T + 8, (o.y + 1) * T, ART_H.sign, (o.y + 1) * T,
+      { cx: o.x * T + 8, cy: (o.y + 1) * T - 1, rx: 4, ry: 2, a: 0.22 });
+    case 'post': return stand((G.scene === 'village' && railSprite()) || OBJS.post, o.x * T + 8, (o.y + 1) * T - 1, ART_H.post, (o.y + 1) * T,
+      { cx: o.x * T + 8, cy: (o.y + 1) * T - 1, rx: 3, ry: 2, a: 0.20 });
+    case 'scarecrow': return stand(OBJS.scarecrow, o.x * T + 8, (o.y + 1) * T, ART_H.scarecrow, (o.y + 1) * T,
+      { cx: o.x * T + 8, cy: (o.y + 1) * T - 2, rx: 6, ry: 2, a: 0.24 });
+    case 'hay': return stand(OBJS.hay, o.x * T + 8, (o.y + 1) * T - 1, ART_H.hay, (o.y + 1) * T,
+      { cx: o.x * T + 8, cy: (o.y + 1) * T - 2, rx: 8, ry: 2, a: 0.22 });
+    case 'fountain': return stand(OBJS.fountain, o.x * T + 24, (o.y + 3) * T, ART_H.fountain, (o.y + 3) * T,
+      { cx: o.x * T + 24, cy: o.y * T + 40, rx: 22, ry: 6, a: 0.24 });
+    case 'stall': return stand(OBJS.stall, o.x * T + 16, (o.y + 2) * T, ART_H.stall, (o.y + 2) * T,
+      { cx: o.x * T + 16, cy: (o.y + 2) * T - 3, rx: 18, ry: 4, a: 0.24 });
     default: return null;
   }
 }
@@ -52,6 +87,34 @@ export const OBSTACLE_ART = {
   stone: { spr: () => OBJS.rock, x: 0, y: 2, sort: 1 },
   tree: { spr: () => OBJS.tree, x: -15, y: -48, sort: 1 },
 };
+
+/** 장애물 한 칸 — 나무는 하단 가운데 앵커로 크게, 잡초·가지·돌은 칸 안에 그대로. */
+function obstacleItem(spr, kind, gx, gy) {
+  const sort = (gy + 1) * T;
+  if (kind === 'tree') {
+    const { dw, dh } = fitH(spr, ART_H.tree);
+    return {
+      spr, x: Math.round(gx * T + 8 - dw / 2), y: Math.round(sort - dh), w: dw, h: dh, dw, dh, sort, kind: 'obs', gx, gy,
+      sh: { cx: gx * T + 8, cy: sort - 3, rx: 13, ry: 4, a: 0.24 }, occludes: true,
+    };
+  }
+  const { dw, dh } = fitH(spr, 16);
+  return {
+    spr, x: gx * T + Math.round((T - dw) / 2), y: gy * T + Math.round(T - dh), w: dw, h: dh, dw, dh, sort, kind: 'obs', gx, gy,
+    sh: { cx: gx * T + 8, cy: sort - 2, rx: 6, ry: 3, a: 0.20 },
+  };
+}
+
+/** 캐릭터가 나무 캐노피 뒤로 들어갔는가(그때는 나무를 살짝 비춥니다). */
+function behindCanopy(d) {
+  if (!d.occludes) return false;
+  const p = G.player;
+  const cx = d.x + d.w / 2;
+  const top = d.y + d.h * 0.25;
+  const bottom = d.sort + 6;
+  if (Math.abs(p.x - cx) > d.w / 2 - 6) return false;
+  return p.y > top && p.y < bottom;
+}
 
 export function drawObjects() {
   const drawList = [];
@@ -66,27 +129,24 @@ export function drawObjects() {
     for (const j of S?.life?.jars?.slots || []) {
       const at = CFG.jarSlots[j.slot];
       if (!at || !OBJS.jar) continue;
+      const jh = fitH(OBJS.jar, ART_H.jar);
       drawList.push({
-        spr: OBJS.jar, x: at.x * T, y: (at.y + 1) * T - 22, w: 16, h: 22, sort: (at.y + 1) * T,
+        spr: OBJS.jar, x: Math.round(at.x * T + 8 - jh.dw / 2), y: (at.y + 1) * T - jh.dh, w: jh.dw, h: jh.dh, dw: jh.dw, dh: jh.dh, sort: (at.y + 1) * T,
         sh: { cx: at.x * T + 8, cy: (at.y + 1) * T - 1, rx: 6, ry: 2, a: 0.24 }, kind: 'jar', jar: j,
       });
     }
     for (const [k, kind] of OBS) {
       const [gx, gy] = k.split(',').map(Number);
-      const art = OBSTACLE_ART[kind];
-      if (!art) continue;
-      drawList.push({
-        spr: art.spr(), x: gx * T + (art.x || 0), y: gy * T + (art.y || 0),
-        w: kind === 'tree' ? 46 : 16, h: kind === 'tree' ? 64 : 16,
-        sort: (gy + 1) * T, kind: 'obs', gx, gy,
-      });
+      const spr = OBSTACLE_ART[kind] ? OBSTACLE_ART[kind].spr() : null;
+      if (!spr) continue;
+      drawList.push(obstacleItem(spr, kind, gx, gy));
     }
     for (const g of G.ghosts || []) {
-      const art = OBSTACLE_ART[g.kind];
-      if (!art) continue;
+      const spr = OBSTACLE_ART[g.kind] ? OBSTACLE_ART[g.kind].spr() : null;
+      if (!spr) continue;
       drawList.push({
-        spr: art.spr(), x: g.gx * T + (art.x || 0), y: g.gy * T + (art.y || 0),
-        sort: (g.gy + 1) * T, kind: 'ghost', gx: g.gx, gy: g.gy, p: Math.max(0, g.t) / GHOST_LIFE, tree: g.kind === 'tree',
+        ...obstacleItem(spr, g.kind, g.gx, g.gy),
+        kind: 'ghost', p: Math.max(0, g.t) / GHOST_LIFE, tree: g.kind === 'tree',
       });
     }
   }
@@ -133,7 +193,7 @@ export function drawObjects() {
       }
     } else if (d.kind === 'ghost') {
       // 밑동을 기준으로 납작하게 눌리며 흐려집니다. 나무는 살짝 옆으로 기울며 쓰러지는 느낌.
-      const w = d.spr.width, h = d.spr.height;
+      const w = d.dw || d.spr.width, h = d.dh || d.spr.height;
       const flip = (d.gx * 7 + d.gy * 13) & 1;
       const sx = 1 + 0.2 * d.p, sy = 1 - 0.6 * d.p;
       ctx.save();
@@ -145,17 +205,30 @@ export function drawObjects() {
       ctx.restore();
     } else if (d.kind === 'obs' && ((d.gx * 7 + d.gy * 13) & 1)) {
       // 장애물은 자리마다 좌우를 뒤집어 같은 그림이 반복돼 보이지 않게
+      const w = d.dw || d.spr.width, h = d.dh || d.spr.height;
       ctx.save();
-      ctx.translate(Math.round(d.x) + d.spr.width, Math.round(d.y));
+      if (behindCanopy(d)) ctx.globalAlpha = 0.6;
+      ctx.translate(Math.round(d.x) + w, Math.round(d.y));
       ctx.scale(-1, 1);
-      ctx.drawImage(d.spr, 0, 0);
+      ctx.drawImage(d.spr, 0, 0, w, h);
       ctx.restore();
     } else {
-      ctx.drawImage(d.spr, Math.round(d.x), Math.round(d.y));
+      if (behindCanopy(d)) {
+        ctx.save();
+        ctx.globalAlpha = 0.6;
+        drawSprite(d);
+        ctx.restore();
+      } else drawSprite(d);
     }
   }
 }
 
+
+/** 그림 한 장 — 새 원화는 목표 크기 그대로(1:1)라 화질 손실이 없습니다. */
+function drawSprite(d) {
+  if (d.dw && d.dh) ctx.drawImage(d.spr, Math.round(d.x), Math.round(d.y), d.dw, d.dh);
+  else ctx.drawImage(d.spr, Math.round(d.x), Math.round(d.y));
+}
 
 export function charFrame(anim, moving) {
   if (!moving) return 0;

@@ -119,6 +119,11 @@ const code = await p1.evaluate(() => window.__game.state.village.code);
 
 // ── ② 카메라 · 디바이스 픽셀 ──────────────────────────
 {
+  // v20 — 화각이 24×14칸으로 넓어져 1280×800 기본 줌은 3 입니다. 줌 3에서는 36칸 폭 지도에서
+  // 카메라가 팬할 여유가 9칸뿐이라 캐릭터가 화면 가장자리로 밀립니다(정상 동작).
+  // 이 검사는 '카메라가 따라붙을 때 화면 속 위치가 흔들리지 않는가'이므로 줌 4에서 잽니다.
+  await key(p1, 'keydown', '=', 'Equal');
+  await sleep(120);
   await openSpot(p1);
   await sleep(150);
   await p1.keyboard.down('ArrowRight');

@@ -1,14 +1,14 @@
 // 포근한 마을 — 입력: 키보드 · 캔버스 탭 · 조이스틱 · A 버튼
 import { $, G, T } from './core.js';
 import { CFG, S } from './state.js';
-import { PORTRAIT_MQ, canvas, resize, dismissRotateHint, updateOrientationHint } from './view.js';
+import { MQ, PORTRAIT_MQ, canvas, resize, dismissRotateHint, stepZoom, resetZoom, updateOrientationHint, zoom } from './view.js';
 import { session } from './net.js';
 import { sfx, toggleMute, unlockAudio } from './audio.js';
 import { findPath, tileOfFeet } from './map.js';
 import { clearKeys, joy, pressKey, releaseKey, screenToWorld } from './player.js';
 import { action, anyAction, currentSeedList, interact, modalOpen, setTool, useTool } from './interact.js';
 import { closeModal, itemName, openBag, openBin, openHelp, openInvite, openSeedPicker, openShop, paintModalIcons } from './modals.js';
-import { TOOL_META, showLevelUp, submitChat, toast, toggleChat } from './hud.js';
+import { TOOL_META, flashToolChip, showLevelUp, submitChat, toast, toggleChat } from './hud.js';
 import { doPart, endScene, npcPart, sceneNext, sceneOpen } from './story.js';
 import { FISHING, fishingPress, onLifeModalClick, openGiftPicker } from './life.js';
 
@@ -46,6 +46,10 @@ export function setupInput() {
       return;
     }
     if (e.code === 'KeyE') { interact(); return; }
+    // v20 — 줌은 +/− 키와 0(기본값). Ctrl+휠·핀치와 같은 배율을 씁니다.
+    if (e.code === 'Equal' || e.code === 'NumpadAdd' || e.key === '+') { if (stepZoom(1)) { sfx('ui'); flashToolChip(`화면 ${zoom}배`); } return; }
+    if (e.code === 'Minus' || e.code === 'NumpadSubtract' || e.key === '-') { if (stepZoom(-1)) { sfx('ui'); flashToolChip(`화면 ${zoom}배`); } return; }
+    if (e.code === 'Digit0' || e.code === 'Numpad0') { resetZoom(); flashToolChip(`화면 ${zoom}배`); return; }
     const digit = /^(?:Digit|Numpad)([1-8])$/.exec(e.code);
     if (digit) {
       const tool = Object.keys(TOOL_META)[Number(digit[1]) - 1];
@@ -188,6 +192,9 @@ export function setupInput() {
 
   setupJoystick();
   setupActionButton();
+  setupWheel();
+  setupPinch();
+  setupCursor();
   window.addEventListener('resize', () => { resize(); updateOrientationHint(); });
   window.addEventListener('orientationchange', () => { setTimeout(() => { resize(); updateOrientationHint(); }, 150); });
   PORTRAIT_MQ.addEventListener?.('change', updateOrientationHint);
@@ -200,6 +207,7 @@ export function setupInput() {
 
 export let canvasTap = null;
 export function onCanvasTap(e) {
+  if (pinching) return;                       // 두 손가락(핀치) 중에는 걷기·도구를 막습니다
   if (sceneOpen()) { sceneNext(); return; }
   if (!S || modalOpen() || G.sleeping) return;
   if (FISHING.phase) { fishingPress(); return; }
@@ -221,6 +229,110 @@ export function onCanvasTap(e) {
   const path = findPath(f.gx, f.gy, gx, gy);
   if (path) G.walkPath = path.slice(0, 40);
   else toast('그쪽으로는 갈 수 없어요');
+}
+
+// ── v20 1단계 · 마우스 휠 도구 전환 · 핀치 줌 · PC 커서 조준 ────────────
+const WHEEL_UNIT = 50;     // deltaY가 이만큼 쌓이면 한 칸
+const WHEEL_GAP = 100;     // 연속 전환 최소 간격(ms) — 트랙패드 관성으로 휙휙 넘어가지 않게
+
+export function chatOpen() {
+  return !$('#chatbar').hidden || /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || '');
+}
+
+/** 핫바 8칸을 한 칸씩 순환합니다(휠 아래 = 오른쪽 칸, 위 = 왼쪽 칸). */
+export function cycleTool(dir) {
+  const list = Object.keys(TOOL_META);
+  if (!list.length) return null;
+  const i = list.indexOf(G.tool);
+  const next = list[((i < 0 ? 0 : i) + (dir > 0 ? 1 : -1) + list.length) % list.length];
+  if (next === G.tool) return next;
+  setTool(next);
+  sfx('ui');
+  flashToolChip();
+  return next;
+}
+
+function setupWheel() {
+  let acc = 0, lastStep = 0, lastAt = 0, lastZoom = 0;
+  canvas.addEventListener('wheel', (e) => {
+    // Ctrl(맥은 ⌘)+휠 = 화면 배율. 브라우저 확대는 막습니다.
+    if (e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      const t = performance.now();
+      if (t - lastZoom < 140) return;
+      if (stepZoom(e.deltaY > 0 ? -1 : 1)) { lastZoom = t; sfx('ui'); flashToolChip(`화면 ${zoom}배`); }
+      return;
+    }
+    if (modalOpen() || sceneOpen() || G.sleeping || FISHING.phase || chatOpen()) return;
+    e.preventDefault();
+    const t = performance.now();
+    if (t - lastAt > 260) acc = 0;          // 잠깐 멈췄다 다시 굴리면 새로 셉니다
+    lastAt = t;
+    acc += e.deltaY;
+    if (Math.abs(acc) < WHEEL_UNIT) return;
+    if (t - lastStep < WHEEL_GAP) return;   // 쿨다운 — 한 번에 여러 칸이 휙 넘어가지 않게
+    const dir = acc > 0 ? 1 : -1;
+    acc = 0; lastStep = t;
+    cycleTool(dir);
+  }, { passive: false });
+}
+
+/** 두 손가락을 벌리면 확대, 오므리면 축소(한 번에 한 단계). */
+let pinching = false;
+function setupPinch() {
+  const pts = new Map();
+  let base = 0, cool = 0;
+  const spread = () => {
+    const [a, b] = [...pts.values()];
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  };
+  const down = (e) => {
+    if (e.pointerType === 'mouse') return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size >= 2) {
+      pinching = true;
+      G.walkPath = [];               // 첫 손가락이 시작한 걷기를 멈춥니다
+      base = spread();
+    }
+  };
+  const move = (e) => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size < 2 || !base) return;
+    const d = spread();
+    const t = performance.now();
+    if (t < cool) { base = d; return; }
+    if (d > base * 1.3) {
+      if (stepZoom(1)) { cool = t + 240; sfx('ui'); flashToolChip(`화면 ${zoom}배`); }
+      base = d;
+    } else if (d < base * 0.77) {
+      if (stepZoom(-1)) { cool = t + 240; sfx('ui'); flashToolChip(`화면 ${zoom}배`); }
+      base = d;
+    }
+  };
+  const up = (e) => {
+    pts.delete(e.pointerId);
+    if (pts.size < 2) base = 0;
+    if (!pts.size) setTimeout(() => { pinching = false; }, 30);
+  };
+  canvas.addEventListener('pointerdown', down);
+  canvas.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up);
+  window.addEventListener('pointercancel', up);
+}
+
+/** PC 마우스가 가리키는 칸은 G.hover 에 적습니다(render.drawHover). 터치 기기에서는 꺼 둡니다. */
+function setupCursor() {
+  if (MQ.matches) return;
+  canvas.addEventListener('pointermove', (e) => {
+    if (e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
+    const rect = canvas.getBoundingClientRect();
+    const w = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+    G.hover.gx = Math.floor(w.x / T);
+    G.hover.gy = Math.floor(w.y / T);
+    G.hover.on = true;
+  });
+  canvas.addEventListener('pointerleave', () => { G.hover.on = false; });
 }
 
 export function setupJoystick() {

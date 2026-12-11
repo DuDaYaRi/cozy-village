@@ -444,6 +444,10 @@ const LEGACY_TREES = [
   [20, 33], [24, 34], [28, 34],
 ];
 
+/** 농장에 늘 서 있는 나무 14그루 — 1단계에서 **모두 벌목할 수 있는 장애물**로 통일했습니다.
+ *  (예전에는 지도 장식물이라 똑같이 생겼는데도 베어지지 않았습니다.) */
+export const FARM_TREES = LEGACY_TREES.filter(([x]) => x < FARM_MAP_W - 2);
+
 /** 농장 지도 장식물(충돌 포함) */
 export function buildFarmObjects() {
   const objs = [];
@@ -457,7 +461,6 @@ export function buildFarmObjects() {
   add('hay', 13, 12);
   // 마을 가는 길 표지판
   add('sign', 32, 32, { label: '솔바람골 마을 →' });
-  for (const [x, y] of LEGACY_TREES) if (x < FARM_MAP_W - 2) add('tree', x, y);
   return objs;
 }
 
@@ -541,7 +544,8 @@ export function initialObstacles(seed) {
     }
     return null;
   };
-  const out = [];
+  const out = FARM_TREES.map(([gx, gy]) => ({ gx, gy, kind: 'tree' }));
+  for (const t of out) used.add(t.gx + ',' + t.gy);
   const place = (kind, count) => {
     for (let i = 0; i < count; i++) {
       const t = pick();

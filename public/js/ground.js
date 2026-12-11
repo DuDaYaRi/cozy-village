@@ -267,6 +267,16 @@ export function drawEdgeGround(x0, y0, x1, y1) {
   }
 }
 
+// ── v20 1단계 · 다 자란 작물 높이 ──────────────────────
+// 캐릭터 몸 52px 의 약 0.85배(44px). 칸 하단 가운데를 발밑에 맞춰 밭 흙이 밑에 보이게 합니다.
+const CROP_H = 44;
+function drawCrop(img, x, y) {
+  if (!img) return;
+  const dh = CROP_H;
+  const dw = Math.max(1, Math.round((img.width * dh) / img.height));
+  ctx.drawImage(img, Math.round(x * T + (T - dw) / 2), Math.round(y * T + T - dh), dw, dh);
+}
+
 export function drawGround(now) {
   const g = sceneGround();
   const x0 = Math.max(0, Math.floor(G.cam.x / T) - 1);
@@ -327,11 +337,11 @@ export function drawGround(now) {
       if (plot) {
         drawTile(plot.watered ? TILES.watered : TILES.tilled, x, y);
         const held = !plot.item && G.cropHold && G.cropHold.length ? G.cropHold.find((h) => h.gx === x && h.gy === y && now < h.until) : null;
-        if (held && CROP_ART[held.item]) ctx.drawImage(CROP_ART[held.item][3], x * T, y * T);
+        if (held && CROP_ART[held.item]) drawCrop(CROP_ART[held.item][3], x, y);
         if (plot.item && CROP_ART[plot.item]) {
           const crop = CFG.crops[plot.item];
           const st = plot.ready ? 3 : plot.growth <= 0 ? 0 : plot.growth < crop.growDays - 1 ? 1 : 2;
-          ctx.drawImage(CROP_ART[plot.item][st], x * T, y * T);
+          drawCrop(CROP_ART[plot.item][st], x, y);
           if (plot.ready) {
             const tw = (Math.sin(now / 260 + x + y) + 1) / 2;
             ctx.fillStyle = `rgba(255,255,200,${0.22 + tw * 0.3})`;

@@ -209,7 +209,8 @@ export function setCamera(_dt) {
   const viewW = VW / zoom, viewH = VH / zoom;
   const mapW = sceneW() * T, mapH = sceneH() * T;
   let tx = snap(p.x) - snap(viewW / 2);
-  let ty = snap(p.y - 20) - snap(viewH / 2);
+  // v20 — 카메라 중심을 발밑에서 40px 위로 올려, 커진 집·나무의 윗부분이 화면 밖으로 덜 잘리게 합니다.
+  let ty = snap(p.y - 40) - snap(viewH / 2);
   tx = mapW <= viewW ? (mapW - viewW) / 2 : clamp(tx, 0, mapW - viewW);
   ty = mapH <= viewH ? (mapH - viewH) / 2 : clamp(ty, 0, mapH - viewH);
   G.cam.x = tx; G.cam.y = ty; G.cam.init = true;

@@ -22,7 +22,10 @@ export const HOUSES = [
 
 // ── 마을 지도 좌표 ──
 export const SHOP = { x: 13, y: 9, w: 6, h: 5, doorX: 15 };
-export const HALL = { x: 17, y: 2, w: 6, h: 5, doorX: 19 };
+// v20 — 회관을 두 칸 아래로 내렸습니다(y 2→4). 1단계에서 회관 그림이 150px(9.4칸)로 커져
+//   지도 맨 위(y=2)에 두면 문 앞에 서도 지붕이 화면 밖으로 잘렸기 때문입니다. 충돌·문·길·주민 동선이
+//   모두 HALL 좌표를 따라 움직입니다.
+export const HALL = { x: 17, y: 4, w: 6, h: 5, doorX: 19 };
 export const BOARD = { x: 11, y: 16, w: 2 };
 export const BIN = { x: 11, y: 10 };            // 농장 지도
 export const JAR_SLOTS = [{ x: 17, y: 10 }, { x: 18, y: 10 }, { x: 19, y: 10 }, { x: 20, y: 10 }]; // 농장 지도
@@ -291,7 +294,7 @@ export const VILLAGERS = {
     look: { hair: '#8a5a32', shirt: '#c98a4a', pants: '#5a4632', hat: '#3f5f8a', apron: null },
     spots: {
       road: { x: 4, y: 32, dir: 'down' },    // 농장 갈림길
-      office: { x: 20, y: 8, dir: 'down' },  // 회관 앞 임시 우체국
+      office: { x: 20, y: 10, dir: 'down' }, // 회관 앞 임시 우체국(회관이 y4~8 로 내려가 앞마당은 y9~)
       board: { x: 13, y: 17, dir: 'up' },    // 게시판 옆
       home: { x: 4, y: 38, dir: 'down' },    // 남쪽 들(집은 2차)
     },

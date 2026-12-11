@@ -23,8 +23,8 @@ SRC = ROOT.parent.parent / 'downloads' / 'cozy-village-v20-stage2' / 'src'
 OUT = ROOT / 'public' / 'assets' / 'world' / 'objs'
 
 ITEMS = {
-    'berry_bush': ('berry_bush.png', 34, 28, dict(sat=0.90, contrast=0.96, cream=0.04)),
-    'sapling': ('sapling.png', 20, 34, dict(sat=0.92, contrast=0.97, cream=0.03)),
+    'berry_bush': ('berry_bush.png', 38, 30, dict(sat=1.00, contrast=1.04, cream=0.02)),
+    'sapling': ('sapling.png', 26, 38, dict(sat=1.02, contrast=1.06, cream=0.01)),
 }
 
 

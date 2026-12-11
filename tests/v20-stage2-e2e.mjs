@@ -118,8 +118,8 @@ const { ctx, page } = await open();
     const s = window.__game.OBJS;
     return { sapling: s.sapling ? [s.sapling.width, s.sapling.height] : null, berry: s.berryBush ? [s.berryBush.width, s.berryBush.height] : null };
   });
-  check('⑥ 묘목 그림 로드(20×34)', !!sprites.sapling && sprites.sapling[0] === 20 && sprites.sapling[1] === 34, JSON.stringify(sprites.sapling));
-  check('⑥ 산딸기 덤불 그림 로드(34×28)', !!sprites.berry && sprites.berry[0] === 34 && sprites.berry[1] === 28, JSON.stringify(sprites.berry));
+  check('⑥ 묘목 그림 로드(26×38)', !!sprites.sapling && sprites.sapling[0] === 26 && sprites.sapling[1] === 38, JSON.stringify(sprites.sapling));
+  check('⑥ 산딸기 덤불 그림 로드(38×30)', !!sprites.berry && sprites.berry[0] === 38 && sprites.berry[1] === 30, JSON.stringify(sprites.berry));
 }
 
 // ── ⑦ 캐릭터 시트는 그대로 ─────────────────────────────

@@ -611,7 +611,7 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
 
-    if (path === '/health') return json({ ok: true, service: 'cozy-village', version: 'v17-village' });
+    if (path === '/health') return json({ ok: true, service: 'cozy-village', version: 'v17-village', build: 'v20.2-stage2' });
     if (path === '/api/config') return json({ ok: true, config: publicConfig() });
 
 

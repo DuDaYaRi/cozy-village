@@ -216,12 +216,14 @@ export function setCamera(dt = 0) {
   // v20 — 카메라 중심을 발밑에서 40px 위로 올려, 커진 집·나무의 윗부분이 화면 밖으로 덜 잘리게 합니다.
   let ty = snap(p.y - 40) - snap(viewH / 2);
   const pad = isMap() ? TOP_PAD : 0;
-  // 앞뒤 가까이(발밑 -24 ~ +96px) 있는 가림 구조물 중 가장 높은 지붕 꼭대기
+  // 앞뒤 가까이(발밑 3칸 위 ~ 2칸 아래)에 있는 tall 구조물 중 가장 높은 지붕 꼭대기.
+  // 멀리서 지나가기만 할 때는 카메라가 흔들리지 않게 가까운 것만 봅니다.
   let roof = Infinity;
   for (const b of occBoxes) {
-    if (p.x > b.l - 8 && p.x < b.r + 8 && b.sort > p.y - 24 && b.sort < p.y + 96) roof = Math.min(roof, b.t);
+    if (!b.key.startsWith('obj:')) continue;                 // 장애물 나무는 높이가 낮아 뺍니다
+    if (p.x > b.l - 8 && p.x < b.r + 8 && b.sort > p.y - 48 && b.sort < p.y + 32) roof = Math.min(roof, b.t);
   }
-  const want = roof < Infinity ? Math.max(0, ty - Math.max(roof - 6, p.y + 20 - viewH)) : 0;
+  const want = roof < Infinity ? Math.min(72, Math.max(0, ty - Math.max(roof - 6, p.y + 20 - viewH))) : 0;
   const d = Math.max(0, Math.min(0.1, dt));
   G.cam.look = (G.cam.look || 0) + (want - (G.cam.look || 0)) * (1 - Math.exp(-d / 0.18));
   if (Math.abs(G.cam.look - want) < 0.5) G.cam.look = want;

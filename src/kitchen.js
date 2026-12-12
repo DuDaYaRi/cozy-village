@@ -1,5 +1,11 @@
 // 출하가는 원재료 합계보다 조금 높게, 절임통의 장기 수익보다 낮게 설정.
 export const RECIPES = {
+  mayo: { name:'마요네즈', dish:'🫙', stage:0, needs:{egg:2}, stamina:42, price:56 },
+  butter: { name:'버터', dish:'🧈', stage:1, needs:{milk:1}, stamina:48, price:72 },
+  cheese: { name:'치즈', dish:'🧀', stage:1, needs:{milk:2}, stamina:85, price:148 },
+  omelet: { name:'감자 오믈렛', dish:'🍳', stage:1, needs:{egg:2,potato:1,butter:1}, stamina:110, price:217 },
+  pudding: { name:'딸기 푸딩', dish:'🍮', stage:2, needs:{egg:1,milk:1,strawberry:1}, stamina:115, price:220 },
+  sandwich: { name:'목장 샌드위치', dish:'🥪', stage:3, needs:{mayo:1,cheese:1,bread:1}, stamina:120, price:295 },
   berryToast: { name:'산딸기 토스트', dish:'🍞', stage:0, needs:{berry:2,bread:1}, stamina:65, price:62 },
   grilledFish: { name:'송사리 꼬치', dish:'🍢', stage:0, needs:{fish1:2}, stamina:55, price:68 },
   turnipSoup: { name:'순무 수프', dish:'🍲', stage:0, needs:{turnip:1}, stamina:42, price:47 },

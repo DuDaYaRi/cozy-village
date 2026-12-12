@@ -6,7 +6,8 @@ const cfg=publicConfig();
 const src=fs.readFileSync(new URL('../public/js/map.js',import.meta.url),'utf8')
   .replace(/^import .*$/gm,'').replace(/^export /gm,'');
 const obs=new Map();
-const map=Function('CFG','G','T','OBS','S',src+';buildCollision();return {findPath,canStand};')(cfg,{scene:'farm'},16,obs,{});
+const map=Function('CFG','G','T','OBS','S',src+';buildCollision();return {findPath,canStand};')(cfg,{scene:'farm'},16,obs,{ranch:{hen:{},cow:{},sheep:{}}});
+for(const {gx,gy} of Object.values(cfg.stock))assert.ok(!map.canStand(gx*16+8,gy*16+8));
 let seed=43;
 const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
 for(let farm=0;farm<6;farm++){

@@ -10,6 +10,7 @@ import {
 } from './world.js';
 import { advanceDay, ensureVillage, parseReport } from './day.js';
 import { lifeState, lifeAction, LIFE_ACTIONS, recordCollectionStmt, maxStamina } from './life.js';
+import { cook } from './kitchen.js';
 import { weatherOf } from '../public/js/weather.js';
 
 export { VillageHub } from './hub.js';
@@ -556,6 +557,13 @@ async function doAction(env, me, body) {
     });
   }
 
+  if (type === 'cook') {
+    const error = await cook(env.DB, me.id, v, p.item);
+    if (error === 'unknown_recipe') return fail(error, '등록되지 않은 요리예요.');
+    if (error === 'locked_recipe') return fail(error, '회관을 더 복원하면 만들 수 있어요.');
+    if (error) return fail(error, '요리 재료가 부족해요.');
+    return json({ ok: true, cooked: p.item, state: await buildState(env, me) });
+  }
   if (type === 'ship') {
     const item = String(p.item || '');
     const meta = ITEMS[item];

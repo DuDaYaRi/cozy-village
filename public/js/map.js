@@ -60,13 +60,21 @@ export function jarSlotAt(gx, gy) {
   return -1;
 }
 
+export function penAt(gx,gy) {
+  if (!S?.ranch) return false;
+  for (const kind in S.ranch) {
+    const at=CFG.stock?.[kind];
+    if (at && gx>=at.gx && gx<at.gx+3 && gy>=at.gy && gy<at.gy+2) return true;
+  }
+  return false;
+}
 export function solidAt(gx, gy, s = G.scene) {
   if (gx < 0 || gy < 0 || gx >= sceneW(s) || gy >= sceneH(s)) return true;
   const c = sceneGround(s)[gy][gx];
   if (c === '#' || c === '~' || c === 'w') return true;
   if (isMap(s)) {
     if (SOLID[s].has(key(gx, gy))) return true;
-    if (s === 'farm' && (OBS.has(key(gx, gy)) || jarSlotAt(gx, gy) >= 0)) return true;
+    if (s === 'farm' && (OBS.has(key(gx, gy)) || penAt(gx,gy) || jarSlotAt(gx, gy) >= 0)) return true;
   } else {
     const idx = Number(s.split(':')[1]) || 0;
     // 침대 (2,3)~(3,4)

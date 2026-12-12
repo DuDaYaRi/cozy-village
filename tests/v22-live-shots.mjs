@@ -45,7 +45,9 @@ await pc.page.screenshot({ path: `${OUT}/pc-02-farm-east.png` });
 
 // 마을 입구
 await G(pc.page, () => window.__game.goScene('village', 3 * 16 + 8, 34 * 16 + 12, 'right'));
-await sleep(1100);
+await sleep(1400);
+const entryTile = await G(pc.page, () => window.__game.tileOfFeet());
+check('마을 입구 (3,34) 큰길 위에 섬', entryTile.gx === 3 && entryTile.gy === 34, JSON.stringify(entryTile));
 await pc.page.screenshot({ path: `${OUT}/pc-03-village-entry.png` });
 
 // 광장
@@ -87,6 +89,14 @@ check('강가에서 물 칸을 찾음', !!(await G(pc.page, () => window.__game.
 await G(pc.page, () => { window.__game.teleportTile(19, 26); window.__game.face('up'); });
 await sleep(900);
 await pc.page.screenshot({ path: `${OUT}/pc-10-plaza-wide.png` });
+
+// 남쪽 들판 쉼터 · 농장 남쪽 새 땅
+await G(pc.page, () => { window.__game.goScene('village', 19 * 16 + 8, 44 * 16 + 12, 'up'); });
+await sleep(1300);
+await pc.page.screenshot({ path: `${OUT}/pc-11-south-rest.png` });
+await G(pc.page, () => { window.__game.goScene('farm', 40 * 16 + 8, 40 * 16 + 12, 'down'); });
+await sleep(1300);
+await pc.page.screenshot({ path: `${OUT}/pc-12-farm-south.png` });
 
 // 농장 ↔ 마을 왕복
 await G(pc.page, () => { window.__game.scene('village'); window.__game.teleportTile(2, 34); });

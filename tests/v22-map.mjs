@@ -135,6 +135,7 @@ check('두 번째 스폰 자리 걸을 수 있음', walkF(Math.floor(SPAWN2.x / 
 check('농장 오른쪽 끝 큰길로 마을에 감', walkF(WARPS.farm.x, ROAD_ROWS[0]) && walkF(WARPS.farm.x, ROAD_ROWS[1]));
 check('마을 왼쪽 끝 큰길로 농장에 감', walkV(0, ROAD_ROWS[0]) && walkV(1, ROAD_ROWS[1]));
 check('마을 입구에서 광장까지 걸어서 닿음', fromEntrance.has(PLAZA.x1 + ',' + PLAZA.y1));
+check('큰길에서 남쪽 들판 쉼터까지 걸어서 닿음', fromEntrance.has('19,44') && fromEntrance.has('15,45') && fromEntrance.has('22,45'));
 const farmReach = reachable(walkF, Math.floor(SPAWN.x / 16), Math.floor((SPAWN.y - 2) / 16), FARM_MAP_W);
 check('농장 스폰에서 마을 가는 길까지 닿음', farmReach.has(WARPS.farm.x + ',' + ROAD_ROWS[0]));
 check('농장 스폰에서 출하함 앞 닿음', farmReach.has(BIN.x + ',' + (BIN.y + 1)));

@@ -39,9 +39,14 @@ def grade(rgb: np.ndarray, sat: float = SAT, contrast: float = CONTRAST,
 
 
 # ── 마젠타 키잉 ──────────────────────────────────────────
-def key_magenta(path: Path, thresh: float = 30.0, span: float = 70.0) -> np.ndarray:
-    """마젠타 배경을 알파로 풀어낸 RGBA float 배열을 돌려줍니다."""
+def key_magenta(path: Path, thresh: float = 30.0, span: float = 70.0, crop=None) -> np.ndarray:
+    """마젠타 배경을 알파로 풀어낸 RGBA float 배열을 돌려줍니다.
+
+    crop=(x0, y0, x1, y1) 을 주면 원화에서 그 상자만 잘라 냅니다(원화에 함께 그려진 배경 제거용).
+    """
     im = Image.open(path).convert('RGB')
+    if crop:
+        im = im.crop(tuple(int(v) for v in crop))
     a = np.asarray(im).astype(np.float32)
     corners = np.stack([a[1, 1], a[1, -2], a[-2, 1], a[-2, -2]])
     bg = np.median(corners, axis=0)

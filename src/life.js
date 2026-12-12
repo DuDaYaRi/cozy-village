@@ -5,6 +5,7 @@ import {
   ITEMS, CROPS, FISH, FISH_TIERS, FISHING, PICKLES, JARS, FRIENDSHIP, VILLAGER_LIFE, HEART_REWARDS,
   HALL_STAGES, fishCap, pickFish, giftTaste, heartsOf, maxStaminaFor, makeRequests,
   VILLAGERS, STORY, STORY_BY_ID, VILLAGE_OBJECTS, TILE,
+  REST_GAIN, REST_ANCHOR, REST_REACH, REST_EVENING_BONUS,
 } from './world.js';
 import { weatherOf } from '../public/js/weather.js';
 
@@ -676,35 +677,52 @@ async function storyAction(env, me, day, p) {
   return ok({ story: { ...done, took: Object.fromEntries(plan) } });
 }
 
-// ── v20 2단계 · 벤치·분수 휴식 ───────────────────────
-// 광장의 벤치(1×1)와 분수(3×3)는 이제 앉아서 기력을 채우는 자리입니다. 스팟마다 하루 한 번.
-// 좌표는 actors.js 의 하단 가운데 앵커(objAnchor)와 같은 계산을 씁니다.
-const REST_GAIN = { bench: 18, fountain: 30 };
-const REST_SPOTS = VILLAGE_OBJECTS.filter((o) => REST_GAIN[o.type]).map((o) => ({
-  id: `${o.type}:${o.x},${o.y}`, kind: o.type, gain: REST_GAIN[o.type],
-  cx: o.x * TILE + (o.type === 'bench' ? 16 : 24),
-  cy: o.y * TILE + (o.type === 'bench' ? 8 : 24),
-}));
+// ── v20 2단계 · 벤치·분수 휴식 / v23 · 모닥불·돗자리 ──
+// 마을의 벤치·분수·모닥불·돗자리는 앉아서 기력을 채우는 자리입니다. 스팟마다 하루 한 번.
+// 회복량·중심 좌표는 world.js 의 REST_GAIN·REST_ANCHOR 한 곳에서 가져옵니다(화면과 같은 표).
+const REST_SPOTS = VILLAGE_OBJECTS.filter((o) => REST_GAIN[o.type]).map((o) => {
+  const [ax, ay] = REST_ANCHOR[o.type] || [8, 8];
+  return {
+    id: `${o.type}:${o.x},${o.y}`, kind: o.type, gain: REST_GAIN[o.type],
+    reach: REST_REACH[o.type] || 30,
+    cx: o.x * TILE + ax, cy: o.y * TILE + ay,
+  };
+});
+export const REST_SPOT_COUNT = REST_SPOTS.length;
 
-async function rest(env, me, day, p) {
+async function rest(env, me, day, p, ctx) {
   const x = Number(p.x), y = Number(p.y);
-  const spot = Number.isFinite(x) && Number.isFinite(y)
-    ? REST_SPOTS.find((s) => Math.hypot(s.cx - x, s.cy - y) <= 48) : null;
-  if (!spot) return no('far', '벤치나 분수 가까이 가서 쉬어요.');
+  // 여러 자리가 겹쳐 있으면(모닥불 옆 벤치 등) 가장 가까운 자리로 처리합니다.
+  let spot = null, best = 1e9;
+  if (Number.isFinite(x) && Number.isFinite(y)) {
+    for (const s of REST_SPOTS) {
+      const d = Math.hypot(s.cx - x, s.cy - y);
+      if (d <= s.reach && d < best) { best = d; spot = s; }
+    }
+  }
+  if (!spot) return no('far', '벤치나 모닥불 가까이 가서 쉬어요.');
   const cap = await maxStamina(env, me.village);
   const cur = await env.DB.prepare('SELECT stamina FROM players WHERE id = ?').bind(me.id).first();
   if ((Number(cur?.stamina) || 0) >= cap) return no('full', '지금은 기운이 넘쳐요.', 409);
+  // v23 — 해 질 무렵(18:00~22:00)의 모닥불은 한 번 더 따뜻합니다.
+  let gain = spot.gain, evening = false;
+  const bonus = REST_EVENING_BONUS[spot.kind] || 0;
+  if (bonus) {
+    const minute = ctx && typeof ctx.minute === 'function' ? Number(await ctx.minute()) : 0;
+    const m = ((Math.floor(minute) % 1440) + 1440) % 1440;
+    if (m >= 1080 && m < 1320) { gain += bonus; evening = true; }
+  }
   const claim = await env.DB.prepare('INSERT OR IGNORE INTO rests (player, village, day, spot) VALUES (?,?,?,?)')
     .bind(me.id, me.village, day, spot.id).run();
   if (!changed(claim)) return no('rested', '오늘은 여기서 이미 쉬었어요. 내일 또 와요.', 409);
   const upd = await env.DB.prepare('UPDATE players SET stamina = MIN(?, stamina + ?) WHERE id = ?')
-    .bind(cap, spot.gain, me.id).run();
+    .bind(cap, gain, me.id).run();
   if (!changed(upd)) {
     // 그 사이 기력이 가득 찼으면 기록을 돌려주고 안내합니다.
     await env.DB.prepare('DELETE FROM rests WHERE player = ? AND day = ? AND spot = ?').bind(me.id, day, spot.id).run();
     return no('full', '지금은 기운이 넘쳐요.', 409);
   }
-  return ok({ rest: { spot: spot.id, kind: spot.kind, gain: spot.gain } });
+  return ok({ rest: { spot: spot.id, kind: spot.kind, gain, evening } });
 }
 
 // ── 동작 분기 ─────────────────────────────────────────
@@ -724,7 +742,7 @@ export async function lifeAction(env, me, type, p, ctx) {
     case 'jarTake': return jarTake(env, me, day, p);
     case 'donate': return donate(env, me, day, p);
     case 'story': return storyAction(env, me, day, p);
-    case 'rest': return rest(env, me, day, p);
+    case 'rest': return rest(env, me, day, p, ctx);
     default: return no('unknown_action', '없는 동작이에요.');
   }
 }

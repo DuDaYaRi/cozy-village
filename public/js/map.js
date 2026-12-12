@@ -21,12 +21,15 @@ function buildMapCollision(solidSet, m) {
       for (let x = o.x; x < o.x + o.w; x++) for (let y = o.y; y < o.y + o.h; y++) solidSet.add(key(x, y));
     } else if (o.type === 'board') {
       for (let x = o.x; x < o.x + (o.w || 2); x++) solidSet.add(key(x, o.y));
-    } else if (o.type === 'bench') {
+    } else if (o.type === 'bench' || o.type === 'campfire') {
+      // v23 — 모닥불 그림(32×28)도 두 칸 폭이라 bench 와 같이 두 칸을 막습니다.
       solidSet.add(key(o.x, o.y)); solidSet.add(key(o.x + 1, o.y));
     } else if (o.type === 'fountain') {
       for (let x = o.x; x < o.x + 3; x++) for (let y = o.y; y < o.y + 3; y++) solidSet.add(key(x, y));
     } else if (o.type === 'stall') {
       for (let x = o.x; x < o.x + 2; x++) for (let y = o.y; y < o.y + 2; y++) solidSet.add(key(x, y));
+    } else if (o.type === 'picnic') {
+      // v23 — 돗자리는 밟고 지나갈 수 있습니다(그림만 깔림).
     } else {
       solidSet.add(key(o.x, o.y));
     }

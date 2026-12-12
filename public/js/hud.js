@@ -178,6 +178,11 @@ export function zoneName() {
   const f = tileOfFeet();
   const P = CFG.places || {};
   if (G.scene === 'farm') return inFarmTile(f.gx, f.gy) ? '공용 농장' : (P.farm?.name || '우리 농장');
+  // v23 — 새로 채운 생활 공간은 이름을 따로 보여 줍니다.
+  if (f.gx >= 37 && f.gy <= 8) return '바람자리';
+  if (f.gx >= 38 && f.gy >= 44) return '보리네 과수원';
+  if (f.gx >= 33 && f.gx <= 43 && f.gy >= 26 && f.gy <= 31) return '맑은여울 낚시 데크';
+  if (f.gx <= 27 && f.gy >= 46) return '남쪽 들판';
   if (f.gx >= 22) return `${P.river || ''} 강가`.trim();
   if (f.gy >= 16 && f.gy <= 27 && f.gx >= 7 && f.gx <= 21) return `${P.village?.short || '마을'} 광장`;
   return P.village?.name || '마을';

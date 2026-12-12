@@ -20,13 +20,15 @@ export const ART_H = {
   board: 34, bin: 24, hay: 18, bench: 16, lamp: 20, pot: 16, sign: 20,
   scarecrow: 34, post: 16, jar: 24, bed: 32, rock: 16,
   sapling: 34, berry: 28,
+  // v23 — 생활 소품 (캐릭터 몸 52px 기준)
+  campfire: 28, fruitTree: 92, crate: 16, barrel: 20, picnic: 32,
 };
 
 // ── v20 2단계 · 구조물 뒤 캐릭터 비치기 ─────────────────
 // 플레이어·친구·주민이 tall 구조물 뒤(그림 영역이 겹치고 발이 구조물 발밑보다 위)에 있으면
 // 그 구조물의 알파를 0.50 으로 낮춥니다. 80~150ms 지수 감쇠로 부드럽게 바뀌고, 벗어나면 되돌아옵니다.
 // 허수아비·게시판(34px)은 캐릭터 머리(46px)가 늘 보여서 뺐습니다.
-const OCCLUDER = new Set(['house', 'shop', 'hall', 'npc-house', 'tree', 'fountain', 'stall']);
+const OCCLUDER = new Set(['house', 'shop', 'hall', 'npc-house', 'tree', 'fruit-tree', 'fountain', 'stall']);
 const OCC_ALPHA = 0.5, OCC_TAU = 40;
 const occAlpha = new Map();     // key → { a, seen }
 let occLast = 0, occFrame = 0;
@@ -155,6 +157,25 @@ export function objAnchor(o) {
       { cx: o.x * T + 24, cy: o.y * T + 40, rx: 22, ry: 6, a: 0.24 });
     case 'stall': return stand(OBJS.stall, o.x * T + 16, (o.y + 2) * T, ART_H.stall, (o.y + 2) * T,
       { cx: o.x * T + 16, cy: (o.y + 2) * T - 3, rx: 18, ry: 4, a: 0.24 });
+    // v23 — 생활 공간 소품
+    case 'campfire': return stand(OBJS.campfire, o.x * T + 16, (o.y + 1) * T - 1, ART_H.campfire, (o.y + 1) * T,
+      { cx: o.x * T + 16, cy: (o.y + 1) * T - 2, rx: 15, ry: 4, a: 0.24 });
+    case 'fruit-tree': return stand(OBJS.fruitTree, o.x * T + 8, (o.y + 1) * T, ART_H.fruitTree, (o.y + 1) * T,
+      { cx: o.x * T + 8, cy: (o.y + 1) * T - 3, rx: 12, ry: 4, a: 0.24 });
+    case 'crate': return stand(OBJS.crate, o.x * T + 8, (o.y + 1) * T - 1, ART_H.crate, (o.y + 1) * T,
+      { cx: o.x * T + 8, cy: (o.y + 1) * T - 1, rx: 7, ry: 2, a: 0.22 });
+    case 'barrel': return stand(OBJS.barrel, o.x * T + 8, (o.y + 1) * T - 1, ART_H.barrel, (o.y + 1) * T,
+      { cx: o.x * T + 8, cy: (o.y + 1) * T - 1, rx: 6, ry: 2, a: 0.22 });
+    case 'picnic': {
+      // 돗자리는 바닥에 깔린 그림이라 캐릭터보다 **먼저** 그립니다(sort = 칸 위쪽).
+      const spr = OBJS.picnic;
+      if (!spr) return null;
+      const { dw, dh } = fitH(spr, ART_H.picnic);
+      return {
+        spr, x: Math.round(o.x * T + ((o.w || 3) * T - dw) / 2), y: Math.round((o.y + (o.h || 2)) * T - dh + 4),
+        w: dw, h: dh, dw, dh, sort: o.y * T, kind: 'picnic',
+      };
+    }
     default: return null;
   }
 }
@@ -286,6 +307,7 @@ export function drawObjects() {
       ctx.drawImage(d.spr, 0, 0, w, h);
       ctx.restore();
     } else {
+      if (d.o && d.o.type === 'campfire') drawFireGlow(d, now);
       if (d.fa < 1) {
         ctx.save();
         ctx.globalAlpha = d.fa;
@@ -327,6 +349,28 @@ function drawEmoteLayer(t) {
 
 
 /** 그림 한 장 — 새 원화는 목표 크기 그대로(1:1)라 화질 손실이 없습니다. */
+// v23 — 모닥불: 은은한 불빛 번짐 + 타오르는 작은 불티(밤에도 따뜻해 보이게)
+function drawFireGlow(d, t) {
+  const cx = d.x + d.dw / 2, cy = d.y + d.dh * 0.62;
+  const flick = 0.5 + 0.5 * Math.sin(t / 170) * Math.sin(t / 97 + 1.3);
+  const r = 26 + flick * 5;
+  const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, r);
+  grad.addColorStop(0, `rgba(255,196,104,${0.20 + flick * 0.10})`);
+  grad.addColorStop(0.55, 'rgba(255,160,70,0.09)');
+  grad.addColorStop(1, 'rgba(255,150,60,0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+  for (let i = 0; i < 3; i++) {
+    const ph = (t / 900 + i / 3) % 1;
+    const ex = cx + Math.sin(t / 420 + i * 2.1) * 5;
+    const ey = cy - 8 - ph * 16;
+    ctx.fillStyle = `rgba(255,${186 + Math.round(ph * 40)},120,${(1 - ph) * 0.75})`;
+    ctx.fillRect(Math.round(ex), Math.round(ey), 1, 1);
+  }
+}
+
 function drawSprite(d) {
   if (d.dw && d.dh) ctx.drawImage(d.spr, Math.round(d.x), Math.round(d.y), d.dw, d.dh);
   else ctx.drawImage(d.spr, Math.round(d.x), Math.round(d.y));

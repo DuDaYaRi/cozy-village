@@ -734,7 +734,7 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
 
-    if (path === '/health') return json({ ok: true, service: 'cozy-village', version: 'v22-bigmap', build: 'v22.0-bigmap' });
+    if (path === '/health') return json({ ok: true, service: 'cozy-village', version: 'v23-zones', build: 'v23.0-zones' });
     if (path === '/api/config') return json({ ok: true, config: publicConfig() });
 
 

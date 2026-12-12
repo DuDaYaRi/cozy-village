@@ -87,23 +87,36 @@ export function boardNear() {
   return nearPoint((b.x + (b.w || 2) / 2) * T, (b.y + 1) * T + 10, 28);
 }
 
-/** v20 2단계 — 광장의 벤치·분수 앞인지(앉아서 기력을 채우는 자리). */
+/** v20 2단계 — 벤치·분수, v23 — 모닥불·돗자리 (서버와 같은 표: CFG.restGain/restAnchor).
+ *  여러 자리가 겹쳐 있으면 **가장 가까운** 자리를 고릅니다(모닥불 앞에서 벤치로 처리되지 않게). */
 export function restSpotNear() {
   if (G.scene !== 'village') return null;
   const objs = (CFG.maps.village && CFG.maps.village.objects) || [];
-  return objs.find((o) => {
-    if (o.type !== 'bench' && o.type !== 'fountain') return false;
-    const cx = o.x * T + (o.type === 'bench' ? 16 : 24);
-    const cy = o.y * T + (o.type === 'bench' ? 8 : 24);
-    return nearPoint(cx, cy, o.type === 'bench' ? 30 : 42);
-  }) || null;
+  const gain = CFG.restGain || { bench: 18, fountain: 30 };
+  const anchor = CFG.restAnchor || { bench: [16, 8], fountain: [24, 24] };
+  const reachOf = CFG.restReach || { bench: 30, fountain: 42 };
+  let best = null, bestD = 1e9;
+  for (const o of objs) {
+    if (!gain[o.type]) continue;
+    const off = anchor[o.type] || [8, 8];
+    const cx = o.x * T + off[0], cy = o.y * T + off[1];
+    const reach = reachOf[o.type] || 30;
+    const d = Math.hypot(G.player.x - cx, G.player.y - cy);
+    if (d > reach || d >= bestD) continue;
+    best = o; bestD = d;
+  }
+  return best;
 }
 
-/** 벤치·분수에서 쉬기 — 하루 한 번은 서버가 기억합니다. */
+/** 벤치·분수·모닥불·돗자리에서 쉬기 — 같은 자리는 하루 한 번, 서버가 기억합니다. */
 export function restHere(spot) {
   action('rest', { x: Math.round(G.player.x), y: Math.round(G.player.y) }).then((res) => {
     if (!res?.rest) return;
-    const where = res.rest.kind === 'fountain' ? '분수 곁에서 기운을 차렸어요' : '벤치에 앉아 잠깐 쉬었어요';
+    const kind = res.rest.kind;
+    const where = kind === 'fountain' ? '분수 곁에서 기운을 차렸어요'
+      : kind === 'campfire' ? (res.rest.evening ? '저녁 모닥불을 쬐며 손을 녹였어요' : '모닥불 곁에 앉아 불을 쬐었어요')
+        : kind === 'picnic' ? '돗자리에 누워 풀냄새를 맡았어요'
+          : '벤치에 앉아 잠깐 쉬었어요';
     toast(`${where} · 기력 +${res.rest.gain}`, 2000);
   });
   sfx('ui');
@@ -127,7 +140,7 @@ export function waterAhead() {
     const gx = f.gx + dx * i, gy = f.gy + dy * i;
     const c = g[gy] && g[gy][gx];
     if (c === '~') return { gx: gx + dx, gy: gy + dy, near: { gx, gy } };
-    if (c !== 's' && c !== 'B' && c !== ':' && i === 1 && c !== '.' && c !== ',' && c !== ';') return null;
+    if (c !== 's' && c !== 'B' && c !== ':' && c !== '*' && i === 1 && c !== '.' && c !== ',' && c !== ';') return null;
   }
   return null;
 }
@@ -512,7 +525,11 @@ export function talkTo(n) {
     rain: S?.weather?.today === 'rain', night: band === 'night',
   });
   const heartLines = heartLine ? [heartLine] : (life?.heartLines?.[Math.max(0, Math.min(5, Number(fr.hearts) || 0))] || []);
-  const pool = [...(n.lines[band] || n.lines.day || []), ...heartLines];
+  // v23 — 그 자리에 서 있을 때만 하는 말(at_deck·at_orchard). 없으면 시간대 대사 그대로.
+  const spotLines = n.lines['at_' + n.spot];
+  const pool = Array.isArray(spotLines) && spotLines.length
+    ? [...spotLines, ...(n.lines[band] || n.lines.day || []), ...heartLines]
+    : [...(n.lines[band] || n.lines.day || []), ...heartLines];
   n.talkN = (n.talkN || 0) + 1;
   const idx = pool.length ? Math.floor((CLK.day * 7 + n.talkN) % pool.length) : 0;
   const text = (fr.talked ? pool[idx] : (heartLines[0] || pool[idx])) || '…';

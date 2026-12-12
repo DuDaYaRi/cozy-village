@@ -259,6 +259,7 @@ export const VILLAGERS = {
       bridge: { x: 34, y: 22, dir: 'right' },
       river: { x: 37, y: 12, dir: 'left' },
       plaza: { x: 16, y: 20, dir: 'down' },
+      deck: { x: 35, y: 28, dir: 'left' },   // v23 — 저녁엔 새 낚시 데크에서
       home: { x: 42, y: 20, dir: 'down' },
     },
     schedule: [
@@ -266,15 +267,17 @@ export const VILLAGERS = {
       { from: 600, to: 780, spot: 'bridge' },
       { from: 780, to: 900, spot: 'plaza' },
       { from: 900, to: 1140, spot: 'bridge' },
-      { from: 1140, to: 1260, spot: 'river' },
+      { from: 1140, to: 1260, spot: 'deck' },
       { from: 1260, to: 1560, spot: 'home' },
     ],
     lines: {
       morning: ['아침 물빛이 제일 맑아. 물고기가 잘 보여.', '다리 위에서 낚싯줄 늘어뜨리면 하루가 금방 가.',
         '장마 끝나고 처음 맑은 아침엔 다리 밑을 한번 들여다봐. 옛말이 있거든.'],
-      day: ['오늘은 입질이 뜸하네. 너는 밭일 하러 가?', '강 건너편엔 아직 아무도 안 살아. 언젠가 다리 하나 더 놓으면 좋겠다.'],
-      evening: ['해 질 무렵 물고기가 제일 많이 올라와.'],
+      day: ['오늘은 입질이 뜸하네. 너는 밭일 하러 가?', '강 건너도 이제 사람 사는 동네 같지? 다리 하나로 다 다녀서 좋아.'],
+      evening: ['해 질 무렵 물고기가 제일 많이 올라와.', '데크 끝에 앉으면 발밑으로 물결이 보여. 그게 제일 좋아.'],
       night: ['조용하지? 이 시간 물소리가 제일 크게 들려.'],
+      // v23 — 그 자리에 서 있을 때만 하는 말
+      at_deck: ['여기 앉으면 줄 늘어뜨리기도 편해. 발이 안 저리거든.', '발밑으로 물결이 일면 고기가 바로 아래에 있다는 뜻이야.'],
     },
   },
   bori: {
@@ -283,22 +286,24 @@ export const VILLAGERS = {
     spots: {
       field: { x: 12, y: 29, dir: 'left' },
       plaza: { x: 22, y: 22, dir: 'down' },
-      river: { x: 37, y: 48, dir: 'left' },
+      orchard: { x: 41, y: 50, dir: 'up' },   // v23 — 오후엔 새 과수원에서
       home: { x: 28, y: 13, dir: 'down' },
     },
     schedule: [
       { from: 360, to: 540, spot: 'field' },
       { from: 540, to: 720, spot: 'plaza' },
       { from: 720, to: 1020, spot: 'field' },
-      { from: 1020, to: 1200, spot: 'river' },
+      { from: 1020, to: 1200, spot: 'orchard' },
       { from: 1200, to: 1320, spot: 'plaza' },
       { from: 1320, to: 1560, spot: 'home' },
     ],
     lines: {
       morning: ['이 넓은 밭을 둘이 같이 가꾸는 거지? 부럽다, 나는 혼자서 허리 아파 죽겠어.', '잡초는 낫으로 한 번에 벨 수 있어. 돌은 곡괭이로.'],
       day: ['나무는 도끼로 베면 나뭇가지가 나와. 울타리 만들 때 써.', '밭을 판 다음 날 물을 주면 작물이 하루씩 자라.'],
-      evening: ['출하 상자에 넣어 두면 다음 날 아침에 돈이 들어와. 잊지 마.'],
+      evening: ['출하 상자에 넣어 두면 다음 날 아침에 돈이 들어와. 잊지 마.', '해 질 때 과수원 바람이 좋아. 일 끝나고 한 바퀴 돌고 들어와.'],
       night: ['늦었어. 불 끄고 자자.'],
+      // v23 — 과수원에 서 있을 때만 하는 말
+      at_orchard: ['사과는 서두르면 시어. 볕을 더 먹어야 달아져.', '여기 바람이 좋아서 낮에 한 번씩 와. 일하다 보면 허리가 아파서 말이야.'],
     },
   },
   // v19 — 제안서 4.2 좌표·일과 그대로. E1(새 우체부)이 시작되어야 마을에 나타납니다(appear).
@@ -488,6 +493,26 @@ export function buildVillageGround() {
   // 보리네 집 앞길(회관 동쪽 집 → 광장 북동)
   for (let y = 13; y <= 15; y++) for (const x of [26, 27, 28]) g[y][x] = ':';
   for (let y = 13; y <= 16; y++) g[y][28] = ':';
+  // ── v23 생활 공간 ────────────────────────────────────
+  // 넓히기만 하고 비어 있던 곳(강 동쪽·남쪽 들판·서쪽)을 실제로 쓸 수 있는 자리로 채웁니다.
+  // ① 동쪽 강가 낚시 데크 — 나무 널판(B)을 물 위로 내밀고, 육지 쪽에 데크 마당(돌길).
+  //    널판은 x34~36: 물을 한 줄(x33) 남겨 두어야 찌가 모래톱이 아니라 물에 떨어집니다.
+  for (let y = 28; y <= 29; y++) for (let x = 34; x <= 36; x++) g[y][x] = 'B';
+  for (let y = 28; y <= 29; y++) for (let x = 38; x <= 40; x++) g[y][x] = ':';
+  // ② 남쪽 들판 — 쉼터 아래 산책길 → 모닥불 마당, 그 옆으로 꽃밭·돗자리
+  for (let y = 46; y <= 48; y++) for (let x = 18; x <= 20; x++) g[y][x] = ':';
+  for (let y = 49; y <= 52; y++) for (let x = 16; x <= 22; x++) g[y][x] = ':';
+  for (let y = 50; y <= 51; y++) for (let x = 11; x <= 15; x++) g[y][x] = ':';
+  for (let y = 47; y <= 48; y++) for (let x = 6; x <= 12; x++) g[y][x] = '*';
+  for (let y = 53; y <= 54; y++) for (let x = 6; x <= 11; x++) g[y][x] = '*';
+  // ③ 과수원 진입로 — 콩이네 앞 동쪽 길에서 남쪽으로
+  for (let y = 42; y <= 46; y++) for (let x = 40; x <= 41; x++) g[y][x] = ':';
+  // ④ 잡화점 짐마당 — 앞길에서 조금만 들어간 골목
+  for (let y = 26; y <= 28; y++) for (let x = 6; x <= 8; x++) g[y][x] = ':';
+  for (let x = 6; x <= 8; x++) g[29][x] = ':';
+  // ⑤ 동북쪽 바람자리 — 강을 마주 보는 벤치와 꽃밭 (강변 둑길 x37 에 바로 붙습니다)
+  for (let y = 4; y <= 5; y++) for (let x = 41; x <= 43; x++) g[y][x] = '*';
+  for (let x = 38; x <= 40; x++) g[7][x] = ':';
   // 집 문 앞 한 칸은 늘 길로
   for (const h of NPC_HOUSES) {
     const y = h.y + h.h;
@@ -559,15 +584,14 @@ export function buildFarmObjects() {
 
 // v22 — 마을 장식 나무 자리(1칸 충돌). 큰길·골목·물가·건물을 피해 골랐습니다.
 const VILLAGE_TREES = [
-  [4, 2], [8, 2], [12, 2], [24, 2], [28, 3], [40, 2], [44, 3], [48, 2],
+  [4, 2], [8, 2], [12, 2], [24, 2], [28, 3], [48, 2],
   [2, 6], [2, 12], [2, 18], [2, 24], [2, 30], [2, 38], [2, 44], [2, 50],
-  [10, 13], [10, 15], [12, 7], [13, 13], [28, 10], [45, 9],
-  [38, 6], [42, 8], [38, 10], [44, 6],
-  [38, 27], [44, 27], [44, 31], [38, 31],
-  [4, 38], [22, 38], [26, 39], [30, 45], [24, 48], [18, 51], [10, 51], [5, 46],
-  [3, 52], [9, 54], [16, 54], [23, 52], [28, 50],
-  [7, 49],
-  [49, 8], [49, 16], [49, 28], [49, 31], [49, 46], [49, 52], [38, 45], [44, 45], [44, 51],
+  [10, 13], [10, 15], [12, 7], [13, 13],
+  [47, 12], [46, 14],
+  [44, 27], [44, 31],
+  [4, 38], [22, 38], [26, 39], [30, 45], [24, 48], [5, 46],
+  [3, 52], [16, 54], [28, 50],
+  [49, 16], [49, 28], [49, 31], [49, 46], [49, 52],
 ];
 
 /** 마을 지도 장식물(충돌 포함) — v22 새 배치 */
@@ -601,7 +625,38 @@ export function buildVillageObjects() {
   add('bench', 15, 44); add('bench', 22, 44);
   add('lamp', 14, 43); add('lamp', 24, 43);
   add('sign', 13, 42, { label: '남쪽 들판 쉼터' });
-  add('rock', 28, 12); add('rock', 38, 26); add('rock', 30, 47); add('rock', 38, 49);
+  add('rock', 24, 13); add('rock', 38, 26); add('rock', 30, 47); add('rock', 48, 54);
+
+  // ── v23 생활 공간 소품 ────────────────────────────────
+  // ① 낚시 데크 (강 동쪽) — 널판 끝에서 강을 바라보면 낚시가 됩니다
+  add('sign', 39, 27, { label: '맑은여울 낚시 데크' });
+  add('bench', 41, 28);
+  add('lamp', 40, 27); add('lamp', 41, 30);
+  add('crate', 39, 30); add('barrel', 36, 30); add('barrel', 42, 27);
+  // ② 남쪽 들판 — 모닥불 마당 · 돗자리 · 꽃밭
+  add('sign', 17, 48, { label: '모닥불 쉼터' });
+  add('campfire', 19, 50);
+  add('bench', 16, 51); add('bench', 21, 51);
+  add('lamp', 15, 49); add('lamp', 23, 49);
+  add('picnic', 8, 50, { w: 3, h: 2 });
+  // ③ 과수원 (강 동쪽 남부) — 가운데 한 칸은 보리 자리로 비워 둡니다
+  add('sign', 42, 45, { label: '보리네 과수원' });
+  for (const [fx, fy] of [[38, 47], [44, 47], [38, 53], [44, 53]]) {
+    add('fruit-tree', fx, fy);
+  }
+  add('barrel', 44, 45);
+  add('crate', 45, 52);
+  // ④ 잡화점 짐마당
+  add('sign', 9, 30, { label: '달이네 짐마당' });
+  add('hay', 3, 28); add('hay', 4, 28);
+  add('crate', 9, 27); add('crate', 10, 28); add('crate', 11, 29);
+  add('barrel', 9, 29);
+  // ⑤ 동북쪽 바람자리 — 강을 마주 보는 작은 마당
+  add('bench', 38, 6);
+  add('lamp', 40, 6); add('lamp', 41, 4);
+  add('sign', 39, 8, { label: '바람자리' });
+  add('pot', 43, 7);
+  add('rock', 44, 4);
   return objs;
 }
 
@@ -615,6 +670,18 @@ export const TRACE_SLOTS = [
   { x: 13, y: 21 }, { x: 26, y: 22 }, { x: 14, y: 24 }, { x: 22, y: 26 },
   { x: 12, y: 17 }, { x: 24, y: 22 },
 ];
+
+// v23 — 기력 회복 자리. 서버(life.js)와 화면(interact.js)이 같은 표를 써야 어긋나지 않습니다.
+//   anchor 는 오브젝트 타일 좌표(o.x, o.y)에서 잰 중심 픽셀 오프셋입니다.
+//   모닥불은 저녁(18:00~22:00)에 한 번 더 따뜻합니다(REST_EVENING_BONUS).
+export const REST_GAIN = { bench: 18, fountain: 30, campfire: 24, picnic: 14 };
+export const REST_ANCHOR = {
+  bench: [16, 8], fountain: [24, 24], campfire: [16, 16], picnic: [24, 16],
+};
+// 쉴 수 있는 거리(px) — 화면과 서버가 같은 값을 씁니다.
+export const REST_REACH = { bench: 30, fountain: 42, campfire: 34, picnic: 34 };
+export const REST_EVENING_BONUS = { campfire: 8 };   // 18:00~22:00
+
 
 // ── 마을 생성 시 뿌리는 농장 장애물 ────────────────────────
 /** v20 2단계 — 농장 어디에 장애물·자원이 생기면 안 되는 자리(집·마당·출하 상자·표지판·허수아비·건초·출입로). */
@@ -1217,6 +1284,11 @@ export function publicConfig() {
     villagerLife: VILLAGER_LIFE,
     heartTalk: HEART_TALK,
     traceSlots: TRACE_SLOTS,
+    // v23 — 휴식 자리 표(서버 life.js 와 같은 값). 기력 회복량·중심 오프셋.
+    restGain: REST_GAIN,
+    restAnchor: REST_ANCHOR,
+    restReach: REST_REACH,
+    restEveningBonus: REST_EVENING_BONUS,
     heartRewards: HEART_REWARDS,
     hallStages: HALL_STAGES,
     ending: ENDING,

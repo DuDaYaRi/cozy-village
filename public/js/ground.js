@@ -327,6 +327,20 @@ export function drawGround(now) {
           }
           break;
         case '#': drawTile(TILES.cliff, x, y); break;
+        // v23 — 꽃밭: 잔디 위에 꽃포기를 촘촘히 얹습니다(밟고 지나갈 수 있음).
+        case '*': {
+          drawTile(TILES.grass, x, y);
+          if (!DECOR || DECOR.length < 5) break;
+          const n = 4 + (vhash(x, y, 61) > 0.5 ? 1 : 0);
+          for (let i = 0; i < n; i++) {
+            const d = DECOR[[2, 3, 4][Math.floor(vhash(x * 7 + i, y * 5 + i * 3, 63) * 3) % 3]];
+            if (!d) continue;
+            const dx = Math.round(vhash(x + i * 3, y * 11 + i, 65) * (T - d.width));
+            const dy = Math.round(vhash(x * 13 + i, y + i * 7, 67) * (T - d.height));
+            ctx.drawImage(d, x * T + dx, y * T + dy);
+          }
+          break;
+        }
         case 'f': drawTile(TILES.floor, x, y); break;
         case 'w': drawTile(TILES.wall, x, y); break;
         default:

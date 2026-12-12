@@ -221,6 +221,11 @@ async function createVillage(env, body) {
     code = newCode();
   }
   await env.DB.prepare('INSERT INTO villages (code, day, created_at) VALUES (?, 1, ?)').bind(code, Date.now()).run();
+  // v22 — 어느 지도 배치에서 만들어진 마을인지 남깁니다(0010 이전 DB면 조용히 건너뜁니다).
+  try {
+    await env.DB.prepare('INSERT OR IGNORE INTO world_meta (code, map_version, updated_at) VALUES (?, 22, ?)')
+      .bind(code, Date.now()).run();
+  } catch { /* 0010 미적용 DB — 마이그레이션 후 채워집니다 */ }
   const seeded = initialObstacles(code);
   if (seeded.length) {
     await env.DB.batch(seeded.map((o) =>
@@ -729,7 +734,7 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
 
-    if (path === '/health') return json({ ok: true, service: 'cozy-village', version: 'v21-stage3', build: 'v20.3-stage3' });
+    if (path === '/health') return json({ ok: true, service: 'cozy-village', version: 'v22-bigmap', build: 'v22.0-bigmap' });
     if (path === '/api/config') return json({ ok: true, config: publicConfig() });
 
 

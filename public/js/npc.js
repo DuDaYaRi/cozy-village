@@ -43,7 +43,7 @@ export function updateNPCs(dt) {
       const tx = next.gx * T + 8, ty = next.gy * T + 12;
       const dx = tx - n.x, dy = ty - n.y;
       const dist = Math.hypot(dx, dy);
-      const spd = 30 * dt;
+      const spd = 40 * dt;   // v22 — 지도가 넓어져 주민 걷는 속도를 조금 올렸습니다(30→40px/s).
       if (dist <= spd) {
         n.x = tx; n.y = ty;
         n.path.shift();

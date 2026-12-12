@@ -35,7 +35,9 @@ let st = c.state;
 
 const FIXED_TREES = [[21, 4], [27, 5], [32, 7], [33, 3], [33, 20], [33, 30], [4, 36], [18, 36], [25, 36], [30, 36], [10, 38], [14, 39], [21, 38], [28, 39]];
 const farmTrees = st.obstacles.filter((o) => o.kind === 'tree');
-check('새 마을 고정 나무 14그루 + 무작위 10그루', farmTrees.length === 24, `trees=${farmTrees.length}`);
+// v22 — 지도가 넓어지면서 고정 나무 자리(FARM_TREES)가 늘었습니다. 개수는 그 목록을 기준으로 셉니다.
+const { FARM_TREES } = await import('../src/world.js');
+check('새 마을 고정 나무 + 무작위 10그루', farmTrees.length === FARM_TREES.length + 10, `trees=${farmTrees.length} (고정 ${FARM_TREES.length}+10)`);
 check('새 마을 나무가 큰길(y 33·34)에 없음', farmTrees.every((o) => o.y !== 33 && o.y !== 34));
 check('고정 나무가 모두 새 자리에 있음', FIXED_TREES.every(([gx, gy]) => farmTrees.some((o) => o.gx === gx && o.gy === gy)),
   FIXED_TREES.filter(([gx, gy]) => !farmTrees.some((o) => o.gx === gx && o.gy === gy)).map((t) => t.join(',')).join(' '));

@@ -30,9 +30,10 @@ check('표지판 문구', cfg.maps.farm.objects.some((o) => o.type === 'sign' &&
   && cfg.maps.farm.objects.some((o) => o.type === 'sign' && /솔바람골/.test(o.label || '')));
 check('전설은 기존 황금잉어(fish7) — 새 물고기 없음', cfg.legend.fish === 'fish7' && Object.keys(cfg.fish).length === 8);
 check('모모 대사에 옛말', VILLAGERS.momo.lines.morning.some((l) => l.includes('장마')));
-// v20 — 회관이 y4~8 로 내려가 앞마당이 y9~ 이 되어, 콩이 우체국 자리도 한 칸 내렸습니다(20,8 → 20,10).
-check('콩이 일과 = 제안서 4.2 좌표(회관 이동 반영)', VILLAGERS.kong.spots.office.x === 20 && VILLAGERS.kong.spots.office.y === 10
-  && VILLAGERS.kong.spots.road.x === 4 && VILLAGERS.kong.spots.road.y === 32 && VILLAGERS.kong.appear === 'E1');
+// v22 — 마을이 52×58 로 넓어지고 큰길이 y33~35(3칸)이 되어, 콩이 우체국은 회관 문 앞(19,10),
+//   큰길 입구는 (4,34) 로 옮겼습니다.
+check('콩이 일과 = v22 좌표(회관 이동·큰길 3칸 반영)', VILLAGERS.kong.spots.office.x === 19 && VILLAGERS.kong.spots.office.y === 10
+  && VILLAGERS.kong.spots.road.x === 4 && VILLAGERS.kong.spots.road.y === 34 && VILLAGERS.kong.appear === 'E1');
 check('하트 0~5 대사 6칸 전부(모든 주민)', Object.values(VILLAGER_LIFE).every((v) => v.heartLines.length === 6 && v.heartLines.every((l) => l.length >= 1)));
 check('콩이 하트 보상·선물 반응', HEART_REWARDS.kong?.length === 2 && ['loved', 'liked', 'neutral', 'disliked'].every((k) => VILLAGER_LIFE.kong.giftReplies[k]));
 check('의뢰 게시판에 콩이 없음(규칙 그대로)', Array.from({ length: 40 }, (_, d) => makeRequests('ABCDE', d + 1, 4)).flat().every((r) => r.npc !== 'kong'));

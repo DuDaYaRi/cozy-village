@@ -45,7 +45,7 @@ const toneOk = ['dal', 'momo', 'bori', 'kong'].every((id) =>
 check('하트 0~5 모두 3줄 이상', toneOk);
 check('하트5 비·밤 전용 줄', ['dal', 'momo', 'bori', 'kong'].every((id) => cfg.heartTalk[id][5].rain?.length && cfg.heartTalk[id][5].night?.length));
 check('대사에 번역투 표기 없음', !JSON.stringify(cfg.heartTalk).match(/을\(를\)|당신|하시겠어요/));
-check('선물 반응이 새 문구로 바뀜', cfg.villagerLife.dal.giftReplies.loved.includes('산딸기'), cfg.villagerLife.dal.giftReplies.loved);
+check('선물 반응이 새 문구로 바뀜', cfg.villagerLife.dal.giftReplies.loved.includes('제가 제일 좋아하는') && !/순무|산딸기/.test(cfg.villagerLife.dal.giftReplies.loved), cfg.villagerLife.dal.giftReplies.loved);
 check('생활 흔적 자리 10개', Array.isArray(cfg.traceSlots) && cfg.traceSlots.length === 10);
 
 // ── 3. 입장 ────────────────────────────────────────────

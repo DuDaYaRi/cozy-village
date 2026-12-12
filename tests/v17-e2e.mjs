@@ -45,11 +45,11 @@ check('농장엔 주민이 없음 (그리지 않음)', (await g(page, () => wind
 await page.screenshot({ path: `${OUT}/01-farm.png` });
 
 // 농장 → 마을 (큰길 동쪽 끝까지 걷기)
-await g(page, () => window.__game.teleportTile(33, 33));
-await page.keyboard.down('ArrowRight'); await sleep(1000); await page.keyboard.up('ArrowRight'); await sleep(450);
+await g(page, () => window.__game.teleportTile(48, 33));
+await page.keyboard.down('ArrowRight'); await sleep(1200); await page.keyboard.up('ArrowRight'); await sleep(450);
 check('큰길 끝에서 마을로 넘어감', (await g(page, () => window.__game.G.scene)) === 'village');
 const pos = await g(page, () => window.__game.tileOfFeet());
-check('마을 입구에 도착', pos.gx <= 4 && [33, 34].includes(pos.gy), JSON.stringify(pos));
+check('마을 입구에 도착', pos.gx <= 4 && [33, 34, 35].includes(pos.gy), JSON.stringify(pos));
 await page.screenshot({ path: `${OUT}/02-village-entry.png` });
 // 마을 → 농장
 await page.keyboard.down('ArrowLeft'); await sleep(900); await page.keyboard.up('ArrowLeft'); await sleep(450);
@@ -80,7 +80,7 @@ check('선물 답례 대사', (await g(page, () => document.querySelector('#dlg-
 await page.click('#dlg-close');
 
 // 의뢰 게시판
-await g(page, () => window.__game.teleportTile(12, 18)); await g(page, () => window.__game.face('up'));
+await g(page, () => window.__game.teleportTile(15, 17)); await g(page, () => window.__game.face('up'));
 await sleep(300);
 await g(page, () => window.__game.act('grant', { item: 'wood', qty: 10 }));
 await g(page, () => window.__game.interact());
@@ -95,7 +95,7 @@ check('나뭇가지 의뢰 납품 → 동화', st.life.requests[0].done && st.me
 await g(page, () => document.querySelector('[data-close]').click());
 
 // 낚시
-await g(page, () => window.__game.teleportTile(22, 20)); await g(page, () => window.__game.face('right'));
+await g(page, () => window.__game.teleportTile(30, 27)); await g(page, () => window.__game.face('right'));
 await g(page, () => window.__game.setTool('rod'));
 await sleep(300);
 check('강을 바라보면 물 칸 찾음', !!(await g(page, () => window.__game.waterAhead())));
@@ -133,7 +133,7 @@ await g(page, async () => {
   await a('grant', { item: 'wood', qty: 20 }); await a('grant', { item: 'wood', qty: 15 });
   await a('grant', { item: 'stone', qty: 20 }); await a('grant', { item: 'fiber', qty: 15 });
 });
-await g(page, () => window.__game.teleportTile(19, 8)); await g(page, () => window.__game.face('up'));
+await g(page, () => window.__game.teleportTile(19, 9)); await g(page, () => window.__game.face('up'));
 await sleep(300);
 await g(page, () => window.__game.interact());
 await sleep(300);
@@ -189,7 +189,7 @@ await enter(page2, '지은', 'girl', code);
 await sleep(1200);
 const peerScene = await g(page, () => window.__game.peers.map((p) => p.scene));
 check('친구 위치가 지도 이름으로 전달', peerScene.includes('farm'), JSON.stringify(peerScene));
-await g(page2, () => window.__game.goScene('village', 10 * 16, 20 * 16, 'down'));
+await g(page2, () => window.__game.goScene('village', 19 * 16, 21 * 16, 'down'));
 await sleep(1400);
 check('친구가 마을로 가면 내 농장 화면에선 사라짐', (await g(page, () => window.__game.peers.find((p) => p.name === '지은')?.scene)) === 'village');
 
@@ -202,7 +202,7 @@ await g(page, async () => {
     else await a('grant', { item: k, qty: q });
   }
 });
-await g(page, () => window.__game.goScene('village', 19 * 16 + 8, 8 * 16 + 12, 'up'));
+await g(page, () => window.__game.goScene('village', 19 * 16 + 8, 9 * 16 + 12, 'up'));
 await sleep(500);
 await g(page, () => window.__game.openHall());
 await sleep(200);
@@ -238,7 +238,7 @@ check('핫바 8칸', lay.slots === 8);
 check('핫바가 화면 안', lay.bar.l >= 0 && lay.bar.r <= lay.vw, `${Math.round(lay.bar.l)}~${Math.round(lay.bar.r)} / ${lay.vw}`);
 check('핫바가 조이스틱·A 버튼과 안 겹침', lay.bar.l > lay.joy.r - 4 && lay.bar.r < lay.a.l + 4, `joy ${Math.round(lay.joy.r)} · bar ${Math.round(lay.bar.l)}~${Math.round(lay.bar.r)} · A ${Math.round(lay.a.l)}`);
 await m.screenshot({ path: `${OUT}/20-iphone-farm.png` });
-await g(m, () => window.__game.goScene('village', 22 * 16 + 8, 20 * 16 + 12, 'right'));
+await g(m, () => window.__game.goScene('village', 30 * 16 + 8, 27 * 16 + 12, 'right'));
 await sleep(500);
 await g(m, () => window.__game.setTool('rod'));
 await m.tap('#action-btn');

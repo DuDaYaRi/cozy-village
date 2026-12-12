@@ -179,10 +179,10 @@ const code = await p1.evaluate(() => window.__game.state.village.code);
   // 1칸 통로(양옆이 막힌 칸) 찾기 — 세로 통로 우선, 없으면 가로 통로
   const gap = await p1.evaluate(() => {
     const g = window.__game, S = (x, y) => g.solidAt(x, y);
-    for (let y = 4; y < 42; y++) for (let x = 3; x < 32; x++) {
+    for (let y = 4; y < 52; y++) for (let x = 3; x < 44; x++) {
       if (!S(x, y) && S(x - 1, y) && S(x + 1, y) && !S(x, y - 1) && !S(x, y + 1) && !S(x + 1, y + 1) && !S(x, y + 2) && !S(x + 1, y + 2)) return { x, y, axis: 'v' };
     }
-    for (let y = 4; y < 42; y++) for (let x = 3; x < 32; x++) {
+    for (let y = 4; y < 52; y++) for (let x = 3; x < 44; x++) {
       if (!S(x, y) && S(x, y - 1) && S(x, y + 1) && !S(x - 1, y) && !S(x + 1, y) && !S(x + 1, y + 1) && !S(x + 2, y) && !S(x + 2, y + 1)) return { x, y, axis: 'h' };
     }
     return null;
@@ -361,7 +361,7 @@ const code = await p1.evaluate(() => window.__game.state.village.code);
   await sleep(700);
   const w = await p1.evaluate(() => ({ hs: window.__game.G.hitStopUntil, sh: window.__game.G.shake }));
   check('⑤ 물 주기에는 히트스톱·흔들림 없음', w.hs === 0 && !w.sh);
-  const wood = await p1.evaluate(() => { const g = window.__game; g.scene('village'); const s = g.surfaceAt(25 * 16 + 8, 21 * 16 + 12); g.scene('farm'); return s; });
+  const wood = await p1.evaluate(() => { const g = window.__game; g.scene('village'); const s = g.surfaceAt(33 * 16 + 8, 22 * 16 + 12); g.scene('farm'); return s; });
   check('⑤ 마을 돌다리(B)는 나무 발소리', wood === 'wood', wood);
 }
 

@@ -47,10 +47,10 @@ const { ctx, page } = await open();
 // ── ② 마을: 회관·나무 ─────────────────────────────────
 {
   await page.evaluate(() => window.__game.scene('village'));
-  await at(page, 19, 3);           // 회관(17,4,6×5) 뒤
+  await at(page, 19, 3);           // 회관(16,4,7×5 — v22) 뒤
   await sleep(450);
   const list = await occl(page);
-  const hall = list.find((o) => o.key === 'obj:hall:17:4');
+  const hall = list.find((o) => o.key === 'obj:hall:16:4');
   check('② 회관 뒤에 서면 회관이 반투명', !!hall && hall.a >= 0.45 && hall.a <= 0.55, JSON.stringify(list.slice(0, 4)));
   if (OUT) await page.screenshot({ path: `${OUT}/e2e-hall-behind.png` });
 
@@ -73,7 +73,7 @@ const { ctx, page } = await open();
   await at(page, 19, 9);
   await sleep(900);
   const cam = await page.evaluate(() => ({ y: window.__game.cam.y, look: window.__game.camLook, boxes: window.__game.occlBoxes }));
-  const hallBox = cam.boxes.find((b) => b.key === 'obj:hall:17:4');
+  const hallBox = cam.boxes.find((b) => b.key === 'obj:hall:16:4');
   check('③ 회관 문 앞에서 카메라가 위로 올라감', cam.y < 0 && cam.look > 0, `cam.y=${cam.y.toFixed(1)} look=${cam.look.toFixed(1)}`);
   check('③ 회관 지붕 꼭대기가 화면 안', !!hallBox && cam.y <= hallBox.t + 1, hallBox ? `roof=${hallBox.t.toFixed(1)} cam=${cam.y.toFixed(1)}` : 'no box');
   check('③ 카메라가 지도 위 여백을 벗어나지 않음', cam.y >= -96.5, String(cam.y));

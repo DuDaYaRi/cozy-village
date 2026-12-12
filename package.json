@@ -1,8 +1,8 @@
 {
   "name": "cozy-village",
   "private": true,
-  "version": "21.0.0",
-  "description": "포근한 마을 v21 3단계 — 2인 협동(이모티콘·아이템 건네기·동시 작업) · 시드 날씨(비 자동 물주기·예보·낚시 보너스) · 코드 BGM·빗소리 · 하트별 대사 · 생활 흔적",
+  "version": "22.0.0",
+  "description": "포근한 마을 v22 — 지도 확장(농장·마을 52×58) · 광장→회관 5칸 직선 큰길 · 잡화점 서쪽 분리 · NPC 집 4채·생활 흔적 재배치",
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
@@ -10,7 +10,7 @@
     "db:local": "wrangler d1 migrations apply cozy-village-db --local",
     "db:remote": "wrangler d1 migrations apply cozy-village-db --remote",
     "check": "for f in src/*.js public/*.js public/js/*.js; do node --check \"$f\" || exit 1; done",
-    "test": "sh tests/run-local.sh tests/api.mjs && sh tests/run-local.sh tests/race.mjs && sh tests/run-v17.sh tests/v17-api.mjs && sh tests/run-v17.sh tests/v20-stage2-api.mjs && sh tests/run-v17.sh tests/v21-stage3-api.mjs && node tests/v17-migration.mjs && node tests/v20-migration.mjs && rm -f /tmp/cozy-v19-story.db && DB_FILE=/tmp/cozy-v19-story.db sh tests/run-v17.sh tests/v19-story.mjs",
+    "test": "node tests/v22-map.mjs && sh tests/run-local.sh tests/api.mjs && sh tests/run-local.sh tests/race.mjs && sh tests/run-v17.sh tests/v17-api.mjs && sh tests/run-v17.sh tests/v20-stage2-api.mjs && sh tests/run-v17.sh tests/v21-stage3-api.mjs && node tests/v17-migration.mjs && node tests/v20-migration.mjs && rm -f /tmp/cozy-v19-story.db && DB_FILE=/tmp/cozy-v19-story.db sh tests/run-v17.sh tests/v19-story.mjs",
     "test:e2e": "sh tests/run-local.sh tests/e2e.mjs && sh tests/run-local.sh tests/feel.mjs && sh tests/run-v17.sh tests/v17-e2e.mjs && sh tests/run-v17.sh tests/feel-v18.mjs && sh tests/run-v17.sh tests/instant-items.mjs && sh tests/run-v17.sh tests/v19-e2e.mjs && sh tests/run-v17.sh tests/v20-controls.mjs && sh tests/run-v17.sh tests/v20-stage2-e2e.mjs && sh tests/run-v17.sh tests/v21-stage3-e2e.mjs",
     "test:all": "npm run check && npm test && npm run test:e2e",
     "shots": "sh tests/run-local.sh tests/capture.mjs",
@@ -31,7 +31,8 @@
     "test:v19:e2e": "sh tests/run-v17.sh tests/v19-e2e.mjs",
     "art:v19:check": "python3 scripts/build_v18_portraits.py",
     "art:stage1": "python3 scripts/build_v20_stage1_assets.py",
-    "art:stage2": "python3 scripts/build_v20_stage2_assets.py"
+    "art:stage2": "python3 scripts/build_v20_stage2_assets.py",
+    "test:map": "node tests/v22-map.mjs"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"

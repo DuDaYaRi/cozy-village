@@ -21,20 +21,20 @@ async function get(path, q) {
 console.log('v17 API');
 const cfg = (await (await fetch(BASE + '/api/config')).json()).config;
 const health = await (await fetch(BASE + '/health')).json();
-check('버전', /^v(17|18|19|20|21)/.test(health.version), health.version);
+check('버전', /^v(17|18|19|20|21|22)/.test(health.version), health.version);
 check('두 지도가 내려옴', cfg.maps && cfg.maps.farm && cfg.maps.village, Object.keys(cfg.maps || {}).join(','));
-check('농장 지도 36×46', cfg.maps.farm.w === 36 && cfg.maps.farm.ground.length === 46 && cfg.maps.farm.ground[0].length === 36);
-check('마을 지도 34×46', cfg.maps.village.w === 34 && cfg.maps.village.ground[0].length === 34);
-check('농장 오른쪽 끝 큰길로 나감', cfg.maps.farm.ground[33][35] === ':' && cfg.maps.farm.ground[20][35] === '#');
+check('농장 지도 v22 확장(52×58)', cfg.maps.farm.w === 52 && cfg.maps.farm.ground.length === 58 && cfg.maps.farm.ground[0].length === 52);
+check('마을 지도 v22 확장(52×58)', cfg.maps.village.w === 52 && cfg.maps.village.ground.length === 58 && cfg.maps.village.ground[0].length === 52);
+check('농장 오른쪽 끝 큰길로 나감', cfg.maps.farm.ground[33][51] === ':' && cfg.maps.farm.ground[20][51] === '#');
 check('마을 왼쪽 끝 큰길로 들어옴', cfg.maps.village.ground[33][0] === ':' && cfg.maps.village.ground[20][0] === '#');
-check('농장 밭 영역 좌표 그대로 (운영 데이터 호환)', cfg.farm.x1 === 3 && cfg.farm.x2 === 31 && cfg.farm.y1 === 11 && cfg.farm.y2 === 32);
+check('농장 밭 영역이 옛 좌표를 품은 채 넓어짐', cfg.farm.x1 === 3 && cfg.farm.y1 === 11 && cfg.farm.x2 >= 31 && cfg.farm.y2 >= 32, JSON.stringify(cfg.farm));
 check('밭 칸이 옛 지도와 같은 땅', cfg.ground[20].slice(3, 32) === cfg.maps.farm.ground[20].slice(3, 32));
 const vObjs = cfg.maps.village.objects;
 check('상점·회관·게시판은 마을에', ['shop', 'hall', 'board'].every((t) => vObjs.some((o) => o.type === t)));
 check('집·출하 상자는 농장에', cfg.maps.farm.objects.filter((o) => o.type === 'house').length === 2 && cfg.maps.farm.objects.some((o) => o.type === 'bin'));
 check('주민 일과 지점이 모두 마을 안 + 막히지 않은 땅', Object.values(cfg.villagers).every((v) => Object.values(v.spots).every((s) => {
   const c = cfg.maps.village.ground[s.y][s.x];
-  return s.x >= 2 && s.x < 34 && c !== '#' && c !== '~';
+  return s.x >= 2 && s.x < cfg.maps.village.w && c !== '#' && c !== '~';
 })));
 check('물고기 8종', Object.keys(cfg.fish).length === 8);
 check('회관 5단계', cfg.hallStages.length === 5 && cfg.hallStages[4].effect.includes('엔딩'));

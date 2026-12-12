@@ -93,6 +93,22 @@ export function tileOfFeet(x = G.player.x, y = G.player.y) {
   return { gx: Math.floor(x / T), gy: Math.floor((y - 2) / T) };
 }
 
+/** v22 — 지도가 넓어지며 건물·강 자리가 바뀌었습니다. 예전에 저장된 자리가 막힌 칸이면 가까운 빈 칸으로 옮깁니다. */
+export function nearestFree(x, y, maxRing = 14) {
+  if (canStand(x, y)) return { x, y };
+  for (let r = 1; r <= maxRing; r++) {
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const nx = x + dx * T, ny = y + dy * T;
+        if (canStand(nx, ny)) return { x: nx, y: ny };
+      }
+    }
+  }
+  const sp = mapOf().warp;              // 마지막 수단 — 마을 입구 큰길
+  return sp ? { x: sp.tx * T + 8, y: sp.rows[1] * T + 12 } : { x, y };
+}
+
 export function targetTile() {
   const f = tileOfFeet();
   const d = G.player.dir;

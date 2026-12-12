@@ -7,39 +7,44 @@ export const TILE = 16;
 //   · 농장 지도(36×46)는 옛 통합 지도의 왼쪽을 그대로 씁니다 → 밭·장애물 좌표가 바뀌지 않아 운영 데이터가 그대로 이어집니다.
 //   · 마을 지도(34×46)는 옛 지도의 x 30~63 을 왼쪽으로 30칸 옮긴 것입니다.
 const LEGACY_W = 64;
-const VILLAGE_X0 = 30;            // 옛 통합 지도에서 마을 지도가 시작하던 x
-export const FARM_MAP_W = 36;
-export const VILLAGE_MAP_W = 34;
+// v22 — 지도를 크게 넓혔습니다(유준 님 피드백: "맵이 너무 좁다, 광장→회관 동선이 불편하다").
+//   · 농장 36×46 → 52×58, 마을 34×46 → 52×58. **원점(0,0)은 그대로** 두고 동·남쪽으로만 늘려
+//     운영 D1의 밭(plots)·장애물(obstacles) 좌표가 한 칸도 옮겨지지 않게 했습니다.
+//   · 마을 지도는 옛 통합 지도 슬라이스 대신 새 배치를 직접 그립니다(회관을 광장 북쪽 정면 축에).
+export const FARM_MAP_W = 52;
+export const VILLAGE_MAP_W = 52;
 export const MAP_W = FARM_MAP_W;  // 서버 판정(밭·장애물)은 모두 농장 지도 기준
-export const MAP_H = 46;
-export const ROAD_ROWS = [33, 34]; // 두 지도를 잇는 큰길
+export const MAP_H = 58;
+export const ROAD_ROWS = [33, 34, 35]; // 두 지도를 잇는 큰길(3칸)
 
-export const FARM = { x1: 3, y1: 11, x2: 31, y2: 32 };
+export const FARM = { x1: 3, y1: 11, x2: 45, y2: 44 };   // v22 — 늘어난 땅도 밭으로 씁니다.
 
 export const HOUSES = [
   { slot: 0, x: 5, y: 3, w: 6, h: 5, doorX: 7, roof: 'red' },
   { slot: 1, x: 13, y: 3, w: 6, h: 5, doorX: 15, roof: 'blue' },
 ];
 
-// ── 마을 지도 좌표 ──
-export const SHOP = { x: 13, y: 9, w: 6, h: 5, doorX: 15 };
-// v20 — 회관을 두 칸 아래로 내렸습니다(y 2→4). 1단계에서 회관 그림이 150px(9.4칸)로 커져
-//   지도 맨 위(y=2)에 두면 문 앞에 서도 지붕이 화면 밖으로 잘렸기 때문입니다. 충돌·문·길·주민 동선이
-//   모두 HALL 좌표를 따라 움직입니다.
-export const HALL = { x: 17, y: 4, w: 6, h: 5, doorX: 19 };
-export const BOARD = { x: 11, y: 16, w: 2 };
+// ── 마을 지도 좌표 (v22 새 배치) ──
+// 회관은 광장 북쪽 정면 축(x19)에 그대로 두고, 잡화점을 광장 서쪽 아래로 내려 회관 앞을 비웠습니다.
+//   · 회관 문 앞 (19,9) → 광장 북쪽 (19,17) 까지 **폭 5칸(x17~21) 직선 큰길**, 사이에 막는 것 없음.
+export const HALL = { x: 16, y: 4, w: 7, h: 5, doorX: 19 };
+export const SHOP = { x: 4, y: 17, w: 7, h: 6, doorX: 7 };
+export const BOARD = { x: 14, y: 16, w: 2 };
+export const PLAZA = { x1: 12, y1: 17, x2: 26, y2: 27 };
+export const RIVER = { x1: 32, x2: 35, bridge: [21, 22, 23] };
 export const BIN = { x: 11, y: 10 };            // 농장 지도
 export const JAR_SLOTS = [{ x: 17, y: 10 }, { x: 18, y: 10 }, { x: 19, y: 10 }, { x: 20, y: 10 }]; // 농장 지도
 
 export const NPC_HOUSES = [
-  { id: 'dal', name: '달이네', x: 7, y: 6, w: 5, h: 5, doorX: 9 },
-  { id: 'momo', name: '모모네', x: 16, y: 27, w: 5, h: 5, doorX: 18 },
-  { id: 'bori', name: '보리네', x: 8, y: 27, w: 5, h: 5, doorX: 10 },
+  { id: 'dal', name: '달이네', x: 4, y: 5, w: 6, h: 5, doorX: 7 },
+  { id: 'bori', name: '보리네', x: 25, y: 8, w: 6, h: 5, doorX: 28 },
+  { id: 'momo', name: '모모네', x: 39, y: 15, w: 6, h: 5, doorX: 42 },
+  { id: 'kong', name: '콩이네', x: 39, y: 35, w: 6, h: 5, doorX: 42 },
 ];
 
 export const WARPS = {
-  farm: { edge: 'east', x: FARM_MAP_W - 1, rows: ROAD_ROWS, to: 'village', tx: 2 },
-  village: { edge: 'west', x: 0, rows: ROAD_ROWS, to: 'farm', tx: FARM_MAP_W - 3 },
+  farm: { edge: 'east', x: FARM_MAP_W - 1, rows: ROAD_ROWS, to: 'village', tx: 3 },
+  village: { edge: 'west', x: 0, rows: ROAD_ROWS, to: 'farm', tx: FARM_MAP_W - 4 },
 };
 
 export const SPAWN = { x: 7 * TILE + 8, y: 9 * TILE + 12 };
@@ -226,10 +231,10 @@ export const VILLAGERS = {
     name: '달이', role: '잡화점 주인',
     look: { hair: '#7a3f2a', shirt: '#c9694a', pants: '#4a3a52', hat: null, apron: '#f2e2c8' },
     spots: {
-      home: { x: 9, y: 12, dir: 'down' },
-      shop: { x: 15, y: 14, dir: 'down' },
-      plaza: { x: 11, y: 23, dir: 'down' },
-      river: { x: 22, y: 20, dir: 'right' },
+      home: { x: 7, y: 11, dir: 'down' },
+      shop: { x: 7, y: 23, dir: 'down' },
+      plaza: { x: 19, y: 26, dir: 'down' },
+      river: { x: 30, y: 27, dir: 'right' },
     },
     schedule: [
       { from: 360, to: 540, spot: 'home' },
@@ -251,10 +256,10 @@ export const VILLAGERS = {
     name: '모모', role: '낚시꾼',
     look: { hair: '#33363f', shirt: '#5f86b8', pants: '#33414f', hat: '#d8b06a', apron: null },
     spots: {
-      bridge: { x: 26, y: 21, dir: 'right' },
-      river: { x: 22, y: 25, dir: 'right' },
-      plaza: { x: 11, y: 20, dir: 'down' },
-      home: { x: 18, y: 33, dir: 'down' },
+      bridge: { x: 34, y: 22, dir: 'right' },
+      river: { x: 37, y: 12, dir: 'left' },
+      plaza: { x: 16, y: 20, dir: 'down' },
+      home: { x: 42, y: 20, dir: 'down' },
     },
     schedule: [
       { from: 360, to: 600, spot: 'river' },
@@ -276,10 +281,10 @@ export const VILLAGERS = {
     name: '보리', role: '이웃 농부',
     look: { hair: '#5a3a22', shirt: '#7f9a54', pants: '#5a4632', hat: null, apron: '#ded2b0' },
     spots: {
-      field: { x: 5, y: 24, dir: 'left' },
-      plaza: { x: 16, y: 24, dir: 'down' },
-      river: { x: 22, y: 22, dir: 'right' },
-      home: { x: 10, y: 33, dir: 'down' },
+      field: { x: 12, y: 29, dir: 'left' },
+      plaza: { x: 22, y: 22, dir: 'down' },
+      river: { x: 37, y: 48, dir: 'left' },
+      home: { x: 28, y: 13, dir: 'down' },
     },
     schedule: [
       { from: 360, to: 540, spot: 'field' },
@@ -301,10 +306,10 @@ export const VILLAGERS = {
     name: '콩이', role: '견습 우체부', appear: 'E1',
     look: { hair: '#8a5a32', shirt: '#c98a4a', pants: '#5a4632', hat: '#3f5f8a', apron: null },
     spots: {
-      road: { x: 4, y: 32, dir: 'down' },    // 농장 갈림길
-      office: { x: 20, y: 10, dir: 'down' }, // 회관 앞 임시 우체국(회관이 y4~8 로 내려가 앞마당은 y9~)
-      board: { x: 13, y: 17, dir: 'up' },    // 게시판 옆
-      home: { x: 4, y: 38, dir: 'down' },    // 남쪽 들(집은 2차)
+      road: { x: 4, y: 34, dir: 'down' },    // 농장에서 오는 큰길 입구
+      office: { x: 19, y: 10, dir: 'down' }, // 회관 앞 임시 우체국(회관 문 앞마당)
+      board: { x: 15, y: 17, dir: 'up' },    // 게시판 바로 앞
+      home: { x: 42, y: 40, dir: 'down' },   // 강 건너 남동쪽 집(2차에 집 안까지)
     },
     schedule: [
       { from: 360, to: 480, spot: 'road' },
@@ -397,27 +402,94 @@ function buildLegacyGround() {
 
 const LEGACY = buildLegacyGround();
 
-/** 농장 지도 — 옛 지도 x 0~35. 오른쪽 끝 큰길로 마을에 갑니다. */
+/** 농장 지도 — 옛 농장(x0~35, y0~45)은 그대로 두고 동·남쪽에 새 땅을 붙였습니다. */
 export function buildFarmGround() {
-  const g = LEGACY.map((row) => row.slice(0, FARM_MAP_W));
+  const g = Array.from({ length: MAP_H }, () => Array(FARM_MAP_W).fill('.'));
+  for (let y = 0; y < MAP_H; y++) {
+    for (let x = 0; x < FARM_MAP_W; x++) {
+      const r = h2(x + 311, y + 977);
+      if (r < 0.05) g[y][x] = ',';
+      else if (r < 0.072) g[y][x] = ';';
+    }
+  }
+  // 옛 농장 땅(36×46)은 예전 그대로 — 운영 중인 밭·장애물 좌표가 그대로 맞습니다.
+  for (let y = 0; y < 46; y++) {
+    for (let x = 0; x < 36; x++) g[y][x] = LEGACY[y][x];
+  }
+  // 늘어난 오른쪽·아래 끝 절벽
   for (let y = 0; y < MAP_H; y++) {
     for (const x of [FARM_MAP_W - 2, FARM_MAP_W - 1]) g[y][x] = ROAD_ROWS.includes(y) ? ':' : '#';
   }
+  for (const y of [MAP_H - 2, MAP_H - 1]) {
+    for (let x = 0; x < FARM_MAP_W; x++) g[y][x] = '#';
+  }
+  // 큰길(y33~35)을 새 오른쪽 끝까지
+  for (const y of ROAD_ROWS) for (let x = 2; x < FARM_MAP_W; x++) g[y][x] = ':';
   // 절임통 자리 앞 작은 마당
   for (let x = 17; x <= 20; x++) g[9][x] = ':';
   return g.map((r) => r.join(''));
 }
 
-/** 마을 지도 — 옛 지도 x 30~63 을 왼쪽으로 옮긴 것. 왼쪽 끝 큰길로 농장에 갑니다. */
+/** 마을 지도 (52×58) — v22에 새로 그린 배치.
+ *  광장(x12~26, y17~27) 북쪽 정면에 회관, 서쪽 아래에 잡화점, 동쪽에 맑은여울 강과 돌다리. */
 export function buildVillageGround() {
-  const g = LEGACY.map((row) => row.slice(VILLAGE_X0, VILLAGE_X0 + VILLAGE_MAP_W));
+  const g = Array.from({ length: MAP_H }, () => Array(VILLAGE_MAP_W).fill('.'));
   for (let y = 0; y < MAP_H; y++) {
-    for (const x of [0, 1]) g[y][x] = ROAD_ROWS.includes(y) ? ':' : '#';
+    for (let x = 0; x < VILLAGE_MAP_W; x++) {
+      const r = h2(x + 1207, y + 431);
+      if (r < 0.058) g[y][x] = ',';
+      else if (r < 0.082) g[y][x] = ';';
+    }
   }
-  // 회관 앞길 — 회관 문에서 광장까지
-  for (let y = HALL.y + HALL.h; y <= 16; y++) g[y][HALL.doorX] = ':';
-  // 게시판 앞
-  for (let x = BOARD.x; x < BOARD.x + BOARD.w; x++) g[17][x] = '=';
+  // 테두리 절벽(큰길이 지나가는 줄만 길로 틔웁니다)
+  for (let y = 0; y < MAP_H; y++) {
+    for (const x of [0, 1, VILLAGE_MAP_W - 2, VILLAGE_MAP_W - 1]) g[y][x] = ROAD_ROWS.includes(y) ? ':' : '#';
+  }
+  for (const y of [0, 1, MAP_H - 2, MAP_H - 1]) for (let x = 0; x < VILLAGE_MAP_W; x++) g[y][x] = '#';
+
+  // 맑은여울 강 — 남북으로 흐르고, 돌다리 자리만 뚫립니다.
+  for (let y = 2; y < MAP_H - 2; y++) {
+    for (let x = RIVER.x1; x <= RIVER.x2; x++) g[y][x] = '~';
+    g[y][RIVER.x1 - 1] = 's';
+    g[y][RIVER.x2 + 1] = 's';
+  }
+  for (const y of RIVER.bridge) for (let x = RIVER.x1 - 1; x <= RIVER.x2 + 1; x++) g[y][x] = 'B';
+
+  // 광장 · 회관 앞마당 · 회관 진입로
+  for (let y = PLAZA.y1; y <= PLAZA.y2; y++) for (let x = PLAZA.x1; x <= PLAZA.x2; x++) g[y][x] = '=';
+  for (let y = HALL.y + HALL.h; y <= 11; y++) for (let x = 14; x <= 24; x++) g[y][x] = '=';
+  // **광장 → 회관 직선 큰길 (폭 5칸, x17~21, y9~16)**
+  for (let y = HALL.y + HALL.h; y <= PLAZA.y1 - 1; y++) for (let x = 17; x <= 21; x++) g[y][x] = ':';
+  // 광장 남쪽 큰길 연결(폭 5칸)
+  for (let y = PLAZA.y2 + 1; y < ROAD_ROWS[0]; y++) for (let x = 17; x <= 21; x++) g[y][x] = ':';
+  // 마을 입구 큰길 — 농장에서 오는 길이 강 서쪽까지
+  for (const y of ROAD_ROWS) for (let x = 2; x <= 31; x++) g[y][x] = ':';
+  // 잡화점 앞길 · 서쪽 골목(달이네 문 → 잡화점 서쪽을 돌아 앞길로)
+  for (let y = 23; y <= 25; y++) for (let x = 3; x <= 11; x++) g[y][x] = ':';
+  for (let y = 10; y <= 25; y++) g[y][3] = ':';
+  for (let x = 3; x <= 7; x++) g[10][x] = ':';
+  // 서강 길 — 큰길에서 다리 서쪽 끝까지(2칸)
+  for (let y = RIVER.bridge[0]; y < ROAD_ROWS[0]; y++) for (const x of [29, 30]) g[y][x] = ':';
+  // 광장 동쪽 길 (분수 광장 → 다리) · 다리 건너 동쪽 큰길
+  for (let y = RIVER.bridge[0]; y <= RIVER.bridge[2]; y++) {
+    for (let x = PLAZA.x2 + 1; x <= RIVER.x1 - 1; x++) g[y][x] = ':';
+    for (let x = RIVER.x2 + 1; x <= 47; x++) g[y][x] = ':';
+  }
+  // 동쪽 집 연결로 · 강변 산책로
+  for (let y = RIVER.bridge[2] + 1; y <= 41; y++) for (const x of [46, 47, 48]) g[y][x] = ':';
+  for (let x = 41; x <= 45; x++) g[41][x] = ':';
+  for (let y = 2; y < MAP_H - 2; y++) {
+    if (RIVER.bridge.includes(y)) continue;
+    g[y][RIVER.x2 + 2] = ':';
+  }
+  // 보리네 집 앞길(회관 동쪽 집 → 광장 북동)
+  for (let y = 13; y <= 15; y++) for (const x of [26, 27, 28]) g[y][x] = ':';
+  for (let y = 13; y <= 16; y++) g[y][28] = ':';
+  // 집 문 앞 한 칸은 늘 길로
+  for (const h of NPC_HOUSES) {
+    const y = h.y + h.h;
+    for (let x = h.doorX - 1; x <= h.doorX + 1; x++) if (y < MAP_H - 2) g[y][x] = ':';
+  }
   return g.map((r) => r.join(''));
 }
 
@@ -459,7 +531,7 @@ const LEGACY_TREES = [
 
 /** 농장에 늘 서 있는 나무 14그루 — 1단계에서 **모두 벌목할 수 있는 장애물**로 통일했습니다.
  *  (예전에는 지도 장식물이라 똑같이 생겼는데도 베어지지 않았습니다.) */
-export const FARM_TREES = LEGACY_TREES.filter(([x]) => x < FARM_MAP_W - 2);
+export const FARM_TREES = LEGACY_TREES.filter(([x, y]) => x < FARM_MAP_W - 2 && !ROAD_ROWS.includes(y));
 
 /** 농장 지도 장식물(충돌 포함) */
 export function buildFarmObjects() {
@@ -474,50 +546,67 @@ export function buildFarmObjects() {
   add('hay', 13, 12);
   // 마을 가는 길 표지판
   add('sign', 32, 32, { label: '솔바람골 마을 →' });
+  // v22 — 넓어진 동쪽·남쪽 들: 건초 · 허수아비 · 쉼터
+  add('hay', 38, 12); add('hay', 39, 12);
+  add('scarecrow', 41, 20);
+  add('bench', 38, 25);
+  add('sign', 43, 32, { label: '솔바람골 마을 →' });
   return objs;
 }
 
-/** 마을 지도 장식물(충돌 포함) */
+// v22 — 마을 장식 나무 자리(1칸 충돌). 큰길·골목·물가·건물을 피해 골랐습니다.
+const VILLAGE_TREES = [
+  [4, 2], [8, 2], [12, 2], [24, 2], [28, 3], [40, 2], [44, 3], [48, 2],
+  [2, 6], [2, 12], [2, 18], [2, 24], [2, 30], [2, 38], [2, 44], [2, 50],
+  [10, 13], [10, 15], [12, 7], [13, 13], [28, 10], [45, 9],
+  [38, 6], [42, 8], [38, 10], [44, 6],
+  [38, 27], [44, 27], [44, 31], [38, 31],
+  [4, 38], [8, 37], [13, 38], [22, 38], [26, 39], [30, 45], [24, 48], [18, 51], [10, 51], [5, 46],
+  [6, 41], [11, 41], [15, 44], [21, 46], [26, 48], [3, 52], [9, 54], [16, 54], [23, 52], [28, 50],
+  [19, 39], [12, 47], [25, 43], [7, 49],
+  [49, 8], [49, 16], [49, 28], [49, 31], [49, 46], [49, 52], [38, 45], [44, 45], [44, 51], [26, 44],
+];
+
+/** 마을 지도 장식물(충돌 포함) — v22 새 배치 */
 export function buildVillageObjects() {
   const objs = [];
   const add = (type, x, y, extra = {}) => objs.push({ type, x, y, ...extra });
-  const L = (x) => x - VILLAGE_X0;          // 옛 좌표 → 마을 좌표
   add('shop', SHOP.x, SHOP.y, { w: SHOP.w, h: SHOP.h, doorX: SHOP.doorX });
   add('hall', HALL.x, HALL.y, { w: HALL.w, h: HALL.h, doorX: HALL.doorX });
   add('board', BOARD.x, BOARD.y, { w: BOARD.w });
   for (const nh of NPC_HOUSES) add('npc-house', nh.x, nh.y, { w: nh.w, h: nh.h, id: nh.id, doorX: nh.doorX });
-  const hallCells = (x, y) => x >= HALL.x - 1 && x <= HALL.x + HALL.w && y >= HALL.y - 1 && y <= HALL.y + HALL.h;
-  for (const [ox, y] of LEGACY_TREES) {
-    const x = L(ox);
-    if (x < 2 || hallCells(x, y)) continue;
-    if (ROAD_ROWS.includes(y)) continue;   // v20 2단계 — 마을 쪽 큰길 위 장식 나무도 길을 막지 않게
-    add('tree', x, y);
-  }
-  add('sign', 3, 31, { label: '← 볕든들 우리 농장' });
-  // 다리 난간
-  for (let ox = 52; ox <= 60; ox++) { if (ox % 2 === 0) add('post', L(ox), 20); }
-  // 광장 벤치 · 등불 · 화분
-  add('bench', L(39), 18); add('bench', L(48), 25);
-  add('fountain', L(43), 20);
-  add('stall', L(37), 24);
-  add('stall', L(48), 18);
-  add('pot', L(39), 17); add('pot', L(50), 17); add('pot', L(39), 26); add('pot', L(50), 26);
-  add('lamp', L(40), 17); add('lamp', L(49), 17); add('lamp', L(40), 26); add('lamp', L(49), 26);
-  add('pot', L(47), 15);
-  // 강가 바위
-  add('rock', L(52), 30); add('rock', L(52), 8); add('rock', L(59), 35);
+  // 광장 — 분수는 회관 축(x17~21)을 비켜 동쪽에 두었습니다.
+  add('fountain', 23, 23);
+  add('bench', 15, 18); add('bench', 24, 18);
+  add('stall', 12, 19); add('stall', 25, 26);
+  add('lamp', 16, 17); add('lamp', 22, 17); add('lamp', 16, 27); add('lamp', 22, 27);
+  add('pot', 12, 27); add('pot', 26, 18); add('pot', 14, 26); add('pot', 24, 26);
+  // 돌다리 난간 — 다리 좌우 끝 땅에 세움(물 위에는 놓지 않습니다)
+  for (const x of [RIVER.x1 - 1, RIVER.x2 + 1]) { add('post', x, 20); add('post', x, 24); }
+  // 표지판 — 길 찾기가 쉬워지게
+  add('sign', 4, 32, { label: '볕든들 우리 농장 ←' });
+  add('sign', 16, 32, { label: '솔바람골 광장 ↑' });
+  add('sign', 15, 12, { label: '솔바람골 회관' });
+  add('sign', 5, 24, { label: '달이의 잡화점' });
+  add('sign', 28, 20, { label: '맑은여울 다리 →' });
+  add('sign', 37, 25, { label: '동쪽 마을길' });
+  add('sign', 29, 28, { label: '맑은여울 낚시터' });
+  // 나무 · 강가 바위 · 남쪽 들의 소품
+  for (const [x, y] of VILLAGE_TREES) add('tree', x, y);
+  add('hay', 5, 39); add('hay', 6, 39); add('scarecrow', 23, 41);
+  add('rock', 28, 12); add('rock', 38, 26); add('rock', 30, 47); add('rock', 38, 49);
   return objs;
 }
 
 export const OBJECTS = buildFarmObjects();
 export const VILLAGE_OBJECTS = buildVillageObjects();
 
-// v21 — 생활 흔적(등불·화분·꽃길·깃발)을 놓을 자리. 광장 기존 소품 옆이라 길을 막지 않습니다.
+// v22 — 생활 흔적(등불·화분·꽃길·깃발)을 놓을 자리. 넓어진 광장 가장자리라 길을 막지 않습니다.
 // 충돌 판정에는 넣지 않고(장식 전용) 그림만 그립니다. 좌표는 마을 지도 기준.
 export const TRACE_SLOTS = [
-  { x: 8, y: 17 }, { x: 21, y: 17 }, { x: 8, y: 26 }, { x: 21, y: 26 },
-  { x: 11, y: 18 }, { x: 15, y: 18 }, { x: 11, y: 22 }, { x: 15, y: 22 },
-  { x: 9, y: 21 }, { x: 17, y: 23 },
+  { x: 15, y: 19 }, { x: 23, y: 19 }, { x: 15, y: 26 }, { x: 25, y: 20 },
+  { x: 13, y: 21 }, { x: 26, y: 22 }, { x: 14, y: 24 }, { x: 22, y: 26 },
+  { x: 12, y: 17 }, { x: 24, y: 22 },
 ];
 
 // ── 마을 생성 시 뿌리는 농장 장애물 ────────────────────────
@@ -905,7 +994,7 @@ export const FACES = ['base', 'smile', 'worry', 'surprise'];
  */
 export const STORY = [
   {
-    id: 'E1', title: '새 우체부', place: '마을 큰길 입구', at: { x: 4, y: 33 }, who: ['kong'],
+    id: 'E1', title: '새 우체부', place: '마을 큰길 입구', at: { x: 4, y: 34 }, who: ['kong'],
     when: { day: 3 },
     parts: {
       A: { label: '모모에게 편지 전하기', npc: 'momo', verb: '편지 건네기', needs: {}, heart: { momo: 2 } },
@@ -926,10 +1015,10 @@ export const STORY = [
     },
   },
   {
-    id: 'E2', title: '다리 난간', place: '돌다리 서쪽 끝', at: { x: 22, y: 21 }, who: ['momo'],
+    id: 'E2', title: '다리 난간', place: '돌다리 서쪽 끝', at: { x: 30, y: 22 }, who: ['momo'],
     when: { hall: 1, day: 7 },
     parts: {
-      A: { label: '다리 난간에 나뭇가지 10개 넣기', at: { x: 22, y: 21 }, verb: '난간 고치기', needs: { wood: 10 }, heart: { momo: 2 } },
+      A: { label: '다리 난간에 나뭇가지 10개 넣기', at: { x: 30, y: 22 }, verb: '난간 고치기', needs: { wood: 10 }, heart: { momo: 2 } },
       B: { label: '이벤트 중 물고기 1마리 낚기', fish: true, heart: { momo: 2 } },
     },
     rewards: { hearts: { momo: 6 }, decor: 'rail', legendHint: true, text: '다리 난간이 새것이 됐어요. 도감에 황금잉어 힌트가 생겼어요.' },
@@ -949,7 +1038,7 @@ export const STORY = [
     },
   },
   {
-    id: 'E3', title: '회관 첫 저녁', place: '회관 앞', at: { x: 19, y: 8 }, who: ['dal', 'bori'],
+    id: 'E3', title: '회관 첫 저녁', place: '회관 앞', at: { x: 19, y: 9 }, who: ['dal', 'bori'],
     when: { hall: 3 },
     parts: {
       A: { label: '달이에게 감자 4개', npc: 'dal', verb: '감자 건네기', needs: { potato: 4 }, heart: { dal: 6 } },
@@ -969,7 +1058,7 @@ export const STORY = [
     },
   },
   {
-    id: 'E4', title: '다리 밑 황금빛', place: '돌다리', at: { x: 22, y: 21 }, who: ['momo', 'bori', 'dal'],
+    id: 'E4', title: '다리 밑 황금빛', place: '돌다리', at: { x: 30, y: 22 }, who: ['momo', 'bori', 'dal'],
     when: { legend: 'fish7' },
     parts: {
       A: { label: '보리에게 옥수수 3개', npc: 'bori', verb: '옥수수 건네기', needs: { corn: 3 }, heart: { bori: 6 } },
@@ -994,7 +1083,7 @@ export const STORY_BY_ID = Object.fromEntries(STORY.map((e) => [e.id, e]));
 // 완료 보상 장식 자리 (농장 우편함 · 마을 풍년 깃발). 난간·굴뚝은 기존 다리 기둥·회관 자리에 덧입힙니다.
 export const STORY_DECOR = {
   mailbox: { map: 'farm', x: 9, y: 10 },
-  flag: { map: 'village', x: 16, y: 20 },
+  flag: { map: 'village', x: 24, y: 19 },
 };
 
 /** 장면 줄을 이 마을 사람 이름으로 바꿉니다. 혼자 하는 마을이면 p1 줄은 건너뜁니다. names = [슬롯0 이름, 슬롯1 이름|null] */

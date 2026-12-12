@@ -1,7 +1,7 @@
 // 포근한 마을 — 서버 설정(CFG)·그림 에셋·서버 상태(S)를 들고, 받아 온 상태를 반영합니다
 import * as ART from '../art.js';
 import { G } from './core.js';
-import { buildCollision, key, obstaclesMap } from './map.js';
+import { buildCollision, canStand, isMap, key, nearestFree, obstaclesMap } from './map.js';
 import { initNPCs } from './npc.js';
 import { renderHUD, showLevelUp } from './hud.js';
 import { setRain } from './audio.js';
@@ -40,6 +40,11 @@ export function applyState(st) {
     const spawn = st.me.slot === 1 ? CFG.spawn2 : CFG.spawn;
     G.player.x = spawn.x; G.player.y = spawn.y;
     G.player.placed = true;
+  }
+  // v22 — 지도가 넓어져 건물·강 자리가 바뀌었습니다. 예전 자리에 그대로 서 있으면 가까운 빈 칸으로 옮깁니다.
+  if (isMap(G.scene) && !canStand(G.player.x, G.player.y)) {
+    const p = nearestFree(G.player.x, G.player.y);
+    G.player.x = p.x; G.player.y = p.y;
   }
   // 농사 레벨업 축하 배너 (처음 상태를 받을 때는 띄우지 않습니다)
   const nowLv = st.me?.farming?.level ?? 0;

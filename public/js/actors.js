@@ -1,4 +1,5 @@
 // 포근한 마을 — 오브젝트·캐릭터·도구 스윙 그리기
+import { drawPen } from './ranch.js';
 import { dog, stepDog, drawDog } from './eundong.js';
 import { canStand, findPath } from './map.js';
 import * as ART from '../art.js';
@@ -200,6 +201,10 @@ export function drawObjects() {
     }
   }
   if (G.scene === 'farm') {
+    for (const [kind,pen] of Object.entries(S?.ranch||{})) {
+      const at=CFG.stock?.[kind];
+      if(at)drawList.push({kind:'pen',animal:kind,pen,x:at.gx*T,sort:(at.gy+2)*T});
+    }
     // 절임통 (회관 3단계 이후 산 만큼)
     for (const j of S?.life?.jars?.slots || []) {
       const at = CFG.jarSlots[j.slot];
@@ -259,6 +264,8 @@ export function drawObjects() {
       if (d.who === 'me') drawMe(now);
       else if (d.who === 'peer') drawPeer(d.peer, now);
       else drawNpc(d.npc, now);
+    } else if (d.kind === 'pen') {
+      drawPen(ctx,d.animal,d.x,d.sort,d.pen,S.day,now);
     } else if (d.kind === 'dog') {
       drawDog(ctx,dog,Math.hypot(p.x-dog.x,p.y-dog.y)<55);
     } else if (d.kind === 'bed') {

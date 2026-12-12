@@ -508,6 +508,7 @@ export function openGiftPicker(npc) {
 }
 
 export let bagTab = 'items';
+export function openRanch() { bagTab='ranch'; openBag(); }
 export function collectionHTML() {
   const groups = [
     ['작물', Object.keys(CFG.crops)],
@@ -556,6 +557,22 @@ export function villageTabHTML() {
 export async function onLifeModalClick(e) {
   if (e.target.closest("[data-garden]")) {
     garden($("#modal-body"), CLK.day, JSON.stringify([session.v,session.p]), openBoard, sfx);
+    return true;
+  }
+  const pen = e.target.closest('[data-ranch]');
+  if (pen) {
+    const root = $('#modal-body');
+    root.querySelectorAll('[data-ranch]').forEach(b => { b.disabled = true; });
+    const {ranch:op,kind} = pen.dataset;
+    const result = await action('ranch', {op,kind});
+    if (result?.ok) {
+      sfx('harvest');
+      const spec = CFG.stock[kind];
+      const msg = {build:'축사를 지었어요',buy:'가족이 됐어요',feed:'먹이를 줬어요',
+        collect:itemName(spec.product)+' 수확 완료'};
+      toast(spec.name+' · '+msg[op]);
+    }
+    if (!$('#modal').hidden && root.contains(pen)) openBag();
     return true;
   }
   const dish = e.target.closest('[data-cook]');

@@ -5,7 +5,7 @@ const post = async (path,body) => (await fetch(base+path,{
   method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)
 })).json();
 const cfg = (await (await fetch(base+'/api/config')).json()).config;
-assert.equal(Object.keys(cfg.recipes).length,10);
+assert.equal(Object.keys(cfg.recipes).length,16);
 const a = await post('/api/village/create',{name:'가람',character:'boy'});
 const b = await post('/api/village/join',{name:'다솜',character:'girl',code:a.code});
 assert.ok(a.ok && b.ok);
@@ -45,7 +45,7 @@ for(const [item,r] of Object.entries(cfg.recipes)) {
   const result=await cook(item);
   assert.equal(result.cooked,item);
   const s=result.state;
-  assert.equal(s.inventory[item],1);
+  assert.equal(s.inventory[item],(old.inventory[item]||0)+1);
   for(const [id,n] of Object.entries(r.needs)) assert.equal(s.inventory[id]??0,old.inventory[id]-n);
   assert.equal(s.life.collection[item].count,item==='riverSoup'?2:1);
   assert.equal(s.life.collection[item].first,1);
@@ -58,4 +58,4 @@ assert.equal(ship.state.inventory.feast??0,0);
 await Promise.all([grant('turnip'),grant('turnip',1,b)]);
 const pair=await Promise.all([cook('turnipSoup'),cook('turnipSoup',b)]);
 assert.deepEqual(pair.map(r=>r.state.inventory.turnipSoup),[2,1]);
-console.log('Kitchen OK: 10 dishes, inventory, journal, stage, eat, gift, ship, 12-way race, two players');
+console.log('Kitchen OK: 16 dishes, inventory, journal, stage, eat, gift, ship, 12-way race, two players');

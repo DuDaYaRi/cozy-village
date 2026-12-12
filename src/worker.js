@@ -10,6 +10,7 @@ import {
 } from './world.js';
 import { advanceDay, ensureVillage, parseReport } from './day.js';
 import { lifeState, lifeAction, LIFE_ACTIONS, recordCollectionStmt, maxStamina } from './life.js';
+import { ranchState, tend } from './ranch.js';
 import { cook } from './kitchen.js';
 import { weatherOf } from '../public/js/weather.js';
 
@@ -160,6 +161,7 @@ async function buildState(env, me) {
   return {
     ok: true,
     village: { code: v, day },
+    ranch: await ranchState(env.DB,v),
     day,
     // v21 — 시드 기반 날씨. 두 사람 화면이 갈라지지 않게 서버가 계산해 내려 줍니다.
     weather: { today: weatherOf(v, day), tomorrow: weatherOf(v, day + 1) },
@@ -557,6 +559,12 @@ async function doAction(env, me, body) {
     });
   }
 
+  if (type === 'ranch') {
+    const ok = await tend(env.DB,me,p);
+    const state = await buildState(env,me);
+    return ok ? json({ok,state}) : json({ok:false,error:'ranch_changed',
+      message:'동화와 축사 상태를 다시 확인해 주세요.',state},409);
+  }
   if (type === 'cook') {
     const error = await cook(env.DB, me.id, v, p.item);
     if (error === 'unknown_recipe') return fail(error, '등록되지 않은 요리예요.');

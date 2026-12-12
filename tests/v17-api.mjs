@@ -21,7 +21,7 @@ async function get(path, q) {
 console.log('v17 API');
 const cfg = (await (await fetch(BASE + '/api/config')).json()).config;
 const health = await (await fetch(BASE + '/health')).json();
-check('버전', /^v(17|18|19|20|21|22)/.test(health.version), health.version);
+check('버전', /^v(17|18|19|20|21|22|23|24|25)/.test(health.version), health.version);
 check('두 지도가 내려옴', cfg.maps && cfg.maps.farm && cfg.maps.village, Object.keys(cfg.maps || {}).join(','));
 check('농장 지도 v22 확장(52×58)', cfg.maps.farm.w === 52 && cfg.maps.farm.ground.length === 58 && cfg.maps.farm.ground[0].length === 52);
 check('마을 지도 v22 확장(52×58)', cfg.maps.village.w === 52 && cfg.maps.village.ground.length === 58 && cfg.maps.village.ground[0].length === 52);

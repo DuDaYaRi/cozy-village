@@ -1,5 +1,6 @@
 // 포근한 마을 v6 — 픽셀 도트 세계 데이터
 // 서버와 클라이언트가 같은 지도를 쓰도록 /api/config 로 그대로 내려 줍니다.
+import { STOCK, PRODUCTS } from './ranch.js';
 import { RECIPES } from './kitchen.js';
 import { HEART_TALK, GIFT_REPLY } from './talk.js';
 
@@ -68,6 +69,7 @@ export const CROPS = {
 
 export const ITEMS = {
   ...RECIPES,
+  ...PRODUCTS,
   wood: { name: '나뭇가지', price: 5, icon: 'wood' },
   stone: { name: '돌멩이', price: 6, icon: 'stone' },
   fiber: { name: '풀섬유', price: 3, icon: 'fiber' },
@@ -799,7 +801,7 @@ export function heartsOf(points) {
 
 export const VILLAGER_LIFE = {
   dal: {
-    loved: ['shortcake', 'berryJuice', 'coffee', 'strawberry', 'pickle-strawberry'],
+    loved: ['pudding', 'shortcake', 'berryJuice', 'coffee', 'strawberry', 'pickle-strawberry'],
     liked: ['bread', 'corn', 'fish7'],
     disliked: ['stone', 'fiber', 'fish4'],
     heartLines: [
@@ -872,7 +874,7 @@ export const VILLAGER_LIFE = {
   },
   // v19 — 하트 1·3·5 는 제안서 4.3 그대로, 0·2·4 는 같은 말투(밝은 해요체, 조금 덤벙대는 견습생)로 새로 썼습니다.
   kong: {
-    loved: ['cornSoup', 'berryToast', 'corn', 'bread', 'pickle-corn'],
+    loved: ['omelet', 'cornSoup', 'berryToast', 'corn', 'bread', 'pickle-corn'],
     liked: ['strawberry', 'turnip', 'coffee'],
     disliked: ['stone', 'fish4', 'fish6'],
     heartLines: [
@@ -1182,6 +1184,7 @@ export function publicConfig() {
     crops: CROPS,
     items: ITEMS,
     recipes: RECIPES,
+    stock: STOCK,
     shopStock: SHOP_STOCK,
     shopPrices: Object.fromEntries(SHOP_STOCK.map((id) => [id, buyPrice(id)])),
     respawn: RESPAWN,

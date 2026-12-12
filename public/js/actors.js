@@ -304,6 +304,7 @@ function drawEmoteLayer(t) {
     drawEmoteBubble(ctx, G.myEmote.e, G.player.x, G.player.y, G.myEmote.until - EMOTE_MS, t);
   }
   for (const peer of G.peers.values()) {
+    if (sceneOfPeer(peer) !== G.scene) continue;
     if (peer.emote && t < (peer.emoteUntil || 0)) {
       drawEmoteBubble(ctx, peer.emote, peer.rx, peer.ry, (peer.emoteUntil || 0) - EMOTE_MS, t);
     }

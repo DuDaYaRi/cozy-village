@@ -91,7 +91,9 @@ export function drawEmoteBubble(ctx, id, cx, footY, startAt, now) {
   const bob = Math.round(Math.sin(age / 120) * 1);
   const w = 22, h = 18;               // 말풍선(꼬리 포함)
   const bx = Math.round(cx - w / 2) + (0);
-  const by = Math.round(footY - 84 - h) + bob;
+  // 캐릭터 시트는 80px 칸이지만 실제 머리 꼭대기는 발에서 약 52px 위입니다(몸 높이 52px).
+  // 그래서 말풍선 아랫변을 발에서 56px 위에 둡니다 — 머리 위 4px.
+  const by = Math.round(footY - 56 - h) + bob;
   ctx.save();
   ctx.globalAlpha = fade;
   ctx.translate(cx, by + h);

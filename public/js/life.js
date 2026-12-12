@@ -513,6 +513,7 @@ export function collectionHTML() {
     ['작물', Object.keys(CFG.crops)],
     ['물고기', Object.keys(CFG.fish)],
     ['절임', Object.keys(CFG.pickles)],
+    ...(CFG.recipes ? [['요리', Object.keys(CFG.recipes)]] : []),
   ];
   const col = S.life?.collection || {};
   let got = 0, all = 0;
@@ -555,6 +556,22 @@ export function villageTabHTML() {
 export async function onLifeModalClick(e) {
   if (e.target.closest("[data-garden]")) {
     garden($("#modal-body"), CLK.day, JSON.stringify([session.v,session.p]), openBoard, sfx);
+    return true;
+  }
+  const dish = e.target.closest('[data-cook]');
+  if (dish) {
+    const root = $('#modal-body');
+    const scroll = root.scrollTop;
+    root.querySelectorAll('[data-cook]').forEach(b => { b.disabled = true; });
+    const result = await action('cook', { item: dish.dataset.cook });
+    if (result?.cooked) {
+      sfx('harvest');
+      toast(`${itemName(result.cooked)} 완성! 가방에 담았어요.`);
+    }
+    if (!$('#modal').hidden && root.contains(dish)) {
+      openBag();
+      root.scrollTop = scroll;
+    }
     return true;
   }
   const bagT = e.target.closest('[data-bag-tab]');

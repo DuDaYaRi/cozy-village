@@ -10,7 +10,7 @@
     "db:local": "wrangler d1 migrations apply cozy-village-db --local",
     "db:remote": "wrangler d1 migrations apply cozy-village-db --remote",
     "check": "for f in src/*.js public/*.js public/js/*.js; do node --check \"$f\" || exit 1; done",
-    "test": "node tests/v22-map.mjs && node tests/v23-map.mjs && sh tests/run-local.sh tests/api.mjs && sh tests/run-local.sh tests/race.mjs && sh tests/run-v17.sh tests/v17-api.mjs && sh tests/run-v17.sh tests/v20-stage2-api.mjs && sh tests/run-v17.sh tests/v21-stage3-api.mjs && node tests/v17-migration.mjs && node tests/v20-migration.mjs && rm -f /tmp/cozy-v19-story.db && DB_FILE=/tmp/cozy-v19-story.db sh tests/run-v17.sh tests/v19-story.mjs",
+    "test": "node tests/v22-map.mjs && node tests/v23-map.mjs && sh tests/run-local.sh tests/api.mjs && sh tests/run-local.sh tests/race.mjs && sh tests/run-v17.sh tests/v17-api.mjs && sh tests/run-v17.sh tests/v20-stage2-api.mjs && sh tests/run-v17.sh tests/v21-stage3-api.mjs && sh tests/run-v17.sh tests/v23-rest.mjs && node tests/v17-migration.mjs && node tests/v20-migration.mjs && rm -f /tmp/cozy-v19-story.db && DB_FILE=/tmp/cozy-v19-story.db sh tests/run-v17.sh tests/v19-story.mjs",
     "test:e2e": "sh tests/run-local.sh tests/e2e.mjs && sh tests/run-local.sh tests/feel.mjs && sh tests/run-v17.sh tests/v17-e2e.mjs && sh tests/run-v17.sh tests/feel-v18.mjs && sh tests/run-v17.sh tests/instant-items.mjs && sh tests/run-v17.sh tests/v19-e2e.mjs && sh tests/run-v17.sh tests/v20-controls.mjs && sh tests/run-v17.sh tests/v20-stage2-e2e.mjs && sh tests/run-v17.sh tests/v21-stage3-e2e.mjs",
     "test:all": "npm run check && npm test && npm run test:e2e",
     "shots": "sh tests/run-local.sh tests/capture.mjs",

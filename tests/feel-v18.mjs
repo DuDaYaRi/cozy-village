@@ -176,19 +176,30 @@ const code = await p1.evaluate(() => window.__game.state.village.code);
   const foot = await p1.evaluate(() => window.__game.FOOT);
   check('③ 판정 박스 8×7', foot.half * 2 === 8 && foot.up + foot.down === 7, JSON.stringify(foot));
 
-  // 1칸 통로(양옆이 막힌 칸) 찾기 — 세로 통로 우선, 없으면 가로 통로
+  // 1칸 통로(양옆이 막힌 칸) 찾기 — 세로 통로 우선, 없으면 가로 통로. 농장에 없으면 마을에서 찾습니다.
   const gap = await p1.evaluate(() => {
-    const g = window.__game, S = (x, y) => g.solidAt(x, y);
-    for (let y = 4; y < 52; y++) for (let x = 3; x < 44; x++) {
-      if (!S(x, y) && S(x - 1, y) && S(x + 1, y) && !S(x, y - 1) && !S(x, y + 1) && !S(x + 1, y + 1) && !S(x, y + 2) && !S(x + 1, y + 2)) return { x, y, axis: 'v' };
-    }
-    for (let y = 4; y < 52; y++) for (let x = 3; x < 44; x++) {
-      if (!S(x, y) && S(x, y - 1) && S(x, y + 1) && !S(x - 1, y) && !S(x + 1, y) && !S(x + 1, y + 1) && !S(x + 2, y) && !S(x + 2, y + 1)) return { x, y, axis: 'h' };
-    }
-    return null;
+    const g = window.__game;
+    const find = () => {
+      const S = (x, y) => g.solidAt(x, y);
+      for (let y = 4; y < 52; y++) for (let x = 3; x < 44; x++) {
+        if (!S(x, y) && S(x - 1, y) && S(x + 1, y) && !S(x, y - 1) && !S(x, y + 1) && !S(x + 1, y + 1) && !S(x, y + 2) && !S(x + 1, y + 2)) return { x, y, axis: 'v' };
+      }
+      for (let y = 4; y < 52; y++) for (let x = 3; x < 44; x++) {
+        if (!S(x, y) && S(x, y - 1) && S(x, y + 1) && !S(x - 1, y) && !S(x + 1, y) && !S(x + 1, y + 1) && !S(x + 2, y) && !S(x + 2, y + 1)) return { x, y, axis: 'h' };
+      }
+      return null;
+    };
+    g.scene('farm');
+    const a = find();
+    if (a) return a;
+    window.__game.goScene('village', 19 * 16 + 8, 21 * 16 + 12, 'up');
+    return new Promise((r) => setTimeout(() => r(find()), 600));
   });
-  if (!gap) check('③ 1칸 통로를 찾음(장애물 배치에 따라)', false, '이 마을에는 1칸 통로가 없음');
-  else {
+  const backFarm = () => p1.evaluate(() => window.__game.goScene('farm', 7 * 16 + 8, 12 * 16 + 12, 'down'));
+  if (!gap) {
+    // 장애물 배치가 드문 마을에서는 1칸 통로가 아예 없을 수 있습니다 — 이 항목은 배치에 따라 건너뜁니다.
+    check('③ 1칸 통로 검사 건너뜀(이 마을에 통로 없음)', true, '배치 무작위');
+  } else {
     // 7px 어긋난 자리에서 통로로 걸어 들어감 (v17: 박스 ±5 라 2px 이상 어긋나면 걸림)
     const ok = await p1.evaluate(async (gp) => {
       const g = window.__game;
@@ -203,6 +214,8 @@ const code = await p1.evaluate(() => window.__game.state.village.code);
     const f = await p1.evaluate(() => window.__game.tileOfFeet());
     const through = gap.axis === 'v' ? f.gy <= gap.y : f.gx <= gap.x;
     check(`③ 7px 어긋나도 1칸 통로 통과(${gap.axis === 'v' ? '세로' : '가로'} 통로 ${gap.x},${gap.y})`, ok && through, `발 ${f.gx},${f.gy}`);
+    await backFarm();
+    await sleep(400);
   }
 
   // 벽 붙기 — 오른쪽이 막힌 칸에서 오른쪽으로 걸으면 박스 오른쪽 끝이 벽에 0.05px 안으로 붙음

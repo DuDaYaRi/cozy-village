@@ -10,6 +10,7 @@ import {
 } from './world.js';
 import { advanceDay, ensureVillage, parseReport } from './day.js';
 import { lifeState, lifeAction, LIFE_ACTIONS, recordCollectionStmt, maxStamina } from './life.js';
+import { weatherOf } from '../public/js/weather.js';
 
 export { VillageHub } from './hub.js';
 
@@ -159,6 +160,8 @@ async function buildState(env, me) {
     ok: true,
     village: { code: v, day },
     day,
+    // v21 — 시드 기반 날씨. 두 사람 화면이 갈라지지 않게 서버가 계산해 내려 줍니다.
+    weather: { today: weatherOf(v, day), tomorrow: weatherOf(v, day + 1) },
     me: {
       id: me.id, name: me.name, character: me.character, shirt: me.shirt,
       coins: me.coins, stamina: me.stamina, slot: me.slot, x: me.x, y: me.y,
@@ -411,6 +414,8 @@ async function doAction(env, me, body) {
       readProgress(env, me.id),
       env.DB.prepare('SELECT gx, gy, item, watered_day FROM plots WHERE village = ?').bind(v).all(),
     ]);
+    // v21 — 비 오는 날에는 밭이 이미 촉촉합니다(날이 바뀔 때 서버가 물을 채워 둠).
+    if (weatherOf(v, vill.day) === 'rain') return fail('rain_watered', '비가 와서 밭이 이미 촉촉해요.');
     const spec = toolSpec('water', prog.tools.water);
     const area = toolTiles(spec.shape, t.gx, t.gy, dir).filter((x) => farmGroundOk(x.gx, x.gy));
     const byKey = new Map(rows.results.map((r) => [r.gx + ',' + r.gy, r]));
@@ -422,6 +427,27 @@ async function doAction(env, me, body) {
       const first = area.map((x) => byKey.get(x.gx + ',' + x.gy)).find(Boolean);
       if (!first || !first.item) return fail('no_crop', '그 칸엔 자라는 게 없어요.');
       return fail('already_watered', '오늘은 이미 물을 줬어요.');
+    }
+    // v21 동시 작업 — 물주기는 기력이 1이라 깎을 것이 없습니다(최소 1 유지). 대신 친구와 함께면
+    // 물을 준 칸에 붙어 있는 마른 밭 한 칸을 같은 기력으로 더 줍니다(추가 작업 보너스).
+    const buddy = coopBuddy(await hubPeers(env, v), me.id, p);
+    let extra = 0;
+    if (buddy) {
+      const seen = new Set(targets.map((x) => x.gx + ',' + x.gy));
+      for (const x of [...targets]) {
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const gx = x.gx + dx, gy = x.gy + dy, k = gx + ',' + gy;
+          if (seen.has(k)) continue;
+          const pl = byKey.get(k);
+          if (pl && pl.item && pl.watered_day !== vill.day) {
+            seen.add(k);
+            targets.push({ gx, gy });
+            extra++;
+            break;
+          }
+        }
+        if (extra >= 2) break;
+      }
     }
     const cost = staminaForTool('water', prog.tools.water, prog.skills.farming.level);
     const res = await env.DB.batch([
@@ -438,7 +464,11 @@ async function doAction(env, me, body) {
       return fail('already_watered', '오늘은 이미 물을 줬어요.');
     }
     const xp = await gainFarmingXp(env, me.id, FARMING.xp.water * done.length);
-    return json({ ok: true, applied: done.length, tiles: done, staminaCost: cost, xp, state: await buildState(env, me) });
+    return json({
+      ok: true, applied: done.length, tiles: done, staminaCost: cost, xp,
+      coop: buddy ? { with: buddy.id, name: buddy.name, kind: 'water', extra } : null,
+      state: await buildState(env, me),
+    });
   }
 
   if (type === 'harvest') {
@@ -455,7 +485,8 @@ async function doAction(env, me, body) {
       return fail('not_ready', `아직 자라는 중이에요. ${crop.growDays - plot.growth}일 더 걸려요.`);
     }
     const cost = STAMINA_COST.harvest;
-    const bonusChance = farmingBonusChance(prog.skills.farming.level);
+    const buddy = coopBuddy(await hubPeers(env, v), me.id, p);
+    const bonusChance = Math.min(0.6, farmingBonusChance(prog.skills.farming.level) + (buddy ? 0.10 : 0));
     const bonus = bonusChance > 0 && Math.random() < bonusChance ? 1 : 0;
     const got = 1 + bonus;
     const READY = 'EXISTS (SELECT 1 FROM plots WHERE village = ? AND gx = ? AND gy = ? AND item = ? AND growth >= ?)';
@@ -479,7 +510,9 @@ async function doAction(env, me, body) {
     } catch { /* 0006 전 */ }
     const xp = await gainFarmingXp(env, me.id, FARMING.xp.harvest);
     return json({
-      ok: true, harvested: { item: plot.item, name: crop.name, qty: got, bonus }, xp,
+      ok: true, harvested: { item: plot.item, name: crop.name, qty: got, bonus },
+      coop: buddy ? { with: buddy.id, name: buddy.name, kind: 'harvest', pct: 10 } : null,
+      xp,
       state: await buildState(env, me),
     });
   }
@@ -495,21 +528,25 @@ async function doAction(env, me, body) {
     const rule = CLEAR_RULES[ob.kind];
     if (!rule) return fail('nothing', '치울 수 없는 것이에요.');
     if (p.tool !== rule.tool) return fail('wrong_tool', `이건 ${TOOL_LABEL[rule.tool] || '다른 도구'}이 필요해요.`);
+    // v21 — 친구와 가까이서 함께 벌목하면 기력 1을 덜 씁니다(나무·묘목만).
+    const buddy = (ob.kind === 'tree' || ob.kind === 'sapling') ? coopBuddy(await hubPeers(env, v), me.id, p) : null;
+    const cost = Math.max(1, rule.cost - (buddy ? 1 : 0));
     const HERE = 'EXISTS (SELECT 1 FROM obstacles WHERE village = ? AND gx = ? AND gy = ? AND kind = ?)';
     const ob4 = [v, t.gx, t.gy, ob.kind];
     const res = await env.DB.batch([
-      giveItemIf(env, me.id, rule.item, rule.qty, `${HERE} AND ${STAMINA_OK}`, [...ob4, me.id, rule.cost]),
+      giveItemIf(env, me.id, rule.item, rule.qty, `${HERE} AND ${STAMINA_OK}`, [...ob4, me.id, cost]),
       env.DB.prepare(`DELETE FROM obstacles WHERE village = ? AND gx = ? AND gy = ? AND kind = ? AND ${STAMINA_OK}`)
-        .bind(...ob4, me.id, rule.cost),
-      spendStamina(env, me.id, rule.cost),
+        .bind(...ob4, me.id, cost),
+      spendStamina(env, me.id, cost),
     ]);
     if (!changes(res[2])) return fail('too_tired', '기력이 부족해요.', 409);
     if (!changes(res[1])) {
-      await refundStamina(env, me.id, rule.cost);
+      await refundStamina(env, me.id, cost);
       return fail('nothing', '방금 다른 사람이 치웠어요.');
     }
     return json({
       ok: true, cleared: { kind: ob.kind, item: rule.item, qty: rule.qty, gx: t.gx, gy: t.gy },
+      coop: buddy ? { with: buddy.id, name: buddy.name, kind: 'chop', save: rule.cost - cost } : null,
       state: await buildState(env, me),
     });
   }
@@ -528,6 +565,44 @@ async function doAction(env, me, body) {
       env.DB.prepare('UPDATE inventory SET qty = qty - ? WHERE player = ? AND item = ? AND qty >= ?').bind(qty, me.id, item, qty),
     ]);
     if (!changes(res[1])) return fail('no_item', '가방에 그게 없어요.');
+  } else if (type === 'give') {
+    // v21 — 가까이 있는 친구에게 손에 든 것을 건넵니다. 거리·장면은 실시간 허브(웹소켓) 위치로 보고,
+    // 재고 이동은 batch 한 번 안에서 "변경 전 내 재고" 조건을 두 문장에 같이 걸어 함께 성공/실패하게 합니다.
+    const to = String(p.to || '');
+    const item = String(p.item || '');
+    if (!to || to === me.id) return fail('bad_target', '건넬 친구를 찾지 못했어요.');
+    if (!ITEMS[item]) return fail('unknown_item', '그건 건넬 수 없어요.');
+    const other = await env.DB.prepare('SELECT id, name FROM players WHERE id = ? AND village = ?').bind(to, v).first();
+    if (!other) return fail('no_friend', '같은 마을 친구에게만 건넬 수 있어요.');
+    const has = await env.DB.prepare('SELECT qty FROM inventory WHERE player = ? AND item = ?').bind(me.id, item).first();
+    const owned = Math.max(0, Number(has?.qty) || 0);
+    if (!owned) return fail('no_item', '가방에 그게 없어요.');
+    const qty = Math.max(1, Math.min(owned, Math.floor(Number(p.qty) || 1)));
+    // 거리 확인 — 허브가 알고 있는 두 사람의 실시간 위치. 허브가 없으면(혹은 오프라인) 좌표를 믿지 않고 통과시키되,
+    // 실시간 위치가 있으면 3칸(48px) 밖은 거절합니다.
+    const peers = await hubPeers(env, v);
+    const mine = livePos(peers, me.id, p);
+    const theirs = peers.find((x) => x && x.id === to) || null;
+    if (mine && theirs) {
+      if (p.scene && theirs.scene && theirs.scene !== p.scene) return fail('far', '같은 곳에 있을 때 건넬 수 있어요.');
+      const dist = Math.hypot(Number(theirs.x) - mine.x, Number(theirs.y) - mine.y);
+      if (Number.isFinite(dist) && dist > 56) return fail('far', '조금 더 가까이 가서 건네요.');
+    }
+    const res = await env.DB.batch([
+      giveItemIf(env, to, item, qty, HAS_ITEM, [me.id, item, qty]),
+      env.DB.prepare('UPDATE inventory SET qty = qty - ? WHERE player = ? AND item = ? AND qty >= ?').bind(qty, me.id, item, qty),
+    ]);
+    if (!changes(res[1])) return fail('no_item', '가방에 그게 모자라요.');
+    if (!changes(res[0])) {
+      // 이론상 오지 않는 경우(두 문장이 같은 조건을 봐서 함께 성공/실패). 방어적으로 되돌립니다.
+      await env.DB.prepare('UPDATE inventory SET qty = qty + ? WHERE player = ? AND item = ?').bind(qty, me.id, item).run();
+      return fail('busy', '잠시 후 다시 해 주세요.', 409);
+    }
+    return json({
+      ok: true,
+      gift: { to, name: other.name || '친구', item, qty },
+      state: await buildState(env, me),
+    });
   } else if (type === 'buy') {
     const item = String(p.item || '');
     if (!SHOP_STOCK.includes(item)) return fail('unknown_item', '그건 가게에서 팔지 않아요.');
@@ -606,12 +681,55 @@ function hubFor(env, village) {
   return env.VILLAGE_HUB.get(env.VILLAGE_HUB.idFromName(village));
 }
 
+// ── v21 2인 협동 ────────────────────────────────────────
+// D1 의 players.x/y 는 입장할 때 자리만 저장하므로(이동해도 갱신하지 않음), 거리 판정은
+// 두 사람의 실시간 위치를 들고 있는 허브(웹소켓 attachment)에 물어봅니다.
+const COOP_PX = 48;         // 3칸
+const COOP_ACTIVE_MS = 9000; // 친구도 최근에 도구를 썼을 때만(한 명만 일하고 보너스 받는 것 방지)
+
+async function hubPeers(env, village) {
+  try {
+    const res = await hubFor(env, village).fetch('https://hub.internal/peers?v=' + encodeURIComponent(village));
+    const data = await res.json();
+    return Array.isArray(data.peers) ? data.peers : [];
+  } catch {
+    return [];
+  }
+}
+
+/** 내 실시간 위치 — 허브 → 요청에 실린 좌표 순서로. 둘 다 없으면 null. */
+function livePos(peers, id, p) {
+  const mine = peers.find((x) => x && x.id === id && Number.isFinite(Number(x.x)) && Number.isFinite(Number(x.y)));
+  if (mine) return { x: Number(mine.x), y: Number(mine.y), scene: String(mine.scene || '') };
+  const x = Number(p && p.x), y = Number(p && p.y);
+  if (Number.isFinite(x) && Number.isFinite(y)) return { x, y, scene: String((p && p.scene) || '') };
+  return null;
+}
+
+/** 3칸 안에서 같은 장면에 있고 최근에 일한 친구. 없으면 null. */
+function coopBuddy(peers, id, p) {
+  const mine = livePos(peers, id, p);
+  if (!mine) return null;
+  const now = Date.now();
+  let best = null, bd = COOP_PX;
+  for (const x of peers) {
+    if (!x || x.id === id) continue;
+    if (p && p.scene && x.scene && x.scene !== p.scene) continue;
+    if (!x.workAt || now - Number(x.workAt) > COOP_ACTIVE_MS) continue;
+    const dx = Number(x.x) - mine.x, dy = Number(x.y) - mine.y;
+    if (!Number.isFinite(dx) || !Number.isFinite(dy)) continue;
+    const d = Math.hypot(dx, dy);
+    if (d <= bd) { bd = d; best = x; }
+  }
+  return best;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
 
-    if (path === '/health') return json({ ok: true, service: 'cozy-village', version: 'v17-village', build: 'v20.2-stage2' });
+    if (path === '/health') return json({ ok: true, service: 'cozy-village', version: 'v21-stage3', build: 'v20.3-stage3' });
     if (path === '/api/config') return json({ ok: true, config: publicConfig() });
 
 

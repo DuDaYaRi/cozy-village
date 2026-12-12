@@ -6,6 +6,9 @@ import { api, applyClock, clockMinute, sendPos } from './net.js';
 import { FOOT, canStand, findPath, sceneGround, solidAt, targetTile, tileOfFeet } from './map.js';
 import { joy, snapJoy, surfaceAt } from './player.js';
 import { audioState } from './audio.js';
+import * as AUDIO from './audio.js';
+import { traceList } from './traces.js';
+import { rainWet } from './weatherfx.js';
 import { edgeComposite } from './ground.js';
 import { CHAR_H, CHAR_W, occBoxes, occlusion, swingProgress } from './actors.js';
 import { impactFx } from './fx.js';
@@ -113,5 +116,15 @@ export function installDebugHooks() {
       };
     },
     restSpotNear,
+    // v21 3단계 검수용
+    get emotion() { return G.myEmote ? { ...G.myEmote } : null; },
+    get weather() { return S?.weather || null; },
+    get traces() { return traceList(); },
+    get traceSlots() { return CFG.traceSlots || []; },
+    bgmState: AUDIO.bgmState,
+    moodFor: AUDIO.moodFor,
+    setRain: AUDIO.setRain,
+    get coopFx() { return (G.coopFx || []).length; },
+    rainWet,
   };
 }

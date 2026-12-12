@@ -3,7 +3,7 @@ import { $, G, IS_MOBILE } from './core.js';
 import { CFG, CHARS, S, applyState, loadConfig } from './state.js';
 import { resize } from './view.js';
 import { api, applyClock, clearSession, connectWS, refreshStateSoon, saveSession, restoreSession, sendPos } from './net.js';
-import { muted, sfx } from './audio.js';
+import { muted, sfx, startBgm } from './audio.js';
 import { updateNPCs } from './npc.js';
 import { movePlayer, setCamera, updateDust } from './player.js';
 import { updateFx } from './fx.js';
@@ -145,6 +145,7 @@ function startGame() {
   renderHUD();
   resize();
   connectWS();
+  startBgm();   // v21 — 첫 제스처 뒤부터 잔잔한 BGM 이 흐릅니다.
   setTimeout(() => showPlaceBanner(G.scene), 400);   // v19 — 접속 직후 한 번
   clearInterval(startGame.clock);
   startGame.clock = setInterval(async () => {

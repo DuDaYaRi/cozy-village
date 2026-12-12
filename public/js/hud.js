@@ -3,7 +3,7 @@ import { $, CLK, G, IS_MOBILE, T } from './core.js';
 import { CFG, ICONS, S } from './state.js';
 import { toScreen } from './view.js';
 import { clockMinute, ws } from './net.js';
-import { sfx } from './audio.js';
+import { moodFor, setBgmMood, sfx } from './audio.js';
 import { isMap, mapOf, sceneOfPeer, tileOfFeet } from './map.js';
 import { toolLevel } from './tools.js';
 import { binNear, boardNear, inFarmTile, jarAhead, nearPoint } from './interact.js';
@@ -77,6 +77,7 @@ export function renderHUD() {
   const h12 = hh % 12 === 0 ? 12 : hh % 12;
   $('#clock-time').textContent = `${ampm} ${h12}:${String(mm).padStart(2, '0')}`;
   $('#clock-season').textContent = ['봄', '여름', '가을', '겨울'][Math.floor((CLK.day - 1) / 28) % 4];
+  renderWeather();
 
   const friends = $('#friends');
   const peers = [...G.peers.values()];
@@ -352,6 +353,8 @@ export function tickHud() {
   $('#clock-time').textContent = `${ampm} ${h12}:${String(mm).padStart(2, '0')}`;
   updateLabels();
   updatePopups();
+  // v21 — 시간대에 맞춰 BGM 분위기를 바꿉니다(같은 값이면 아무 일도 없음).
+  setBgmMood(moodFor(clockMinute()));
   if (!tickHud.goalsAt || performance.now() - tickHud.goalsAt > 900) {
     tickHud.goalsAt = performance.now();
     renderGoals();
@@ -376,6 +379,23 @@ export function flashToolChip(text = null, ms = 1200) {
   el.classList.add('show');
   clearTimeout(chipTimer);
   chipTimer = setTimeout(() => { el.classList.remove('show'); el.innerHTML = chipText(); }, ms);
+}
+
+// ── v21 날씨 표시 ─────────────────────────────────────────
+// 서버가 계산한 오늘/내일 날씨를 그대로 보여 줍니다(클라이언트가 따로 추첨하지 않음).
+function weatherLabel(w) {
+  return w === 'rain' ? '비' : '맑음';
+}
+export function renderWeather() {
+  const el = document.getElementById('clock-weather');
+  if (!el) return;
+  const w = S?.weather;
+  if (!w) { el.hidden = true; return; }
+  el.hidden = false;
+  const rain = w.today === 'rain';
+  el.textContent = rain ? '🌧' : '☀';
+  el.title = `오늘 ${weatherLabel(w.today)} · 내일 ${weatherLabel(w.tomorrow)}`;
+  el.classList.toggle('rain', rain);
 }
 
 export function toast(msg, ms = 2600) {

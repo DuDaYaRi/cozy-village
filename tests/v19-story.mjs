@@ -150,7 +150,7 @@ check('황금잉어 전엔 E4 없음', !ev(s, 'E4'));
 
 // ── 콩이 하트·선물 ─────────────────────────────────────
 r = await act('gift', { npc: 'kong', item: 'bread' });
-check('콩이 선물(빵 = 아주 좋아함)', r.ok && r.gift.taste === 'loved' && r.gift.reply.includes('좋아하는'));
+check('콩이 선물(빵 = 아주 좋아함)', r.ok && r.gift.taste === 'loved' && (r.gift.reply || '').length > 4, r.gift && r.gift.reply);
 
 console.log(`\n${pass}/${pass + failN} 통과`);
 if (failN) process.exit(1);

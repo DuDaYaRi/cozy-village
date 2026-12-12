@@ -1,6 +1,6 @@
 // 포근한 마을 — 서버 통신: REST API · 세션 · 웹소켓 · 시계 동기화
 import { CLK, G, clamp } from './core.js';
-import { S, applyState } from './state.js';
+import { CFG, S, applyState } from './state.js';
 import { onNewDay, setDreamText } from './days.js';
 import { pushChat, toast } from './hud.js';
 
@@ -92,8 +92,31 @@ export function connectWS() {
     } else if (m.t === 'wave') {
       const p = G.peers.get(m.from);
       if (p) p.waveUntil = performance.now() + 1400;
+    } else if (m.t === 'emote') {
+      // v21 — 친구 머리 위 이모티콘. 이벤트로만 오므로 새로 접속한 사람에게는 안 보입니다.
+      const p = G.peers.get(m.from);
+      if (p) { p.emote = m.e; p.emoteUntil = performance.now() + 1300; }
+    } else if (m.t === 'bonus') {
+      // 협동 보너스 — 두 사람 사이에 작은 하트가 떠오릅니다(꾸밈용).
+      const p = G.peers.get(m.from);
+      if (p) (G.coopFx || (G.coopFx = [])).push({ x: (p.rx + G.player.x) / 2, y: (p.ry + G.player.y) / 2 - 30, at: performance.now(), kind: m.kind || 'bonus' });
+    } else if (m.t === 'gift') {
+      // 내가 받은 선물만 알림 — 재고는 state 새로고침이 반영합니다.
+      if (m.to === S?.me?.id) {
+        toast(`${m.name} 님이 ${(CFG.items[m.item] || {}).name || m.item} ${m.qty}개를 건넸어요`, 2600);
+      }
     }
   };
+}
+
+/** v21 — 친구 화면에 협동 보너스 연출을 알립니다. */
+export function sendBonus(kind) {
+  try { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'bonus', kind })); } catch { /* noop */ }
+}
+
+/** v21 — 아이템을 건넨 사실을 친구 화면에 알립니다(서버 상태는 응답이 따로 반영). */
+export function sendGiftMsg(to, item, qty) {
+  try { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: 'gift', to, item, qty })); } catch { /* noop */ }
 }
 
 export function sendPos(force = false) {

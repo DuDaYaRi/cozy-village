@@ -106,8 +106,16 @@ export function onNewDay(day, reason) {
 
 export let shownMorning = 0;
 
-export function morningSummary(rep) {
-  if (!rep || !rep.items.length) return '어제는 상자에 넣어 둔 게 없었어요. 오늘 첫 수확을 노려 봐요.';
+/** v21 — 아침 안내에 오늘 날씨·자동 물주기·내일 예보를 한 줄. */
+export function weatherLine() {
+  const w = S?.weather;
+  if (!w) return '';
+  const today = w.today === 'rain' ? '오늘은 비가 와요. 밭에는 물이 자동으로 들었어요.' : '오늘은 맑아요.';
+  const tomorrow = w.tomorrow === 'rain' ? ' 내일은 비 소식이 있어요.' : ' 내일도 맑을 거예요.';
+  return `<div class="m-line weather">${w.today === 'rain' ? '🌧 ' : '☀ '}${today}${tomorrow}</div>`;
+}
+
+export function morningSummary(rep) {  if (!rep || !rep.items.length) return '어제는 상자에 넣어 둔 게 없었어요. 오늘 첫 수확을 노려 봐요.';
   const list = [...rep.items].sort((a, b) => b.qty - a.qty);
   const top = list[0];
   const others = list.length - 1;
@@ -142,6 +150,7 @@ export function showMorning(day, from) {
     </div>
     ${rows ? `<div class="m-list">${rows}</div>` : '<div class="m-empty">어제는 상자에 넣어 둔 게 없어요</div>'}
     <div class="m-line">${morningSummary(rep)}</div>
+    ${weatherLine()}
     <div class="m-foot"><span>기력이 가득 찼어요</span><span class="m-chip">🌱 농사 Lv.${farmLv}</span></div>`;
   $('#morning').hidden = false;
   paintModalIcons();

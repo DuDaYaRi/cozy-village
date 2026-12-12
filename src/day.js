@@ -1,6 +1,7 @@
 // 포근한 마을 v6 — 하루 마감(출하 정산 · 작물 성장 · 기력 회복)
 import { CROPS, inFarm, respawnPlan } from './world.js';
 import { maxStamina } from './life.js';
+import { weatherOf } from '../public/js/weather.js';
 
 export async function ensureVillage(env, village) {
   let row = await env.DB.prepare('SELECT code, day FROM villages WHERE code = ?').bind(village).first();
@@ -56,6 +57,9 @@ export async function advanceDay(env, village, expectedDay, opts = {}) {
   const day = row.day;
   if (expectedDay && Number(expectedDay) !== day) return { ok: false, already: true, day };
   const next = day + 1;
+  // v21 — 다음 날이 비면 밭 전체에 물이 듭니다. 아래 성장 UPDATE 가 '오늘 물을 준 밭'을 보고 자라게 한
+  // 뒤에 watered_day 를 새 날로 바꿔 두면, 다음 날 물을 주지 않아도 한 번 더 자랍니다(자동 물주기).
+  const rainNext = weatherOf(village, next) === 'rain';
 
   // 정산할 출하 — 그날 이전에 남은 것까지 함께 (경합으로 남은 행이 묻히지 않게)
   const ship = await env.DB.prepare(
@@ -93,6 +97,12 @@ export async function advanceDay(env, village, expectedDay, opts = {}) {
     'UPDATE plots SET growth = growth + CASE WHEN item IS NOT NULL AND watered_day = ? THEN 1 ELSE 0 END, watered_day = 0 ' +
     `WHERE village = ? AND ${ON_DAY}`
   ).bind(day, village, ...g));
+  // 2-1) 비 오는 날 자동 물주기 — 성장 판정이 끝난 뒤에 새 날짜로 표시합니다(순서를 바꾸면 하루 더 자랍니다).
+  if (rainNext) {
+    stmts.push(env.DB.prepare(
+      `UPDATE plots SET watered_day = ? WHERE village = ? AND item IS NOT NULL AND ${ON_DAY}`
+    ).bind(next, village, ...g));
+  }
   // 3) 기력 회복 (잠들지 못하고 날이 바뀐 경우엔 조금 덜)
   // v17: 회관 1단계를 고치면 최대 기력이 늘어납니다(0006 전이면 기본 100).
   const cap = await maxStamina(env, village);
@@ -116,7 +126,7 @@ export async function advanceDay(env, village, expectedDay, opts = {}) {
   }
 
   const reports = Object.fromEntries(Object.entries(perPlayer).map(([pl, p]) => [pl, { total: p.total, items: Object.values(p.byItem) }]));
-  return { ok: true, day: next, from: day, reports, respawned };
+  return { ok: true, day: next, from: day, reports, respawned, weather: weatherOf(village, next) };
 }
 
 /** shipment_reports 행 하나를 아침 정산 화면용 { day, total, items } 로 바꿉니다. */

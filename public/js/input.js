@@ -6,11 +6,13 @@ import { session } from './net.js';
 import { sfx, toggleMute, unlockAudio } from './audio.js';
 import { findPath, tileOfFeet } from './map.js';
 import { clearKeys, joy, pressKey, releaseKey, screenToWorld } from './player.js';
-import { action, anyAction, currentSeedList, interact, modalOpen, setTool, useTool } from './interact.js';
+import { action, anyAction, coopFeedback, currentSeedList, hereNow, interact, modalOpen, nearbyPeer, setTool, useTool } from './interact.js';
 import { closeModal, itemName, openBag, openBin, openHelp, openInvite, openSeedPicker, openShop, paintModalIcons } from './modals.js';
 import { TOOL_META, flashToolChip, showLevelUp, submitChat, toast, toggleChat } from './hud.js';
 import { doPart, endScene, npcPart, sceneNext, sceneOpen } from './story.js';
 import { FISHING, fishingPress, onLifeModalClick, openGiftPicker } from './life.js';
+import { EMOTES, sendEmote } from './emotes.js';
+import { sendGiftMsg } from './net.js';
 
 // ── 이벤트 ──────────────────────────────────────────────
 export function setupInput() {
@@ -61,6 +63,9 @@ export function setupInput() {
       if (!$('#chatbar').hidden) { submitChat(); e.preventDefault(); return; }
     }
     if (e.code === 'KeyM') toggleMute();
+    // v21 — 이모티콘 단축키 Z·X·C·V·B (채팅 입력 중에는 위에서 걸러집니다)
+    const emoteKey = { KeyZ: 'heart', KeyX: 'hi', KeyC: 'wow', KeyV: 'star', KeyB: 'note' }[e.code];
+    if (emoteKey) { e.preventDefault(); sendEmote(emoteKey); return; }
   });
   window.addEventListener('keyup', (e) => {
     if (KEY[e.code]) releaseKey(KEY[e.code]);
@@ -131,6 +136,22 @@ export function setupInput() {
       openBin();
       return;
     }
+    // v21 — 친구에게 아이템 건네기
+    const give = e.target.closest('[data-give]');
+    if (give) {
+      const peer = nearbyPeer(72);
+      if (!peer) { toast('건넬 친구가 가까이 있어야 해요'); return; }
+      const item = give.dataset.give;
+      const res = await action('give', { to: peer.id, item, qty: 1, ...hereNow() });
+      if (res?.gift) {
+        sfx('pickup');
+        toast(`${res.gift.name} 님에게 ${itemName(item)} 1개를 건넸어요`);
+        sendGiftMsg(peer.id, item, 1);
+        coopFeedback(res);
+        openBag();
+      }
+      return;
+    }
     const eat = e.target.closest('[data-eat]');
     if (eat) {
       const res = await action('eat', { item: eat.dataset.eat });
@@ -154,6 +175,7 @@ export function setupInput() {
 
   // 상단 버튼
   $('#mute-btn').addEventListener('click', toggleMute);
+  setupEmoteBar();
   $('#help-btn').addEventListener('click', openHelp);
   $('#invite-btn').addEventListener('click', openInvite);
   $('#bag-btn').addEventListener('click', () => { if (S) openBag(); });
@@ -386,9 +408,32 @@ export function setupJoystick() {
   });
 }
 
+const EMOTE_GLYPH = { heart: '❤️', hi: '👋', wow: '❗', star: '⭐', note: '♪' };
+
+/** v21 — 모바일 🙂 버튼으로 여는 이모티콘 5칸. PC 는 Z·X·C·V·B. */
+function setupEmoteBar() {
+  const bar = $('#emote-bar');
+  if (!bar) return;
+  bar.innerHTML = EMOTES.map((e) =>
+    `<button type="button" data-emote="${e.id}" title="${e.tip}" aria-label="${e.name} · ${e.tip}">${EMOTE_GLYPH[e.id] || '•'}</button>`).join('');
+  bar.addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-emote]');
+    if (!b) return;
+    sendEmote(b.dataset.emote);
+    bar.hidden = true;
+  });
+  const btn = $('#emote-btn');
+  if (btn) {
+    btn.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
+      bar.hidden = !bar.hidden;
+      sfx('ui');
+    });
+  }
+}
+
 export function setupActionButton() {
-  const btn = $('#action-btn');
-  btn.addEventListener('pointerdown', (e) => {
+  const btn = $('#action-btn');  btn.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     try { btn.setPointerCapture(e.pointerId); } catch { /* noop */ }
     sfx('ui');

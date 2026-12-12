@@ -11,6 +11,8 @@ import { areaShape, areaTiles, tileReady } from './tools.js';
 import { modalOpen, targetActionInfo } from './interact.js';
 import { FISHING, drawBobber, drawFestival, drawFishingUI } from './life.js';
 import { drawStoryFx } from './story.js';
+import { drawRain } from './weatherfx.js';
+import { drawTraces } from './traces.js';
 
 export let now = 0;
 
@@ -137,6 +139,7 @@ export function render(t) {
   drawSkyline();
   drawGround(t);
   drawTarget();
+  drawTraces(t, minute);
   drawObjects();
   drawHover();
   drawFestival(t);
@@ -144,6 +147,7 @@ export function render(t) {
   drawBobber(t);
   drawFx();
   drawDust();
+  drawRain(t);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   drawAmbient(minute);
   drawFishingUI(t);

@@ -4,6 +4,7 @@ import { G } from './core.js';
 import { buildCollision, key, obstaclesMap } from './map.js';
 import { initNPCs } from './npc.js';
 import { renderHUD, showLevelUp } from './hud.js';
+import { setRain } from './audio.js';
 import { maybeShowEnding, onHallFinished } from './life.js';
 import { onStoryState } from './story.js';
 
@@ -31,6 +32,8 @@ export function predict(mutate) {
 export function applyState(st) {
   const prev = S;
   S = st;
+  // v21 — 날씨는 서버가 계산해 내려 줍니다. 비가 오면 빗소리도 같이 켜고 끕니다.
+  try { setRain(st.weather?.today === 'rain'); } catch { /* noop */ }
   OBS = obstaclesMap();
   PLOT_MAP = new Map(st.plots.map((p) => [key(p.gx, p.gy), p]));
   if (!G.player.placed) {

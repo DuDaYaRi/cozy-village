@@ -201,7 +201,9 @@ export async function startFishing(w) {
   if (!res?.cast) { FISHING.phase = null; return; }
   FISHING.cast = res.cast;
   FISHING.phase = 'wait';
-  FISHING.biteAt = performance.now() + 1500 + Math.random() * 2600;
+  // v21 — 비 오는 날은 입질이 1.5배 빨리 옵니다.
+  const wait = 1500 + Math.random() * 2600;
+  FISHING.biteAt = performance.now() + wait / (res.cast.rain ? 1.5 : 1);
   setTimeout(() => sfx('splash'), 120);
 }
 

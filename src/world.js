@@ -1,5 +1,6 @@
 // 포근한 마을 v6 — 픽셀 도트 세계 데이터
 // 서버와 클라이언트가 같은 지도를 쓰도록 /api/config 로 그대로 내려 줍니다.
+import { HEART_TALK, GIFT_REPLY } from './talk.js';
 
 export const TILE = 16;
 // v17 — 농장과 마을을 서로 다른 지도로 나눴습니다(스타듀밸리처럼 큰길 끝에서 넘어갑니다).
@@ -511,6 +512,14 @@ export function buildVillageObjects() {
 export const OBJECTS = buildFarmObjects();
 export const VILLAGE_OBJECTS = buildVillageObjects();
 
+// v21 — 생활 흔적(등불·화분·꽃길·깃발)을 놓을 자리. 광장 기존 소품 옆이라 길을 막지 않습니다.
+// 충돌 판정에는 넣지 않고(장식 전용) 그림만 그립니다. 좌표는 마을 지도 기준.
+export const TRACE_SLOTS = [
+  { x: 8, y: 17 }, { x: 21, y: 17 }, { x: 8, y: 26 }, { x: 21, y: 26 },
+  { x: 11, y: 18 }, { x: 15, y: 18 }, { x: 11, y: 22 }, { x: 15, y: 22 },
+  { x: 9, y: 21 }, { x: 17, y: 23 },
+];
+
 // ── 마을 생성 시 뿌리는 농장 장애물 ────────────────────────
 /** v20 2단계 — 농장 어디에 장애물·자원이 생기면 안 되는 자리(집·마당·출하 상자·표지판·허수아비·건초·출입로). */
 export function farmSpawnBanned(gx, gy) {
@@ -647,15 +656,20 @@ export const FISHING = {
 
 export function fishCap(day) { return day <= 3 ? FISHING.capEarly : FISHING.cap; }
 
-/** 지금 시간대에 낚일 수 있는 물고기 중 하나를 고릅니다. legendOk 가 아니면 전설은 빼요. */
-export function pickFish(minute, rnd, legendOk) {
+/** 지금 시간대에 낚일 수 있는 물고기 중 하나를 고릅니다. legendOk 가 아니면 전설은 빼요.
+ *  opts.rain — 비 오는 날에는 희귀(보통·어려움) 가중치를 두 배로(전설은 그대로, 상한·성공 처리 무변경). */
+export function pickFish(minute, rnd, legendOk, opts = {}) {
   const band = bandOf(minute);
   const pool = Object.entries(FISH).filter(([, f]) =>
     (f.time === 'any' || f.time === band) && (legendOk || f.tier !== 'legend'));
-  const total = pool.reduce((n, [, f]) => n + FISH_TIERS[f.tier].weight, 0);
+  const weightOf = (f) => {
+    const base = FISH_TIERS[f.tier].weight;
+    return opts.rain && (f.tier === 'normal' || f.tier === 'hard') ? base * 2 : base;
+  };
+  const total = pool.reduce((n, [, f]) => n + weightOf(f), 0);
   let r = rnd() * total;
   for (const [id, f] of pool) {
-    r -= FISH_TIERS[f.tier].weight;
+    r -= weightOf(f);
     if (r <= 0) return id;
   }
   return pool[0][0];
@@ -1049,6 +1063,10 @@ export function makeRequests(village, day, hallStage) {
 }
 
 export function publicConfig() {
+  // v21 — 하트 단계별 대사는 src/talk.js 가 정본. VILLAGER_LIFE.heartLines 는 폴백으로 남깁니다.
+  for (const [id, rep] of Object.entries(GIFT_REPLY)) {
+    if (VILLAGER_LIFE[id]) VILLAGER_LIFE[id].giftReplies = { ...VILLAGER_LIFE[id].giftReplies, ...rep };
+  }
   return {
     tile: TILE,
     mapW: MAP_W,
@@ -1101,6 +1119,8 @@ export function publicConfig() {
     pickles: PICKLES,
     friendship: FRIENDSHIP,
     villagerLife: VILLAGER_LIFE,
+    heartTalk: HEART_TALK,
+    traceSlots: TRACE_SLOTS,
     heartRewards: HEART_REWARDS,
     hallStages: HALL_STAGES,
     ending: ENDING,

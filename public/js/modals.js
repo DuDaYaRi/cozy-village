@@ -4,7 +4,7 @@ import { CFG, ICONS, S } from './state.js';
 import { session } from './net.js';
 import { sfx } from './audio.js';
 import { toolLevel } from './tools.js';
-import { currentSeedList } from './interact.js';
+import { currentSeedList, nearbyPeer } from './interact.js';
 import { bagTab, collectionHTML, villageTabHTML } from './life.js';
 
 // ── 모달: 상점 · 가방 · 출하 ─────────────────────────────
@@ -128,11 +128,13 @@ export function openBin() {
 export function openBag() {
   sfx('ui');
   const items = Object.entries(S.inventory).filter(([, q]) => q > 0);
+  const peer = nearbyPeer(72);   // v21 — 가까이에 친구가 있을 때만 '건네기' 버튼
   const rows = items.map(([id, qty]) => {
     const meta = CFG.items[id] || { name: id, price: 0 };
     const eat = meta.stamina ? `<button data-eat="${id}">먹기 +${meta.stamina}</button>` : '';
+    const give = peer ? `<button class="give-btn" data-give="${id}" title="${peer.name} 님에게 1개 건네기">건네기</button>` : '';
     return `<div class="row">${icon(id)}<div class="nm">${itemName(id)} ×${qty}
-      <small>${meta.stamina ? '기력 회복' : '출하 ' + meta.price + ' G'}</small></div>${eat}</div>`;
+      <small>${meta.stamina ? '기력 회복' : '출하 ' + meta.price + ' G'}</small></div>${eat}${give}</div>`;
   }).join('');
   const f = S.me.farming || { level: 0, pct: 0, need: 0, next: null };
   const grades = ['hoe', 'water'].map((tool) => {
@@ -171,7 +173,9 @@ export function openSeedPicker(cb) {
 
 export function openHelp() {
   openModal(`<h2>조작 방법</h2>
-    <p><b>PC</b> · WASD/방향키 이동 · Space 도구 사용 · E 상호작용 · 1~8 도구 · 클릭 이동/사용 · M 소리 · Enter 채팅</p>
+    <p><b>PC</b> · WASD/방향키 이동 · Space 도구 사용 · E 상호작용 · 1~8 도구 · 클릭 이동/사용 · M 소리 · Enter 채팅 · <b>Z·X·C·V·B 이모티콘</b></p>
+    <p><b>친구와 함께</b> · Z 하트 · X 인사 · C 느낌표 · V 별 · B 음표로 머리 위에 표시해요. 가까이서 같이 밭일하면 기력이 조금 덜 들고, 가방에서 '건네기'로 아이템을 나눌 수 있어요.</p>
+    <p><b>날씨</b> · 비 오는 날은 밭에 물이 자동으로 들고, 낚시에 희귀한 물고기가 더 잘 물려요. 위쪽 날씨 아이콘에 커서를 올리면 내일 예보를 볼 수 있어요.</p>
     <p><b>PC 마우스</b> · 휠을 굴리면 도구가 바뀌어요(아래=오른쪽 칸, 위=왼쪽 칸) · Ctrl+휠이나 +/− 키로 화면 배율 2~4단계 · 0 키로 처음 배율 · 커서가 올라간 칸은 쓸 수 있으면 노란 테두리</p>
     <p><b>모바일</b> · 왼쪽 조이스틱 이동 · A 버튼 도구/대화 · 아래 핫바로 도구 전환 · 두 손가락 핀치로 화면 배율</p>
     <p><b>농사</b> · 괭이로 밭을 갈고 → 씨앗을 심고 → 매일 물을 주면 자라요 → 손으로 수확 → 출하 상자에 넣으면 다음 날 아침 정산!</p>

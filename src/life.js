@@ -6,6 +6,7 @@ import {
   HALL_STAGES, fishCap, pickFish, giftTaste, heartsOf, maxStaminaFor, makeRequests,
   VILLAGERS, STORY, STORY_BY_ID, VILLAGE_OBJECTS, TILE,
 } from './world.js';
+import { weatherOf } from '../public/js/weather.js';
 
 const VILLAGERS_IDS = Object.keys(VILLAGER_LIFE);
 
@@ -302,12 +303,14 @@ async function fishCast(env, me, day, p, minute) {
   const meta = await villageMeta(env, me.village);
   const momo = await env.DB.prepare('SELECT points FROM friendship WHERE player = ? AND villager = ?').bind(me.id, 'momo').first();
   const legendOk = meta.hallStage >= 4 || heartsOf(momo?.points) >= 4;
-  const fish = pickFish(minute, Math.random, legendOk);
+  // v21 — 비 오는 날: 희귀 어종 가중치 2배(전설 제외) · 입질 빨라짐(클라이언트가 1.5배로 당깁니다). 상한은 그대로.
+  const rain = weatherOf(me.village, day) === 'rain';
+  const fish = pickFish(minute, Math.random, legendOk, { rain });
   await env.DB.prepare('UPDATE fishing SET pending = ?, cast_at = ? WHERE player = ? AND day = ?')
     .bind(fish, Date.now(), me.id, day).run();
   const tier = FISH[fish].tier;
   // 클라이언트에는 어떤 물고기인지 숨기고 난이도만 알려 줍니다(잡은 뒤에 공개).
-  return ok({ cast: { tier, ...FISH_TIERS[tier], weight: undefined } });
+  return ok({ cast: { tier, ...FISH_TIERS[tier], weight: undefined, rain } });
 }
 
 async function fishReel(env, me, day, p) {

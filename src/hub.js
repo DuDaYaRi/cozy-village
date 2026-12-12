@@ -4,6 +4,10 @@
 import { CLOCK } from './world.js';
 import { advanceDay, ensureVillage } from './day.js';
 
+// v21 — 머리 위 이모티콘 5종. 서버는 이 목록 밖의 값을 버립니다(클라이언트 DOM/그림 오염 방지).
+const EMOTES = new Set(['heart', 'hi', 'wow', 'star', 'note']);
+const EMOTE_COOLDOWN = 1000;   // 1초에 한 번만 — 도배 방지
+
 export class VillageHub {
   constructor(state, env) {
     this.state = state;
@@ -107,6 +111,10 @@ export class VillageHub {
       await this.syncClock();
       return this.json(this.publicClock());
     }
+    // v21 — Worker(거리 판정)가 묻는 실시간 위치 목록. 토큰은 붙이지 않고 좌표·장면만 돌려줍니다.
+    if (path.endsWith('/peers')) {
+      return this.json({ peers: this.peerList() });
+    }
     if (path.endsWith('/sleep') && request.method === 'POST') {
       const player = url.searchParams.get('p') || '';
       return this.json(await this.sleep(player));
@@ -200,6 +208,20 @@ export class VillageHub {
     return ws.deserializeAttachment() || {};
   }
 
+  /** 이 마을에 지금 붙어 있는 사람들의 위치 — 2인 협동 거리 판정용. */
+  peerList() {
+    const out = [];
+    for (const ws of this.state.getWebSockets()) {
+      const a = ws.deserializeAttachment();
+      if (!a || !a.id) continue;
+      out.push({
+        id: a.id, name: a.name || '', x: a.x, y: a.y,
+        scene: a.scene || 'farm', dir: a.dir || 'down', workAt: Number(a.workAt) || 0,
+      });
+    }
+    return out;
+  }
+
   async sleptToday(day) {
     const rows = await this.env.DB.prepare('SELECT player FROM sleeps WHERE village = ? AND day = ?')
       .bind(this.village, day).all();
@@ -264,8 +286,27 @@ export class VillageHub {
         tool: String(msg.tool || 'hoe').slice(0, 10),
         swing: Math.max(0, Math.min(9, Number(msg.swing) || 0)),
       };
+      // v21 — 도구를 휘두르는 순간을 '일하는 중'으로 기록(동시 작업 보너스 판정).
+      if (a.swing) a.workAt = Date.now();
       ws.serializeAttachment(a);
       this.broadcast({ t: 'pos', p: a }, ws);
+    } else if (msg.t === 'emote') {
+      const e = String(msg.e || '');
+      if (!EMOTES.has(e)) return;
+      const a = this.peerOf(ws);
+      const now = Date.now();
+      if (now - (Number(a.lastEmote) || 0) < EMOTE_COOLDOWN) return;
+      a.lastEmote = now;
+      ws.serializeAttachment(a);
+      this.broadcast({ t: 'emote', from: a.id, name: a.name || '', e }, ws);
+    } else if (msg.t === 'bonus') {
+      // 꾸밈용 — 협동 보너스가 났다는 사실만 알립니다(서버 상태는 따로 새로고침).
+      const kind = String(msg.kind || '').slice(0, 12);
+      this.broadcast({ t: 'bonus', from: me.id, name: me.name || '', kind, x: me.x, y: me.y }, ws);
+    } else if (msg.t === 'gift') {
+      const item = String(msg.item || '').slice(0, 24);
+      const qty = Math.max(1, Math.min(999, Number(msg.qty) || 1));
+      this.broadcast({ t: 'gift', from: me.id, name: me.name || '', to: String(msg.to || ''), item, qty }, ws);
     } else if (msg.t === 'chat') {
       const text = String(msg.text || '').trim().slice(0, 80);
       if (!text) return;

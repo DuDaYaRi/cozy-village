@@ -77,6 +77,7 @@
           <b id="clock-day">1일차</b>
           <i id="clock-season">봄</i>
           <em id="clock-time">오전 6:00</em>
+          <span id="clock-weather" class="wx" hidden></span>
         </div>
         <div class="stamina-wrap">
           <span class="stamina-label">기력</span>
@@ -154,11 +155,15 @@
     <!-- 도구·줌 칩 — PC에서는 휠로 바꿀 때만 잠깐, 모바일 가로에서는 상시 -->
     <div class="tool-chip" id="tool-chip"><b>괭이</b></div>
 
+    <!-- v21 이모티콘: PC 는 Z·X·C·V·B, 모바일은 🙂 버튼 -->
+    <div class="emote-bar" id="emote-bar" hidden></div>
+
     <!-- 모바일 조작 -->
     <div class="mobile-pad" id="mobile-pad" hidden>
       <div class="joy-zone" id="joy-zone"></div>
       <div class="joystick" id="joystick"><div class="stick" id="stick"></div></div>
       <button class="action-btn" id="action-btn" aria-label="도구 사용"><i>A</i></button>
+      <button class="emote-toggle" id="emote-btn" aria-label="이모티콘">🙂</button>
       <button class="chat-toggle" id="chat-toggle" aria-label="채팅">💬</button>
     </div>
   </div>

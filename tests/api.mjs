@@ -20,7 +20,7 @@ const act = (s, type, payload = {}) => post('/api/action', { ...auth(s), type, p
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const health = await (await fetch(BASE + '/health')).json();
-check('버전 v17', /^v17-/.test(health.version), health.version);
+check('버전 v21', /^v2[01]-/.test(health.version), health.version);
 
 // ── 1. 마을 만들기 · 새 필드 ───────────────────────
 const created = await post('/api/village/create', { name: '유준', character: 'boy', shirt: 'blue' });
@@ -46,8 +46,9 @@ check('업그레이드 가격 1,200 / 3,000 / 7,000',
 check('농사 임계값 40/120/260/480/800', (C.farming.thresholds || []).join(',') === '40,120,260,480,800', JSON.stringify(C.farming.thresholds));
 
 // ── 2. 넓은 밭 자리 찾기 ───────────────────────────
-function freeRowSync(n, plots) {
-  const obs = new Set(st0.obstacles.map((o) => o.gx + ',' + o.gy));
+function freeRowSync(n, plots, obsNow) {
+  // 현재 장애물 기준으로 고릅니다(하루 넘기며 자원이 다시 뿌려진 자리를 피하려고).
+  const obs = obsNow || new Set(st0.obstacles.map((o) => o.gx + ',' + o.gy));
   const used = new Set(plots.map((p) => p.gx + ',' + p.gy));
   for (let gy = 15; gy <= 30; gy++) {
     for (let gx = 6; gx + n - 1 <= 27; gx++) {
@@ -83,7 +84,7 @@ async function freeBlock() {
 async function freeRow(n) {
   const st = await get('/api/state', s1);
   curPlots = st.plots || [];
-  return freeRowSync(n, curPlots);
+  return freeRowSync(n, curPlots, new Set((st.obstacles || []).map((o) => o.gx + ',' + o.gy)));
 }
 const row1 = await freeRow(3);
 const row2 = await freeRow(5);
@@ -188,7 +189,7 @@ check('친구 도구는 그대로 0 (서로 영향 없음)', (await get('/api/st
 // ── 9. 기존 기능 회귀 ─────────────────────────────
 const r3 = await freeRow(1);
 const till1 = await act(s2, 'till', { gx: r3.gx, gy: r3.gy });
-check('기본 괭이 1칸 (회귀)', till1.ok && till1.applied === 1, `applied ${till1.applied}`);
+check('기본 괭이 1칸 (회귀)', till1.ok && till1.applied === 1, `applied ${till1.applied} ${till1.error || ''} @${r3 && r3.gx},${r3 && r3.gy}`);
 const preClear = await get('/api/state', s1);
 const clr = preClear.obstacles[0];
 const cleared = await act(s1, 'clear', { gx: clr.gx, gy: clr.gy, tool: { weed: 'scythe', branch: 'scythe', stone: 'pickaxe', tree: 'axe', sapling: 'axe', berry: 'hand' }[clr.kind] });

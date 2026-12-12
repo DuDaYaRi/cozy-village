@@ -1,9 +1,9 @@
 // 포근한 마을 — 상호작용: 도구 사용 · 서버 동작 요청 · 대화
 import { $, CLK, G, T, swingOf } from './core.js';
 import { CFG, OBS, PLOT_MAP, S, applyState, predict } from './state.js';
-import { api, clockMinute, notifyPeers, refreshStateSoon } from './net.js';
+import { api, clockMinute, notifyPeers, refreshStateSoon, sendBonus } from './net.js';
 import { sfx } from './audio.js';
-import { isMap, jarSlotAt, key, sceneGround, solidAt, targetTile, tileOfFeet } from './map.js';
+import { isMap, jarSlotAt, key, sceneGround, sceneOfPeer, solidAt, targetTile, tileOfFeet } from './map.js';
 import { swingProgress } from './actors.js';
 import { dropGhost, hitFeel, impactFx, spawnGhost } from './fx.js';
 import { areaShape, areaTiles } from './tools.js';
@@ -12,12 +12,42 @@ import { openBin, openSeedPicker, openShop } from './modals.js';
 import { pickupPopup, renderHUD, toast } from './hud.js';
 import { doPart, endScene, npcPart, sceneOpen, setFace, spotPart, villagerVisible } from './story.js';
 import { FISHING, endingOpen, fishingPress, heartsText, onHeart, openBoard, openHall, openJar, startFishing } from './life.js';
+import { pickHeartLine } from './talk.js';
 
 // ── 상호작용 ────────────────────────────────────────────
 export function modalOpen() { return !$('#modal').hidden || !$('#morning').hidden || endingOpen() || sceneOpen(); }
 
 export function nearPoint(px, py, r = 26) {
   return Math.hypot(G.player.x - px, G.player.y - py) < r;
+}
+
+/** v21 — 서버가 동시 작업을 판정할 때 쓰는 내 실시간 위치·장면. */
+export function hereNow() {
+  return { x: Math.round(G.player.x), y: Math.round(G.player.y), scene: G.scene };
+}
+
+/** v21 — 협동 보너스가 났을 때 양쪽에 보여 줄 피드백. */
+export function coopFeedback(res) {
+  const c = res && res.coop;
+  if (!c) return;
+  if (c.kind === 'water') toast(c.extra ? `친구와 함께라 ${c.extra}칸을 더 물을 줬어요` : '친구와 함께 물을 줬어요', 1900);
+  else if (c.kind === 'harvest') toast('함께 일해서 보너스 수확 확률이 올랐어요', 1900);
+  else toast(`친구와 함께라 기력이 ${Math.max(1, c.save || 1)} 덜 들었어요`, 1900);
+  sendBonus(c.kind);
+  (G.coopFx || (G.coopFx = [])).push({ x: G.player.x, y: G.player.y - 30, at: performance.now(), kind: c.kind });
+}
+
+/** v21 — 같은 장면에서 가장 가까운 친구(기본 72px). 없으면 null. */
+export function nearbyPeer(max = 72) {
+  let best = null, bd = max;
+  for (const p of G.peers.values()) {
+    if (sceneOfPeer(p) !== G.scene) continue;
+    const px = Number.isFinite(p.rx) ? p.rx : p.x;
+    const py = Number.isFinite(p.ry) ? p.ry : p.y;
+    const d = Math.hypot(px - G.player.x, py - G.player.y);
+    if (d < bd) { bd = d; best = p; }
+  }
+  return best;
 }
 
 export function npcNear() {
@@ -247,7 +277,7 @@ export async function useTool() {
     pickupPopup(rule.item, rule.qty, tg);
     sfx('pickup');
     markPickup(t0);
-    action('clear', { gx: tg.gx, gy: tg.gy, tool: rule.tool }, {
+    action('clear', { ...hereNow(), gx: tg.gx, gy: tg.gy, tool: rule.tool }, {
       undo: (s, res) => {
         s.inventory[rule.item] = Math.max(0, (s.inventory[rule.item] || 0) - rule.qty);
         if (res.error !== 'too_tired') s.me.stamina += cost;
@@ -255,7 +285,7 @@ export async function useTool() {
         // 친구가 먼저 치운 경우가 아니면 장애물을 다시 세웁니다(곧 오는 서버 상태가 최종 판정).
         if (res.error !== 'nothing' && !s.obstacles.some((o) => o.gx === tg.gx && o.gy === tg.gy)) s.obstacles.push({ gx: tg.gx, gy: tg.gy, kind });
       },
-    });
+    }).then(coopFeedback);
     return;
   }
 
@@ -283,7 +313,7 @@ export async function useTool() {
         pickupPopup(crop, 1, tg);
         sfx('harvest');
         markPickup(t0);
-        action('harvest', { gx: tg.gx, gy: tg.gy }, {
+        action('harvest', { ...hereNow(), gx: tg.gx, gy: tg.gy }, {
           undo: (s, res) => {
             s.inventory[crop] = Math.max(0, (s.inventory[crop] || 0) - 1);
             if (res.error !== 'too_tired') s.me.stamina += cost;
@@ -293,12 +323,13 @@ export async function useTool() {
           },
         }).then((res) => {
           if (res?.harvested?.bonus) pickupPopup(crop, res.harvested.bonus, tg, '보너스!');
+          coopFeedback(res);
         });
         return;
       }
       if (plot.item) {
         if (tool !== 'water') { toast('물뿌리개로 물을 줄 수 있어요 (2번)'); return; }
-        if (plot.watered) { toast('오늘은 이미 물을 줬어요'); return; }
+        if (plot.watered) { toast(S?.weather?.today === 'rain' ? '비가 와서 밭이 촉촉해요' : '오늘은 이미 물을 줬어요'); return; }
         const cost = S.me.staminaCost?.water ?? 1;
         if (!enoughStamina(cost)) return;
         const dir = G.player.dir;
@@ -317,7 +348,7 @@ export async function useTool() {
           });
           impactFx(tiles.length ? tiles : [tg], 'water');
           if (tiles.length > 1) toast(`${tiles.length}칸에 물을 줬어요`, 1400);
-          action('water', { gx: tg.gx, gy: tg.gy, dir });
+          action('water', { ...hereNow(), gx: tg.gx, gy: tg.gy, dir }).then(coopFeedback);
         });
         return;
       }
@@ -475,10 +506,12 @@ export function talkTo(n) {
   const band = m < 660 ? 'morning' : m < 1080 ? 'day' : m < 1320 ? 'evening' : 'night';
   const fr = S?.life?.friends?.[n.id] || { hearts: 0, talked: false };
   const life = CFG.villagerLife?.[n.id];
-  // 시간대 대사 + 하트 단계 대사를 번갈아
-  // v19 — 하트 대사 칸이 모자라거나(새 주민·데이터 실수) 하트가 범위를 넘어도 깨지지 않게 가장 가까운 칸을 씁니다.
-  const hl = life?.heartLines || [];
-  const heartLines = hl.length ? (hl[Math.max(0, Math.min(hl.length - 1, Number(fr.hearts) || 0))] || []) : [];
+  // v21 — 하트 단계별 대사(src/talk.js 정본). 없으면 VILLAGER_LIFE.heartLines 폴백.
+  const heartLine = pickHeartLine(CFG, n.id, fr.hearts, {
+    day: CLK.day, talkN: n.talkN || 0,
+    rain: S?.weather?.today === 'rain', night: band === 'night',
+  });
+  const heartLines = heartLine ? [heartLine] : (life?.heartLines?.[Math.max(0, Math.min(5, Number(fr.hearts) || 0))] || []);
   const pool = [...(n.lines[band] || n.lines.day || []), ...heartLines];
   n.talkN = (n.talkN || 0) + 1;
   const idx = pool.length ? Math.floor((CLK.day * 7 + n.talkN) % pool.length) : 0;

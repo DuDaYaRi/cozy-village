@@ -2,6 +2,7 @@
 import * as ART from '../art.js';
 import { G, T, clamp, lerp, swingOf } from './core.js';
 import { CFG, CHARS, ICONS, OBJS, OBS, S } from './state.js';
+import { drawEmoteBubble, EMOTE_MS } from './emotes.js';
 import { isMap, mapOf, sceneOfPeer } from './map.js';
 import { ctx, snap } from './view.js';
 import { GHOST_LIFE } from './fx.js';
@@ -291,6 +292,34 @@ export function drawObjects() {
         drawSprite(d);
         ctx.restore();
       } else drawSprite(d);
+    }
+  }
+  drawEmoteLayer(now);
+}
+
+// ── v21 머리 위 이모티콘 · 협동 하트 ─────────────────────
+// 캐릭터와 같은 캔버스에 그려서 화면 배율이 달라도 같이 따라갑니다. 그림 파일은 쓰지 않습니다.
+function drawEmoteLayer(t) {
+  if (G.myEmote && t < G.myEmote.until) {
+    drawEmoteBubble(ctx, G.myEmote.e, G.player.x, G.player.y, G.myEmote.until - EMOTE_MS, t);
+  }
+  for (const peer of G.peers.values()) {
+    if (peer.emote && t < (peer.emoteUntil || 0)) {
+      drawEmoteBubble(ctx, peer.emote, peer.rx, peer.ry, (peer.emoteUntil || 0) - EMOTE_MS, t);
+    }
+  }
+  const fx = G.coopFx;
+  if (fx && fx.length) {
+    for (let i = fx.length - 1; i >= 0; i--) {
+      const f = fx[i];
+      const age = (t - f.at) / 1000;
+      if (age > 1.1) { fx.splice(i, 1); continue; }
+      const rise = age * 22;
+      const a = 1 - age / 1.1;
+      ctx.fillStyle = `rgba(226,87,76,${(a * 0.9).toFixed(3)})`;
+      const x = Math.round(f.x), y = Math.round(f.y - rise);
+      ctx.fillRect(x - 2, y - 1, 2, 2); ctx.fillRect(x + 1, y - 1, 2, 2);
+      ctx.fillRect(x - 3, y + 1, 7, 2); ctx.fillRect(x - 2, y + 3, 5, 1); ctx.fillRect(x - 1, y + 4, 3, 1);
     }
   }
 }

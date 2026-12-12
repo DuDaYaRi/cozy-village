@@ -1,4 +1,5 @@
 // 포근한 마을 — 모달: 상점 · 가방 · 출하 상자 · 씨앗 고르기 · 도움말 · 초대
+import { ranchHTML } from './ranch.js';
 import { $ } from './core.js';
 import { CFG, ICONS, S } from './state.js';
 import { session } from './net.js';
@@ -14,7 +15,7 @@ export function openModal(html) {
 }
 export function closeModal() { $('#modal').hidden = true; }
 export function icon(img, cls = '') {
-  const dish = CFG?.recipes?.[img]?.dish;
+  const dish = CFG?.items?.[img]?.dish;
   if (dish) return `<span aria-hidden="true" style="font-size:22px">${cls === 'unknown' ? '❔' : dish}</span>`;
   return `<canvas class="ic ${cls}" width="32" height="32" data-icon="${img}"></canvas>`; }
 export function paintModalIcons() {
@@ -172,7 +173,8 @@ export function openBag() {
       <button data-bag-tab="town" class="${bagTab === 'town' ? 'on' : ''}">🏡 마을</button>
     </div>` : '';
   const tab = S.life ? bagTab : 'items';
-  const inner = tab === 'cook' && CFG.recipes ? kitchenHTML() : tab === 'dex' ? collectionHTML() : tab === 'town' ? villageTabHTML() : `
+  const inner = tab === 'ranch' && S.ranch ? ranchHTML(S,CFG) : tab === 'cook' && CFG.recipes ? kitchenHTML() : tab === 'dex' ? collectionHTML() : tab === 'town' ? villageTabHTML() : `
+    ${S.ranch && CFG.stock ? '<div class="shop-tabs"><button data-bag-tab="ranch">🐾 공동 목장 · 축사 관리</button></div>' : ''}
     <div class="skill-box compact">
       <div class="skill-head"><b>🌱 농사 Lv.${f.level}</b><span>${f.next == null ? '최고 레벨' : `다음까지 ${f.need} XP`}</span></div>
       <div class="skill-bar"><i style="width:${f.pct}%"></i></div>

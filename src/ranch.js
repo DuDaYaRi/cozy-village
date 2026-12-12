@@ -13,7 +13,20 @@ export async function ranchState(db,village) {
     const rows=await db.prepare('SELECT kind,owned,affection,fed,collected FROM ranch WHERE village=?').bind(village).all();
     return Object.fromEntries(rows.results.map(r=>[r.kind,r]));
   } catch(err) {
-    if (/no such table: (?:main\.)?ranch/i.test(String(err))) return null;
+    if (/no such table: (?:main\.)?ranch/i.test(String(err))) {
+      // A Workers Git deployment can precede Wrangler's additive migration 0011.
+      await db.prepare(`CREATE TABLE IF NOT EXISTS ranch (
+  village TEXT NOT NULL REFERENCES villages(code) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK(kind IN ('hen','cow','sheep')),
+  owned INTEGER NOT NULL DEFAULT 0,
+  affection INTEGER NOT NULL DEFAULT 0,
+  fed INTEGER NOT NULL DEFAULT 0,
+  collected INTEGER NOT NULL DEFAULT 0,
+  stamp TEXT NOT NULL,
+  PRIMARY KEY(village,kind)
+)`).run();
+      return {};
+    }
     throw err;
   }
 }

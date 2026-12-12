@@ -3,7 +3,7 @@ import { $, CLK, G, T, swingOf } from './core.js';
 import { CFG, OBS, PLOT_MAP, S, applyState, predict } from './state.js';
 import { api, clockMinute, notifyPeers, refreshStateSoon, sendBonus } from './net.js';
 import { sfx } from './audio.js';
-import { isMap, jarSlotAt, key, sceneGround, sceneOfPeer, solidAt, targetTile, tileOfFeet } from './map.js';
+import { penAt, isMap, jarSlotAt, key, sceneGround, sceneOfPeer, solidAt, targetTile, tileOfFeet } from './map.js';
 import { swingProgress } from './actors.js';
 import { dropGhost, hitFeel, impactFx, spawnGhost } from './fx.js';
 import { areaShape, areaTiles } from './tools.js';
@@ -11,7 +11,7 @@ import { enterHouse, leaveHouse, trySleep } from './days.js';
 import { openBin, openSeedPicker, openShop } from './modals.js';
 import { pickupPopup, renderHUD, toast } from './hud.js';
 import { doPart, endScene, npcPart, sceneOpen, setFace, spotPart, villagerVisible } from './story.js';
-import { FISHING, endingOpen, fishingPress, heartsText, onHeart, openBoard, openHall, openJar, startFishing } from './life.js';
+import { FISHING, endingOpen, fishingPress, heartsText, onHeart, openRanch, openBoard, openHall, openJar, startFishing } from './life.js';
 import { pickHeartLine } from './talk.js';
 
 // ── 상호작용 ────────────────────────────────────────────
@@ -473,6 +473,11 @@ export async function action(type, payload = {}, opts = {}) {
   return res;
 }
 
+function penAhead() {
+  if(G.scene!=='farm')return false;
+  const {gx,gy}=targetTile();
+  return penAt(gx,gy);
+}
 export function interact() {
   if (!S || G.sleeping || modalOpen()) return;
   if (FISHING.phase) { fishingPress(); return; }
@@ -498,6 +503,7 @@ export function interact() {
   const restSpot = restSpotNear();
   if (restSpot) { restHere(restSpot); return; }
   if (binNear()) { openBin(); return; }
+  if (penAhead()) { openRanch(); return; }
   const jar = jarAhead();
   if (jar >= 0) { openJar(jar); return; }
   // 문 앞이 아니면 도구
@@ -509,7 +515,7 @@ export function anyAction() {
   if (FISHING.phase) { fishingPress(); return; }
   const door = houseDoorNear();
   const n = npcNear();
-  if (!isMap() || door || spotPart() || binNear() || boardNear() || restSpotNear() || jarAhead() >= 0 || n) { interact(); return; }
+  if (!isMap() || door || spotPart() || binNear() || boardNear() || restSpotNear() || penAhead() || jarAhead() >= 0 || n) { interact(); return; }
   useTool();
 }
 

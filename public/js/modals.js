@@ -1,4 +1,5 @@
 // 포근한 마을 — 모달: 상점 · 가방 · 출하 상자 · 씨앗 고르기 · 도움말 · 초대
+import { ranchHTML } from './ranch.js';
 import { $ } from './core.js';
 import { CFG, ICONS, S } from './state.js';
 import { session } from './net.js';
@@ -13,7 +14,10 @@ export function openModal(html) {
   $('#modal').hidden = false;
 }
 export function closeModal() { $('#modal').hidden = true; }
-export function icon(img, cls = '') { return `<canvas class="ic ${cls}" width="32" height="32" data-icon="${img}"></canvas>`; }
+export function icon(img, cls = '') {
+  const dish = CFG?.items?.[img]?.dish;
+  if (dish) return `<span aria-hidden="true" style="font-size:22px">${cls === 'unknown' ? '❔' : dish}</span>`;
+  return `<canvas class="ic ${cls}" width="32" height="32" data-icon="${img}"></canvas>`; }
 export function paintModalIcons() {
   for (const c of document.querySelectorAll('#modal-body canvas.ic, #morning-body canvas.ic, #hotbar canvas, .char-prev')) {
     const g = c.getContext('2d');
@@ -125,6 +129,26 @@ export function openBin() {
   paintModalIcons();
 }
 
+function kitchenHTML() {
+  const stage = S.life.hall.stage;
+  const recipes = Object.entries(CFG.recipes);
+  const count = recipes.filter(([id]) => S.life.collection[id]).length;
+  const rows = recipes.map(([id,r]) => {
+    const locked = stage < r.stage;
+    const parts = Object.entries(r.needs);
+    const enough = parts.every(([item,n]) => (S.inventory[item] || 0) >= n);
+    const list = parts.map(([item,n]) => {
+      const have = S.inventory[item] || 0;
+      return `<span style="color:${have<n?'#9a3b29':'#365925'}">${itemName(item)} ${have}/${n}</span>`;
+    }).join(' · ');
+    return `<div class="row">${icon(id)}<div class="nm"><b>${r.name}</b> ${S.life.collection[id]?'✓':''}
+      <small>${list}</small><small>기력 +${r.stamina} · 출하 ${r.price} G</small></div>
+      <button data-cook="${id}" ${locked || !enough ? 'disabled' : ''}>${locked?'회관 '+r.stage+'단계':enough?'만들기':'재료 부족'}</button></div>`;
+  }).join('');
+  return `<p>요리 도감 ${count}/${recipes.length} · 회관 ${stage}단계</p>
+    <p>재료 수량은 보유량/필요량이에요. 한 번에 한 접시씩 가방에 담아요. 친구와 나누거나 주민에게 선물해 보세요.</p>${rows}`;
+}
+
 export function openBag() {
   sfx('ui');
   const items = Object.entries(S.inventory).filter(([, q]) => q > 0);
@@ -144,11 +168,13 @@ export function openBag() {
   }).join('');
   const tabs = S.life ? `<div class="shop-tabs">
       <button data-bag-tab="items" class="${bagTab === 'items' ? 'on' : ''}">🎒 가방</button>
+      ${CFG.recipes ? `<button data-bag-tab="cook" class="${bagTab === 'cook' ? 'on' : ''}">🍳 요리</button>` : ''}
       <button data-bag-tab="dex" class="${bagTab === 'dex' ? 'on' : ''}">📖 도감</button>
       <button data-bag-tab="town" class="${bagTab === 'town' ? 'on' : ''}">🏡 마을</button>
     </div>` : '';
   const tab = S.life ? bagTab : 'items';
-  const inner = tab === 'dex' ? collectionHTML() : tab === 'town' ? villageTabHTML() : `
+  const inner = tab === 'ranch' && S.ranch ? ranchHTML(S,CFG) : tab === 'cook' && CFG.recipes ? kitchenHTML() : tab === 'dex' ? collectionHTML() : tab === 'town' ? villageTabHTML() : `
+    ${S.ranch && CFG.stock ? '<div class="shop-tabs"><button data-bag-tab="ranch">🐾 공동 목장 · 축사 관리</button></div>' : ''}
     <div class="skill-box compact">
       <div class="skill-head"><b>🌱 농사 Lv.${f.level}</b><span>${f.next == null ? '최고 레벨' : `다음까지 ${f.need} XP`}</span></div>
       <div class="skill-bar"><i style="width:${f.pct}%"></i></div>

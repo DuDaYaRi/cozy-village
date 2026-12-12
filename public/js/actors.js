@@ -1,4 +1,7 @@
 // 포근한 마을 — 오브젝트·캐릭터·도구 스윙 그리기
+import { drawPen } from './ranch.js';
+import { dog, stepDog, drawDog } from './eundong.js';
+import { canStand, findPath } from './map.js';
 import * as ART from '../art.js';
 import { G, T, clamp, lerp, swingOf } from './core.js';
 import { CFG, CHARS, ICONS, OBJS, OBS, S } from './state.js';
@@ -209,6 +212,7 @@ function obstacleItem(spr, kind, gx, gy) {
 }
 
 /** 캐릭터가 나무 캐노피 뒤로 들어갔는지는 occlusionPass 가 모든 tall 구조물에 대해 한 번에 판정합니다. */
+let dogTime = 0;
 export function drawObjects() {
   const drawList = [];
   if (isMap()) {
@@ -218,6 +222,10 @@ export function drawObjects() {
     }
   }
   if (G.scene === 'farm') {
+    for (const [kind,pen] of Object.entries(S?.ranch||{})) {
+      const at=CFG.stock?.[kind];
+      if(at)drawList.push({kind:'pen',animal:kind,pen,x:at.gx*T,sort:(at.gy+2)*T});
+    }
     // 절임통 (회관 3단계 이후 산 만큼)
     for (const j of S?.life?.jars?.slots || []) {
       const at = CFG.jarSlots[j.slot];
@@ -257,6 +265,11 @@ export function drawObjects() {
   if (G.scene === 'village') {
     for (const n of G.npcs) if (villagerVisible(n.id)) drawList.push({ char: true, x: n.x - CHAR_W / 2, y: n.y - CHAR_H, sort: n.y, who: 'npc', npc: n });
   }
+  if (G.scene === "farm") {
+    stepDog(dog, Math.min(0.05, Math.max(0, (now-dogTime)/1000)), p, findPath, canStand);
+    drawList.push({kind:"dog", sort:dog.y, sh:{cx:dog.x,cy:dog.y-1,rx:9,ry:3,a:0.22}});
+  }
+  dogTime = now;
   drawList.sort((a, b) => a.sort - b.sort);
   occlusionPass(drawList);
   // 접지 그림자 먼저 — 오브젝트가 땅에 붙어 보이게 (비치는 구조물은 그림자도 같이 옅게)
@@ -272,6 +285,10 @@ export function drawObjects() {
       if (d.who === 'me') drawMe(now);
       else if (d.who === 'peer') drawPeer(d.peer, now);
       else drawNpc(d.npc, now);
+    } else if (d.kind === 'pen') {
+      drawPen(ctx,d.animal,d.x,d.sort,d.pen,S.day,now);
+    } else if (d.kind === 'dog') {
+      drawDog(ctx,dog,Math.hypot(p.x-dog.x,p.y-dog.y)<55);
     } else if (d.kind === 'bed') {
       ctx.drawImage(d.spr, d.x, d.y);
       ctx.fillStyle = 'rgba(255,255,255,0.9)';

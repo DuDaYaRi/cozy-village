@@ -1,5 +1,7 @@
 // 포근한 마을 v6 — 픽셀 도트 세계 데이터
 // 서버와 클라이언트가 같은 지도를 쓰도록 /api/config 로 그대로 내려 줍니다.
+import { STOCK, PRODUCTS } from './ranch.js';
+import { RECIPES } from './kitchen.js';
 import { HEART_TALK, GIFT_REPLY } from './talk.js';
 
 export const TILE = 16;
@@ -66,6 +68,8 @@ export const CROPS = {
 };
 
 export const ITEMS = {
+  ...RECIPES,
+  ...PRODUCTS,
   wood: { name: '나뭇가지', price: 5, icon: 'wood' },
   stone: { name: '돌멩이', price: 6, icon: 'stone' },
   fiber: { name: '풀섬유', price: 3, icon: 'fiber' },
@@ -864,7 +868,7 @@ export function heartsOf(points) {
 
 export const VILLAGER_LIFE = {
   dal: {
-    loved: ['coffee', 'strawberry', 'pickle-strawberry'],
+    loved: ['pudding', 'shortcake', 'berryJuice', 'coffee', 'strawberry', 'pickle-strawberry'],
     liked: ['bread', 'corn', 'fish7'],
     disliked: ['stone', 'fiber', 'fish4'],
     heartLines: [
@@ -888,7 +892,7 @@ export const VILLAGER_LIFE = {
     },
   },
   momo: {
-    loved: ['fish5', 'fish8', 'pickle-turnip'],
+    loved: ['riverSoup', 'picnic', 'fish5', 'fish8', 'pickle-turnip'],
     liked: ['fish3', 'fish6', 'coffee'],
     disliked: ['turnip', 'potato', 'fiber'],
     heartLines: [
@@ -912,7 +916,7 @@ export const VILLAGER_LIFE = {
     },
   },
   bori: {
-    loved: ['bread', 'potato', 'pickle-potato'],
+    loved: ['potatoCake', 'turnipSoup', 'bread', 'potato', 'pickle-potato'],
     liked: ['turnip', 'corn', 'wood'],
     disliked: ['fish1', 'fish6', 'coffee'],
     heartLines: [
@@ -937,7 +941,7 @@ export const VILLAGER_LIFE = {
   },
   // v19 — 하트 1·3·5 는 제안서 4.3 그대로, 0·2·4 는 같은 말투(밝은 해요체, 조금 덤벙대는 견습생)로 새로 썼습니다.
   kong: {
-    loved: ['corn', 'bread', 'pickle-corn'],
+    loved: ['omelet', 'cornSoup', 'berryToast', 'corn', 'bread', 'pickle-corn'],
     liked: ['strawberry', 'turnip', 'coffee'],
     disliked: ['stone', 'fish4', 'fish6'],
     heartLines: [
@@ -1009,7 +1013,7 @@ export const HALL_STAGES = [
   {
     stage: 3, name: '공동 주방과 긴 식탁', desc: '모두가 둘러앉아 음식을 나눌 공간을 만든다.',
     unlockText: '고소한 음식 냄새가 퍼지는 주방이 완성되었다!',
-    effect: '절임통을 살 수 있어요 (작물 ×3)', needs: { turnip: 10, potato: 8, fish1: 3, coins: 1500 },
+    effect: '절임통 구매 · 소풍 도시락과 딸기 케이크 조리', needs: { turnip: 10, potato: 8, fish1: 3, coins: 1500 },
   },
   {
     stage: 4, name: '작은 도서관과 게시판', desc: '마을의 기록과 이야기를 모으는 서가를 채운다.',
@@ -1246,6 +1250,8 @@ export function publicConfig() {
     clock: CLOCK,
     crops: CROPS,
     items: ITEMS,
+    recipes: RECIPES,
+    stock: STOCK,
     shopStock: SHOP_STOCK,
     shopPrices: Object.fromEntries(SHOP_STOCK.map((id) => [id, buyPrice(id)])),
     respawn: RESPAWN,

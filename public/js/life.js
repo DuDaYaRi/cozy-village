@@ -1,7 +1,8 @@
 // 포근한 마을 v17 — 마을 생활(클라이언트)
 // 농장↔마을 지도 넘어가기 · 낚시 미니게임 · 마을 회관 5단계와 축제 엔딩 · 의뢰 게시판 · 절임통 · 주민 선물·호감도 · 도감
 // (PR #1 의 app.js 기능을 PR #2 의 ES 모듈 구조에 맞춰 옮겨 온 모듈입니다.)
-import { $, G, IS_MOBILE, T } from './core.js';
+import { garden } from './garden.js';
+import { $, CLK, G, IS_MOBILE, T } from './core.js';
 import { CFG, CHARS, ICONS, S, predict } from './state.js';
 import { DPR, VH, VW, ctx } from './view.js';
 import { clockMinute, sendPos, session } from './net.js';
@@ -424,6 +425,7 @@ export function openBoard() {
       <div class="nm"><b>${npcName(r.npc)}</b> ${escapeHtml(line)}<small>가방 ${have}/${r.qty}개 · 호감 +${CFG.friendship.request}</small></div>${right}</div>`;
   }).join('');
   openModal(`<h2>의뢰 게시판</h2>
+    <div class="shop-tabs"><button class="on" data-garden>💧 오늘의 물길 정원 · 꽃 수첩</button></div>
     <p>오늘의 부탁이에요. 납품하면 바로 동화를 받고 주민과 더 친해져요. 의뢰는 매일 아침 새로 붙어요.</p>
     ${rows || '<div class="empty">오늘은 의뢰가 없어요.</div>'}
     <button class="close" data-close>닫기</button>`);
@@ -506,11 +508,13 @@ export function openGiftPicker(npc) {
 }
 
 export let bagTab = 'items';
+export function openRanch() { bagTab='ranch'; openBag(); }
 export function collectionHTML() {
   const groups = [
     ['작물', Object.keys(CFG.crops)],
     ['물고기', Object.keys(CFG.fish)],
     ['절임', Object.keys(CFG.pickles)],
+    ...(CFG.recipes ? [['요리', Object.keys(CFG.recipes)]] : []),
   ];
   const col = S.life?.collection || {};
   let got = 0, all = 0;
@@ -551,6 +555,42 @@ export function villageTabHTML() {
 
 /** 모달 안 v17 버튼 처리. 처리했으면 true (input.js 의 모달 클릭 핸들러가 부릅니다). */
 export async function onLifeModalClick(e) {
+  if (e.target.closest("[data-garden]")) {
+    garden($("#modal-body"), CLK.day, JSON.stringify([session.v,session.p]), openBoard, sfx);
+    return true;
+  }
+  const pen = e.target.closest('[data-ranch]');
+  if (pen) {
+    const root = $('#modal-body');
+    root.querySelectorAll('[data-ranch]').forEach(b => { b.disabled = true; });
+    const {ranch:op,kind} = pen.dataset;
+    const result = await action('ranch', {op,kind});
+    if (result?.ok) {
+      sfx('harvest');
+      const spec = CFG.stock[kind];
+      const msg = {build:'축사를 지었어요',buy:'가족이 됐어요',feed:'먹이를 줬어요',
+        collect:itemName(spec.product)+' 수확 완료'};
+      toast(spec.name+' · '+msg[op]);
+    }
+    if (!$('#modal').hidden && root.contains(pen)) openBag();
+    return true;
+  }
+  const dish = e.target.closest('[data-cook]');
+  if (dish) {
+    const root = $('#modal-body');
+    const scroll = root.scrollTop;
+    root.querySelectorAll('[data-cook]').forEach(b => { b.disabled = true; });
+    const result = await action('cook', { item: dish.dataset.cook });
+    if (result?.cooked) {
+      sfx('harvest');
+      toast(`${itemName(result.cooked)} 완성! 가방에 담았어요.`);
+    }
+    if (!$('#modal').hidden && root.contains(dish)) {
+      openBag();
+      root.scrollTop = scroll;
+    }
+    return true;
+  }
   const bagT = e.target.closest('[data-bag-tab]');
   if (bagT) {
     bagTab = bagT.dataset.bagTab;

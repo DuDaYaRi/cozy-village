@@ -10,6 +10,8 @@ import {
 } from './world.js';
 import { advanceDay, ensureVillage, parseReport } from './day.js';
 import { lifeState, lifeAction, LIFE_ACTIONS, recordCollectionStmt, maxStamina } from './life.js';
+import { ranchState, tend } from './ranch.js';
+import { cook } from './kitchen.js';
 import { weatherOf } from '../public/js/weather.js';
 
 export { VillageHub } from './hub.js';
@@ -159,6 +161,7 @@ async function buildState(env, me) {
   return {
     ok: true,
     village: { code: v, day },
+    ranch: await ranchState(env.DB,v),
     day,
     // v21 — 시드 기반 날씨. 두 사람 화면이 갈라지지 않게 서버가 계산해 내려 줍니다.
     weather: { today: weatherOf(v, day), tomorrow: weatherOf(v, day + 1) },
@@ -556,6 +559,19 @@ async function doAction(env, me, body) {
     });
   }
 
+  if (type === 'ranch') {
+    const ok = await tend(env.DB,me,p);
+    const state = await buildState(env,me);
+    return ok ? json({ok,state}) : json({ok:false,error:'ranch_changed',
+      message:'동화와 축사 상태를 다시 확인해 주세요.',state},409);
+  }
+  if (type === 'cook') {
+    const error = await cook(env.DB, me.id, v, p.item);
+    if (error === 'unknown_recipe') return fail(error, '등록되지 않은 요리예요.');
+    if (error === 'locked_recipe') return fail(error, '회관을 더 복원하면 만들 수 있어요.');
+    if (error) return fail(error, '요리 재료가 부족해요.');
+    return json({ ok: true, cooked: p.item, state: await buildState(env, me) });
+  }
   if (type === 'ship') {
     const item = String(p.item || '');
     const meta = ITEMS[item];
@@ -734,7 +750,8 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
 
-    if (path === '/health') return json({ ok: true, service: 'cozy-village', version: 'v23-zones', build: 'v23.0-zones' });
+    // v23의 빈 구역 채우기 + v24 주방 · v25 목장/동행이 함께 들어간 빌드입니다.
+    if (path === '/health') return json({ ok: true, service: 'cozy-village', version: 'v25-eundong-ranch', build: 'v25.1-zones-ranch' });
     if (path === '/api/config') return json({ ok: true, config: publicConfig() });
 
 

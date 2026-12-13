@@ -21,7 +21,7 @@ export function ranchHTML(state,cfg) {
         ${label}${!blocked&&price?' '+price+' G':''}</button></div>`;
   }).join('');
   return `<p>두 집에서 오른쪽으로 가면 농장 북동쪽에 공동 축사가 있어요. 버튼을 누른 사람이 비용을 내고, 수확한 사람이 생산물을 받아요.</p>
-    ${rows}<p>하루 한 번 먹이를 주면 다음 날 생산해요. 친밀도 ♥ 5개부터 두 개씩 받아요. 수확하지 않은 생산물은 계속 남아요.</p>
+    ${rows}<p>하루에 한 번 먹이를 주면 다음 날 생산물이 나와요. 친밀도 ♥ 5개부터 두 개씩 받아요. 수확하지 않은 생산물은 계속 남아요.</p>
     <div class="shop-tabs"><button data-bag-tab="cook">요리와 가공</button><button data-bag-tab="items">가방으로</button></div>`;
 }
 

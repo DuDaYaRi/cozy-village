@@ -177,7 +177,17 @@ await page.screenshot({ path: `${OUT}/10-jar.png` });
 // 가방 · 도감 · 마을 탭
 await g(page, () => window.__game.openBag());
 await page.click('[data-bag-tab="dex"]'); await sleep(250);
-check('도감 탭 (16칸)', await g(page, () => document.querySelectorAll('.dex').length === 16));
+// v24 주방이 요리 16종을 도감에 더해 칸 수가 늘었습니다. 하드코딩 대신 지금 cfg의 칸 수와 화면을 맞춰 봅니다.
+const dexTotal = await g(page, () => {
+  const c = window.__game.cfg;
+  return Object.keys(c.crops).length + Object.keys(c.fish).length
+    + Object.keys(c.pickles).length + Object.keys(c.recipes || {}).length;
+});
+check(`도감 탭 (${dexTotal}칸 = 작물·물고기·절임·요리)`,
+  await g(page, (n) => document.querySelectorAll('.dex').length === n, dexTotal), `화면 ${await g(page, () => document.querySelectorAll('.dex').length)}칸`);
+check('도감에 요리 칸 포함', await g(page, () => document.querySelector('#modal-body').textContent.includes('요리')));
+check('요리 칸 16종 이상', await g(page, () => Object.keys(window.__game.cfg.recipes || {}).length >= 16));
+check('도감 머리말 숫자 일치', await g(page, (n) => document.querySelector('.dex-count')?.textContent.includes(`/${n}`), dexTotal));
 await page.screenshot({ path: `${OUT}/11-dex.png` });
 await page.click('[data-bag-tab="town"]'); await sleep(200);
 check('마을 탭 (주민 하트·회관)', await g(page, () => document.querySelector('#modal-body').textContent.includes('마을 회관')));

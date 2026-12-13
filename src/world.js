@@ -1013,7 +1013,7 @@ export const HALL_STAGES = [
   {
     stage: 3, name: '공동 주방과 긴 식탁', desc: '모두가 둘러앉아 음식을 나눌 공간을 만든다.',
     unlockText: '고소한 음식 냄새가 퍼지는 주방이 완성되었다!',
-    effect: '절임통 구매 · 소풍 도시락과 딸기 케이크 조리', needs: { turnip: 10, potato: 8, fish1: 3, coins: 1500 },
+    effect: '절임통 구매 · 소풍 도시락과 딸기 케이크 만들기', needs: { turnip: 10, potato: 8, fish1: 3, coins: 1500 },
   },
   {
     stage: 4, name: '작은 도서관과 게시판', desc: '마을의 기록과 이야기를 모으는 서가를 채운다.',

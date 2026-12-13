@@ -143,7 +143,7 @@ function kitchenHTML() {
     }).join(' · ');
     return `<div class="row">${icon(id)}<div class="nm"><b>${r.name}</b> ${S.life.collection[id]?'✓':''}
       <small>${list}</small><small>기력 +${r.stamina} · 출하 ${r.price} G</small></div>
-      <button data-cook="${id}" ${locked || !enough ? 'disabled' : ''}>${locked?'회관 '+r.stage+'단계':enough?'만들기':'재료 부족'}</button></div>`;
+      <button data-cook="${id}" ${locked || !enough ? 'disabled' : ''}>${locked?'회관 '+r.stage+'단계 필요':enough?'만들기':'재료 부족'}</button></div>`;
   }).join('');
   return `<p>요리 도감 ${count}/${recipes.length} · 회관 ${stage}단계</p>
     <p>재료 수량은 보유량/필요량이에요. 한 번에 한 접시씩 가방에 담아요. 친구와 나누거나 주민에게 선물해 보세요.</p>${rows}`;

@@ -48,7 +48,7 @@ export function garden(root,day,player,back,sound) {
       <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
         <div data-grid style="display:grid;grid-template-columns:repeat(${n},1fr);width:clamp(${n*38}px,49vh,245px);background:#795837;border:3px solid #795837"></div>
         <div style="flex:1;min-width:112px">
-          <p>칸을 눌러 돌려요. 왼쪽 위 샘에서 모든 칸까지 물을 이어 주세요.</p>
+          <p>칸을 눌러 돌려요. 왼쪽 위 샘에서 모든 칸으로 물이 흐르게 이어 주세요.</p>
           <p data-info aria-live="polite"></p>
           <div class="shop-tabs"><button data-hint>한 칸 맞추기</button></div>
           <div class="shop-tabs"><button data-reset>다시</button><button data-back>게시판</button></div>
